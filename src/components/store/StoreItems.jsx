@@ -12,7 +12,7 @@ import StoreStockStatusDialog from "@/components/store/StoreStockStatusDialog";
 import { toast } from "sonner";
 
 const emptyItem = () => ({ name: "", stock_item: "", vendor_name: "", reference_no: "", receipt_date: new Date().toISOString().slice(0, 10), uom: "Nos", location: "", required_for: "", quantity: "", previous_quantity: "0", current_month_quantity: "0", reorder_level: "0", rate: "" });
-const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const money = value => `₹${Math.round(Number(value || 0)).toLocaleString("en-IN")}`;
 const qty = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const groupSummaryColumnWidths = {
     "S.No.": "70px",
@@ -37,6 +37,7 @@ const itemDetailsColumnWidths = {
     "Total Qty": "120px",
     "Issue Qty": "120px",
     "Available Qty": "155px",
+    "Average Rate": "120px",
     "Rate": "100px",
     "Amount": "130px",
     "Location": "120px",
@@ -59,7 +60,100 @@ function Field({ label, children, className = "" }) {
 
 function HistoryDialog({ item, onClose }) {
     const { data: history = [], isLoading } = useQuery({ queryKey: ["store-item-history", item?.id], queryFn: () => fetchStoreItemHistory(item.id), enabled: !!item });
-    return <Dialog open={!!item} onOpenChange={open => !open && onClose()}><DialogContent className="max-w-5xl"><DialogHeader><DialogTitle>{item?.name} — Stock history</DialogTitle><DialogDescription>All receipts and material issues are retained in this ledger.</DialogDescription></DialogHeader><div className="max-h-[60vh] overflow-auto rounded-lg border"><table className="w-full min-w-[760px] text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">PO No.</th><th className="px-4 py-3">Type</th><th className="px-4 py-3 text-right">Qty</th><th className="px-4 py-3">Required For</th><th className="px-4 py-3">Issued To / Vendor</th><th className="px-4 py-3">Location</th><th className="px-4 py-3 text-right">Rate</th><th className="px-4 py-3 text-right">Amount</th></tr></thead><tbody>{isLoading ? <tr><td colSpan="9" className="p-8 text-center text-muted-foreground">Loading history…</td></tr> : history.length ? history.map(row => <tr key={row.id} className="border-t"><td className="px-4 py-3">{row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN") : "—"}</td><td className="px-4 py-3 font-medium text-blue-700">{row.po_number || "—"}</td><td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${row.type === "ISSUE" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{row.type}</span></td><td className="px-4 py-3 text-right font-medium"><div>{qty(row.quantity)} {row.manual_meter_quantity ? "Meter" : ""}</div>{row.original_quantity != null && <span className="text-[10px] text-slate-500 font-normal block">PO: {qty(row.original_quantity)} {row.original_uom || "Kg"}</span>}</td><td className="px-4 py-3">{row.required_for || "—"}</td><td className="px-4 py-3">{row.issued_to || row.vendor_name || "—"}</td><td className="px-4 py-3">{row.location || "—"}</td><td className="px-4 py-3 text-right">{money(row.rate)}</td><td className="px-4 py-3 text-right font-medium">{money(row.amount)}</td></tr>) : <tr><td colSpan="9" className="p-8 text-center text-muted-foreground">No movements recorded yet.</td></tr>}</tbody></table></div><DialogFooter><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter></DialogContent></Dialog>;
+    return (
+        <Dialog open={!!item} onOpenChange={open => !open && onClose()}>
+            <DialogContent className="max-w-5xl">
+                <DialogHeader>
+                    <DialogTitle>{item?.name} — Stock history</DialogTitle>
+                    <DialogDescription>All receipts and material issues are retained in this ledger.</DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[60vh] overflow-auto rounded-lg border">
+                    <table className="w-full min-w-[850px] text-sm">
+                        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                            <tr>
+                                <th className="px-4 py-3">Date</th>
+                                <th className="px-4 py-3">PO No.</th>
+                                <th className="px-4 py-3">Type</th>
+                                <th className="px-4 py-3 text-right">Qty</th>
+                                <th className="px-4 py-3">Required For</th>
+                                <th className="px-4 py-3">Issued To / Vendor</th>
+                                <th className="px-4 py-3">Location</th>
+                                <th className="px-4 py-3 text-right">Received Rate</th>
+                                <th className="px-4 py-3 text-right">Average Rate</th>
+                                <th className="px-4 py-3 text-right">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {isLoading ? (
+                                <tr>
+                                    <td colSpan="10" className="p-8 text-center text-muted-foreground">Loading history…</td>
+                                </tr>
+                            ) : history.length ? (
+                                history.map(row => (
+                                    <tr key={row.id} className="border-t">
+                                        <td className="px-4 py-3">{row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN") : "—"}</td>
+                                        <td className="px-4 py-3 font-medium text-blue-700">{row.po_number || "—"}</td>
+                                        <td className="px-4 py-3">
+                                            <span className={`rounded-full px-2 py-1 text-xs font-semibold ${row.type === "ISSUE" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
+                                                {row.type}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-medium">
+                                            <div>{qty(row.quantity)} {row.manual_meter_quantity ? "Meter" : ""}</div>
+                                            {row.original_quantity != null && (
+                                                <span className="text-[10px] text-slate-500 font-normal block">
+                                                    PO: {qty(row.original_quantity)} {row.original_uom || "Kg"}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3">{row.required_for || "—"}</td>
+                                        <td className="px-4 py-3">{row.issued_to || row.vendor_name || "—"}</td>
+                                        <td className="px-4 py-3">{row.location || "—"}</td>
+                                        <td className="px-4 py-3 text-right">
+                                            {row.type === "RECEIPT" && row.received_rate != null ? (
+                                                <div>
+                                                    <span className="font-semibold text-slate-900">{money(row.received_rate)}</span>
+                                                    {row.original_uom && (
+                                                        <span className="text-[10px] text-slate-500 font-normal block">
+                                                            /{row.original_uom}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                "—"
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-semibold text-cyan-900">
+                                            {row.rate != null ? (
+                                                <div>
+                                                    <span>{money(row.rate)}</span>
+                                                    {row.manual_meter_quantity && (
+                                                        <span className="text-[10px] text-slate-500 font-normal block">
+                                                            /Meter
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                "—"
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-medium">{money(row.amount)}</td>
+                                    </tr>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan="10" className="p-8 text-center text-muted-foreground">No movements recorded yet.</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>Close</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
 }
 
 function StockItemsDialog({ item, onClose }) {
@@ -87,56 +181,72 @@ function VendorPODialog({ data, onClose, onNavigate }) {
 
     // Also merge any po_references already on the item (from inventory response cache)
     const poList = useMemo(() => {
-        const seen = new Set();
-        const list = [];
+        const seen = new Map();
 
         // 1. From dedicated po-numbers endpoint (most complete source)
         (poNumbers || []).forEach(p => {
             const num = p.po_number || p.reference_no;
-            if (num && !seen.has(num)) {
-                seen.add(num);
-                list.push({
+            if (num) {
+                seen.set(num, {
                     po_number: num,
                     vendor_name: p.vendor_name || item?.vendor_name,
                     date: p.date,
                     quantity: p.quantity,
                     rate: p.rate,
                     uom: p.uom,
+                    meter_quantity: p.meter_quantity ?? null,
                 });
             }
         });
 
-        // 2. From item.po_references in inventory response (cached backup)
+        // 2. From item.po_references in inventory response (merge or backup)
         (item?.po_references || []).forEach(p => {
             const num = p.po_number || p.reference_no;
-            if (num && !seen.has(num)) {
-                seen.add(num);
-                list.push({
-                    po_number: num,
-                    vendor_name: p.vendor_name || item?.vendor_name,
-                    date: p.date,
-                    quantity: p.quantity,
-                    rate: p.rate,
-                    uom: p.uom,
-                });
+            if (num) {
+                if (seen.has(num)) {
+                    const existing = seen.get(num);
+                    if (existing.meter_quantity == null && p.meter_quantity != null) {
+                        existing.meter_quantity = p.meter_quantity;
+                    }
+                    if (!existing.uom && p.uom) {
+                        existing.uom = p.uom;
+                    }
+                } else {
+                    seen.set(num, {
+                        po_number: num,
+                        vendor_name: p.vendor_name || item?.vendor_name,
+                        date: p.date,
+                        quantity: p.quantity,
+                        rate: p.rate,
+                        uom: p.uom,
+                        meter_quantity: p.meter_quantity ?? null,
+                    });
+                }
             }
         });
 
         // 3. Fallback from item.reference_no
         if (item?.reference_no && !seen.has(item.reference_no)) {
-            seen.add(item.reference_no);
-            list.push({
+            seen.set(item.reference_no, {
                 po_number: item.reference_no,
                 vendor_name: item.vendor_name,
                 date: item.receipt_date,
                 quantity: item.quantity,
                 rate: item.rate,
                 uom: item.uom,
+                meter_quantity: (item?.uom || '').toLowerCase().includes('meter') ? item.quantity : null,
             });
         }
 
-        return list;
+        return Array.from(seen.values());
     }, [poNumbers, item]);
+
+    const hasMeterCol = useMemo(() => {
+        const isMeterItem = (item?.uom || "").toLowerCase().includes("meter");
+        const isPipeGroup = (data?.groupName || "").toLowerCase().includes("pipe");
+        const hasMeterQty = poList.some(p => p.meter_quantity != null && Number(p.meter_quantity) > 0);
+        return isMeterItem || isPipeGroup || hasMeterQty;
+    }, [poList, item, data]);
 
     return (
         <Dialog open={!!data} onOpenChange={open => !open && onClose()}>
@@ -166,7 +276,10 @@ function VendorPODialog({ data, onClose, onNavigate }) {
                                         <th className="px-3 py-2.5 text-center w-12">#</th>
                                         <th className="px-3 py-2.5 text-left">PO Number</th>
                                         <th className="px-3 py-2.5 text-left">Received Date</th>
-                                        <th className="px-3 py-2.5 text-right">Qty</th>
+                                        <th className="px-3 py-2.5 text-right">Qty ({poList[0]?.uom || item?.uom || "Kg"})</th>
+                                        {hasMeterCol && (
+                                            <th className="px-3 py-2.5 text-right font-bold text-cyan-800">Qty (Meter)</th>
+                                        )}
                                         <th className="px-3 py-2.5 text-right">Rate</th>
                                         <th className="px-3 py-2.5 text-center">Action</th>
                                     </tr>
@@ -184,6 +297,11 @@ function VendorPODialog({ data, onClose, onNavigate }) {
                                             <td className="px-3 py-2.5 text-right font-medium text-xs">
                                                 {qty(po.quantity)} {po.uom || item?.uom || ""}
                                             </td>
+                                            {hasMeterCol && (
+                                                <td className="px-3 py-2.5 text-right text-xs font-bold text-cyan-700">
+                                                    {po.meter_quantity != null ? `${qty(po.meter_quantity)} Meter` : "—"}
+                                                </td>
+                                            )}
                                             <td className="px-3 py-2.5 text-right text-xs">
                                                 {po.rate ? money(po.rate) : "—"}
                                             </td>
@@ -303,7 +421,7 @@ function AllIssueHistoryDialog({ open, onClose }) {
                                 <th className="px-3 py-2.5 text-center w-20">Type</th>
                                 <th className="px-3 py-2.5 text-left">Material / Item Name</th>
                                 <th className="px-3 py-2.5 text-right w-20">Qty</th>
-                                <th className="px-3 py-2.5 text-right w-24">Rate</th>
+                                <th className="px-3 py-2.5 text-right w-24">Average Rate</th>
                                 <th className="px-3 py-2.5 text-right w-28">Amount</th>
                                 <th className="px-3 py-2.5 text-left">Issued To / Dept</th>
                                 <th className="px-3 py-2.5 text-left">Required For</th>
@@ -796,8 +914,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                         <table className="w-full min-w-[1750px] table-fixed text-sm">
                                             <thead className="bg-slate-100/80 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 border-b">
                                                 <tr>
-                                                    {["S.No.", "Items Name", "Vendor", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Rate", "Amount", "Location", "Status", "Actions"].map(h => (
-                                                        <th key={h} style={{ width: itemDetailsColumnWidths[h], minWidth: itemDetailsColumnWidths[h] }} className={`px-3 py-2.5 ${["S.No.", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Rate", "Amount", "Location", "Status", "Actions"].includes(h) ? "text-center whitespace-nowrap" : ""}`}>
+                                                    {["S.No.", "Items Name", "Vendor", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].map(h => (
+                                                        <th key={h} style={{ width: itemDetailsColumnWidths[h], minWidth: itemDetailsColumnWidths[h] }} className={`px-3 py-2.5 ${["S.No.", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].includes(h) ? "text-center whitespace-nowrap" : ""}`}>
                                                             {h}
                                                         </th>
                                                     ))}
@@ -810,33 +928,33 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                                         <td className="px-3 py-3 font-medium text-slate-900">{item.stock_item || "—"}</td>
                                                         <td className="px-3 py-3">
                                                             {item.vendor_name ? (
-                                                                <div>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setVendorPOsModal({ item, groupName: group.groupName });
-                                                                        }}
-                                                                        className="font-medium text-slate-900 hover:text-cyan-700 hover:underline cursor-pointer text-left block transition-colors"
-                                                                        title="Click vendor name to view all Purchase Orders"
-                                                                    >
-                                                                        {item.vendor_name}
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setVendorPOsModal({ item, groupName: group.groupName });
-                                                                        }}
-                                                                        className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 hover:underline cursor-pointer"
-                                                                        title="Click to view all PO numbers for this vendor"
-                                                                    >
-                                                                        <span>View All POs</span>
-                                                                        <ExternalLink className="h-2.5 w-2.5 opacity-70" />
-                                                                    </button>
-                                                                </div>
+                                                                  <div>
+                                                                      <button
+                                                                          type="button"
+                                                                          onClick={(e) => {
+                                                                              e.stopPropagation();
+                                                                              setVendorPOsModal({ item, groupName: group.groupName });
+                                                                          }}
+                                                                          className="font-medium text-slate-900 hover:text-cyan-700 hover:underline cursor-pointer text-left block transition-colors"
+                                                                          title="Click vendor name to view all Purchase Orders"
+                                                                      >
+                                                                          {item.vendor_name}
+                                                                      </button>
+                                                                      <button
+                                                                          type="button"
+                                                                          onClick={(e) => {
+                                                                              e.stopPropagation();
+                                                                              setVendorPOsModal({ item, groupName: group.groupName });
+                                                                          }}
+                                                                          className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-700 hover:text-cyan-900 hover:underline cursor-pointer"
+                                                                          title="Click to view all PO numbers for this vendor"
+                                                                      >
+                                                                          <span>View All POs</span>
+                                                                          <ExternalLink className="h-2.5 w-2.5 opacity-70" />
+                                                                      </button>
+                                                                  </div>
                                                             ) : (
-                                                                <span className="text-muted-foreground">—</span>
+                                                                  <span className="text-muted-foreground">—</span>
                                                             )}
                                                         </td>
                                                         <td className="px-3 py-3 text-center text-slate-600">{item.uom || "Nos"}</td>
@@ -845,8 +963,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                                         <td className="px-3 py-3 text-center font-medium text-slate-900">{qty(item.total_quantity)}</td>
                                                         <td className="px-3 py-3 text-center text-amber-700 font-medium">{qty(item.issued_quantity)}</td>
                                                         <td className="px-3 py-3 text-center font-semibold text-emerald-700">{qty(item.available_quantity)}{item.uom && <span className="ml-1 text-xs font-normal text-emerald-600">{item.uom}</span>}</td>
-                                                        <td className="px-3 py-3 text-center">{money(Number(item.available_quantity || 0) <= 0 && Number(item.total_quantity || 0) <= 0 ? 0 : item.rate)}</td>
-                                                        <td className="px-3 py-3 text-center font-medium">{money(item.remaining_stock_amount)}</td>
+                                                        <td className="px-3 py-3 text-center font-medium">{money(Number(item.available_quantity || 0) <= 0 && Number(item.total_quantity || 0) <= 0 ? 0 : (item.average_rate ?? item.rate))}</td>
+                                                        <td className="px-3 py-3 text-center font-semibold text-slate-900">{money(item.amount ?? item.remaining_stock_amount)}</td>
                                                         <td className="px-3 py-3 text-center text-slate-600">{item.location || "—"}</td>
                                                         <td className="px-3 py-3 text-center">
                                                             <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${item.status === "In Stock" ? "bg-emerald-50 text-emerald-700" : item.status === "Low Stock" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"}`}>{item.status}</span>
@@ -1043,7 +1161,7 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                             </Field>
                         </div>
                     </section><section className="overflow-hidden rounded-xl border bg-card"><div className="border-b p-5"><h2 className="font-bold">Quantity Planning</h2><p className="mt-1 text-xs text-muted-foreground">Total Quantity is automatically calculated: Previous Qty (Opening) + Current Month Qty (Inward). Amount = Total Quantity × Rate.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr>{["Previous Month Qty", "Current Month Qty", "Total Quantity", "Rate", "Amount"].map(x => <th key={x} className="px-4 py-3">{x}</th>)}</tr></thead><tbody><tr><td className="p-3"><input type="number" min="0" step="0.01" placeholder="0" value={form.previous_quantity} onChange={e => { const val = e.target.value; const prev = Number(val) || 0; const curr = Number(form.current_month_quantity) || 0; setForm({ ...form, previous_quantity: val, quantity: String(prev + curr) }); }} className="h-9 w-full rounded border px-2" /></td><td className="p-3"><input required type="number" min="0" step="0.01" placeholder="0" value={form.current_month_quantity} onChange={e => { const val = e.target.value; const curr = Number(val) || 0; const prev = Number(form.previous_quantity) || 0; setForm({ ...form, current_month_quantity: val, quantity: String(prev + curr) }); }} className="h-9 w-full rounded border px-2" /></td><td className="p-3"><input type="number" min="0.01" step="0.01" value={form.quantity} onChange={e => { const tot = Number(e.target.value) || 0; const prev = Number(form.previous_quantity) || 0; const curr = Math.max(0, tot - prev); setForm({ ...form, quantity: e.target.value, current_month_quantity: String(curr) }); }} className="h-9 w-full rounded border px-2 font-bold bg-slate-50" title="Auto-calculated from Previous + Current Month Qty" /></td><td className="p-3"><input required type="number" min="0" step="0.01" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} className="h-9 w-full rounded border px-2" /></td><td className="p-3 text-right font-bold">{money(Number(form.quantity || 0) * Number(form.rate || 0))}</td></tr></tbody></table></div></section><DialogFooter><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>{admin && <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : editing ? "Save Changes" : formMode === "stock" ? "Receive New Stock" : "Save Material"}</Button>}</DialogFooter></form></DialogContent></Dialog>
-        <Dialog open={!!issuing} onOpenChange={open => !open && setIssuing(null)}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Issue Material</DialogTitle><DialogDescription>Material information is auto-filled. Only enter the issue transaction details.</DialogDescription></DialogHeader>{issuing && <form noValidate onSubmit={e => { e.preventDefault(); const requested = Number(issue.quantity); if (!requested || requested <= 0) return toast.error("Enter a valid issue quantity."); if (requested > Number(issuing.available_quantity)) return toast.error(`Insufficient stock. Only ${qty(issuing.available_quantity)} units are available.`); if (!issue.issued_to?.trim() && !issue.location?.trim()) return toast.error("Select department/person or enter location."); doIssue.mutate({ ...issue, quantity: requested }); }} className="space-y-5"><div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-3"><div><span className="text-xs text-muted-foreground">Groups Name</span><p className="font-semibold">{issuing.name}</p></div><div><span className="text-xs text-muted-foreground">Items Name / U/M</span><p>{issuing.stock_item || "—"} · {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-cyan-700">{qty(issuing.available_quantity)}</p></div><div><span className="text-xs text-muted-foreground">Rate / Amount</span><p>{money(issuing.rate)} / {money(Number(issuing.available_quantity) * Number(issuing.rate))}</p></div><div><span className="text-xs text-muted-foreground">Location</span><p>{issuing.location || "—"}</p></div></div><div className="grid gap-4 md:grid-cols-2"><Field label="Issue Quantity *"><input required autoFocus type="number" min="0.01" step="0.01" value={issue.quantity} onChange={e => setIssue({ ...issue, quantity: e.target.value })} className={input} /></Field><Field label="Required For"><input value={issue.required_for} onChange={e => setIssue({ ...issue, required_for: e.target.value })} className={input} /></Field><Field label="Issued To / Department / Person"><select value={issue.issued_to} onChange={e => setIssue({ ...issue, issued_to: e.target.value })} className={input}><option value="">Select department / person</option><option value="Production Department">Production Department</option><option value="Engineering Workshop">Engineering Workshop</option><option value="Electrical Engineering">Electrical Engineering</option><option value="Administration">Administration</option><option value="Construction / Building">Construction / Building</option><option value="Sites">Sites</option></select></Field><Field label="Location"><input type="text" list="storeitems-dest-locations" placeholder="Enter destination location" value={issue.location || ""} onChange={e => setIssue({ ...issue, location: e.target.value })} className={input} /><datalist id="storeitems-dest-locations">{[...new Set(inventory.map(i => i.location).filter(Boolean))].map(loc => <option key={loc} value={loc} />)}</datalist></Field><Field label="Issue Date"><input type="date" value={issue.issue_date} onChange={e => setIssue({ ...issue, issue_date: e.target.value })} className={input} /></Field></div><Field label="Remarks / Purpose"><textarea value={issue.remarks} onChange={e => setIssue({ ...issue, remarks: e.target.value })} className="mt-1.5 min-h-20 w-full rounded-md border p-3 text-sm" /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setIssuing(null)}>Cancel</Button><Button type="submit" disabled={doIssue.isPending}>{doIssue.isPending ? "Issuing…" : "Save Issue"}</Button></DialogFooter></form>}</DialogContent></Dialog><HistoryDialog item={viewing} onClose={() => setViewing(null)} /><StockItemsDialog item={stockItemDetails} onClose={() => setStockItemDetails(null)} /><ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" /><UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
+        <Dialog open={!!issuing} onOpenChange={open => !open && setIssuing(null)}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Issue Material</DialogTitle><DialogDescription>Material information is auto-filled. Only enter the issue transaction details.</DialogDescription></DialogHeader>{issuing && <form noValidate onSubmit={e => { e.preventDefault(); const requested = Number(issue.quantity); if (!requested || requested <= 0) return toast.error("Enter a valid issue quantity."); if (requested > Number(issuing.available_quantity)) return toast.error(`Insufficient stock. Only ${qty(issuing.available_quantity)} units are available.`); if (!issue.issued_to?.trim() && !issue.location?.trim()) return toast.error("Select department/person or enter location."); doIssue.mutate({ ...issue, quantity: requested }); }} className="space-y-5"><div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-muted-foreground">Groups Name</span><p className="font-semibold">{issuing.name}</p></div><div><span className="text-xs text-muted-foreground">Items Name / U/M</span><p>{issuing.stock_item || "—"} · {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-cyan-700">{qty(issuing.available_quantity)} {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Current Average Rate</span><p className="font-bold text-slate-800">{money(issuing.average_rate ?? issuing.rate)}</p></div><div><span className="text-xs text-muted-foreground">Calculated Issue Amount</span><p className="font-bold text-amber-700">{money((Number(issue.quantity) || 0) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Remaining Stock After Issue</span><p className="font-bold text-emerald-700">{qty(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)))} · {money(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Location</span><p>{issuing.location || "—"}</p></div></div><div className="grid gap-4 md:grid-cols-2"><Field label="Issue Quantity *"><input required autoFocus type="number" min="0.01" step="0.01" value={issue.quantity} onChange={e => setIssue({ ...issue, quantity: e.target.value })} className={input} /></Field><Field label="Required For"><input value={issue.required_for} onChange={e => setIssue({ ...issue, required_for: e.target.value })} className={input} /></Field><Field label="Issued To / Department / Person"><select value={issue.issued_to} onChange={e => setIssue({ ...issue, issued_to: e.target.value })} className={input}><option value="">Select department / person</option><option value="Production Department">Production Department</option><option value="Engineering Workshop">Engineering Workshop</option><option value="Electrical Engineering">Electrical Engineering</option><option value="Administration">Administration</option><option value="Construction / Building">Construction / Building</option><option value="Sites">Sites</option></select></Field><Field label="Location"><input type="text" list="storeitems-dest-locations" placeholder="Enter destination location" value={issue.location || ""} onChange={e => setIssue({ ...issue, location: e.target.value })} className={input} /><datalist id="storeitems-dest-locations">{[...new Set(inventory.map(i => i.location).filter(Boolean))].map(loc => <option key={loc} value={loc} />)}</datalist></Field><Field label="Issue Date"><input type="date" value={issue.issue_date} onChange={e => setIssue({ ...issue, issue_date: e.target.value })} className={input} /></Field></div><Field label="Remarks / Purpose"><textarea value={issue.remarks} onChange={e => setIssue({ ...issue, remarks: e.target.value })} className="mt-1.5 min-h-20 w-full rounded-md border p-3 text-sm" /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setIssuing(null)}>Cancel</Button><Button type="submit" disabled={doIssue.isPending}>{doIssue.isPending ? "Issuing…" : "Save Issue"}</Button></DialogFooter></form>}</DialogContent></Dialog><HistoryDialog item={viewing} onClose={() => setViewing(null)} /><StockItemsDialog item={stockItemDetails} onClose={() => setStockItemDetails(null)} /><ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" /><UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
         <StoreStockStatusDialog open={stockStatusOpen} onOpenChange={setStockStatusOpen} fallbackItems={inventory} /><AllIssueHistoryDialog open={allHistoryOpen} onClose={() => setAllHistoryOpen(false)} />
         <VendorPODialog
             data={vendorPOsModal}

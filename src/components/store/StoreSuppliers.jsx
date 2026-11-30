@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { fetchStoreVendors, fetchItemMasterList } from "@/lib/api";
 import StoreVendorManageDialog from "@/components/store/StoreVendorManageDialog";
 
-const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const money = value => `₹${Math.round(Number(value || 0)).toLocaleString("en-IN")}`;
 const date = value => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 function Stat({ title, value, icon: Icon, color, detail }) { return <div className="rounded-xl border bg-white p-5 shadow-card"><div className="flex items-center gap-3"><div className={`grid h-11 w-11 place-items-center rounded-xl ${color}`}><Icon className="h-5 w-5" /></div><div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</p><p className="mt-0.5 text-2xl font-bold">{value}</p><p className="mt-0.5 text-xs text-muted-foreground">{detail}</p></div></div></div>; }
 

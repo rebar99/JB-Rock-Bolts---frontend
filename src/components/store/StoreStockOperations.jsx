@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const qty  = v => Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-const money = v => `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const money = v => `₹${Math.round(Number(v || 0)).toLocaleString("en-IN")}`;
 const fmtDate = d => d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-IN") : "—";
 const input = "mt-1.5 h-10 w-full rounded-md border border-slate-200 bg-background px-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100";
 const Field = ({ label, children }) => <label className="block text-sm font-medium text-slate-700">{label}{children}</label>;
@@ -227,9 +227,10 @@ export default function StoreStockOperations({ inventory = [], admin = false }) 
                             </select>
                         </Field>
                         {stockOut.item && (
-                            <div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-3">
+                            <div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-4">
                                 <div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-emerald-700">{qty(stockOut.item.available_quantity)} {stockOut.item.uom}</p></div>
-                                <div><span className="text-xs text-muted-foreground">Rate</span><p>{money(stockOut.item.rate)}</p></div>
+                                <div><span className="text-xs text-muted-foreground">Average Rate</span><p className="font-semibold text-slate-800">{money(stockOut.item.average_rate ?? stockOut.item.rate)}</p></div>
+                                <div><span className="text-xs text-muted-foreground">Issue Amount</span><p className="font-bold text-amber-700">{money((Number(stockOut.quantity) || 0) * Number((stockOut.item.average_rate ?? stockOut.item.rate) || 0))}</p></div>
                                 <div><span className="text-xs text-muted-foreground">Location</span><p>{stockOut.item.location || "—"}</p></div>
                             </div>
                         )}
