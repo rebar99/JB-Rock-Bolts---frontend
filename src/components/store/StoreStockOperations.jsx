@@ -107,10 +107,10 @@ export default function StoreStockOperations({ inventory = [], admin = false }) 
                                 <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search material..." className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm" />
                             </div>
                         </div>
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]">
                             <table className="w-full min-w-[900px] text-sm">
-                                <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
-                                    <tr>{["S.No.", "Groups Name", "Location", "Available Qty", "Rate", "Value", "Status", "Operation"].map((x, i) => <th key={x} className={`border-b px-4 py-3${i === 0 ? " w-16 text-center" : i === 7 ? " w-28" : ""}`}>{x}</th>)}</tr>
+                                <thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
+                                    <tr>{["S.No.", "Groups Name", "Location", "Available Qty", "Rate", "Value", "Status", "Operation"].map((x, i) => <th key={x} className={`sticky top-0 z-20 border-b bg-slate-50 px-4 py-3${i === 0 ? " w-16 text-center" : i === 7 ? " w-28" : ""}`}>{x}</th>)}</tr>
                                 </thead>
                                 <tbody>
                                     {rows.length ? rows.map((item, i) => (
@@ -151,24 +151,24 @@ export default function StoreStockOperations({ inventory = [], admin = false }) 
                                 <input value={txSearch} onChange={e => setTxSearch(e.target.value)} placeholder="Search material, dept, person, location..." className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm" />
                             </div>
                         </div>
-                        <div className="overflow-x-auto">
+                        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]">
                             {txLoading ? (
                                 <p className="p-8 text-center text-sm text-muted-foreground">Loading transactions…</p>
                             ) : (
                                 <table className="w-full min-w-[1200px] text-sm">
-                                    <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    <thead className="sticky top-0 z-20 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
                                         <tr>
-                                            <th className="border-b px-4 py-3 text-left w-16">S.No.</th>
-                                            <th className="border-b px-4 py-3 text-left">Date</th>
-                                            <th className="border-b px-4 py-3 text-left">Type</th>
-                                            <th className="border-b px-4 py-3 text-left">Material Name</th>
-                                            <th className="border-b px-4 py-3 text-right">Qty</th>
-                                            <th className="border-b px-4 py-3 text-right">Rate</th>
-                                            <th className="border-b px-4 py-3 text-right">Amount</th>
-                                            <th className="border-b px-4 py-3 text-left">Issued To / Dept</th>
-                                            <th className="border-b px-4 py-3 text-left">Required For</th>
-                                            <th className="border-b px-4 py-3 text-left">Location</th>
-                                            <th className="border-b px-4 py-3 text-left">Remarks</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left w-16">S.No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Date</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Type</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Material Name</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Qty</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Rate</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Amount</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Issued To / Dept</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Required For</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Location</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-left">Remarks</th>
                                         </tr>
                                     </thead>
                                     <tbody>

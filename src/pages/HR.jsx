@@ -45,7 +45,7 @@ export default function HR() {
                     onMenu={() => setMobileOpen(true)}
                 />
 
-                <main className="flex-1 overflow-y-auto p-4 sm:p-6 w-full">
+                <main className="flex-1 p-4 sm:p-6 w-full">
                     <ErrorBoundary>
                         <Routes>
                             <Route index element={<HRDashboard />} />

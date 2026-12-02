@@ -1,6 +1,7 @@
 ﻿import { useState, useMemo, useRef, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import ColumnFilterDropdown from "@/components/ui/ColumnFilterDropdown";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import {
     IndianRupee,
     Search,
@@ -773,8 +774,8 @@ const handleResizeStart = useCallback((colKey, e) => {
                     </div>
 
                     {/* Payroll Table - Full width */}
-                    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-                        <div className="overflow-auto min-h-[440px] max-h-[calc(100vh-270px)]">
+                    <div className="overflow-x-clip rounded-xl border border-border bg-card shadow-xs">
+                        <StickyScrollArea scrollClassName="overflow-y-auto min-h-[440px] max-h-[calc(100vh-270px)]">
                             <table className="w-full border-collapse text-left text-xs table-fixed" style={{ tableLayout: "fixed", width: `${totalTableWidth}px`, minWidth: "100%" }}>
                                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)]">
                                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] font-bold uppercase tracking-wider select-none border-b border-slate-300 dark:border-slate-700">
@@ -1306,7 +1307,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                     </tfoot>
                                 )}
                             </table>
-                        </div>
+                        </StickyScrollArea>
                     </div>
                 </div>
             )}
@@ -1358,8 +1359,8 @@ const handleResizeStart = useCallback((colKey, e) => {
                     </div>
 
                     {/* Payment Register Table */}
-                    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-                        <div className="overflow-auto min-h-[440px] max-h-[calc(100vh-270px)]">
+                    <div className="overflow-x-clip rounded-xl border border-border bg-card shadow-xs">
+                        <StickyScrollArea scrollClassName="overflow-y-auto min-h-[440px] max-h-[calc(100vh-270px)]">
                             <table className="w-full border-collapse text-left text-xs">
                                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)]">
                                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] font-bold uppercase tracking-wider select-none border-b border-slate-300 dark:border-slate-700">
@@ -1525,7 +1526,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                     )}
                                 </tbody>
                             </table>
-                        </div>
+                        </StickyScrollArea>
                     </div>
                 </div>
             )}

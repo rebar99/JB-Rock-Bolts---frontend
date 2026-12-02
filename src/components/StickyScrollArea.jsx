@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // the table's bottom edge first — and without depending on the browser/OS's
 // native scrollbar rendering (which on many setups is an invisible overlay
 // that only appears while actively scrolling/hovering).
-export const StickyScrollArea = ({ children, className = "" }) => {
+export const StickyScrollArea = ({ children, className = "", scrollClassName = "" }) => {
     const contentRef = useRef(null);
     const trackRef = useRef(null);
     const [metrics, setMetrics] = useState({ scrollWidth: 0, clientWidth: 0, scrollLeft: 0 });
@@ -15,7 +15,13 @@ export const StickyScrollArea = ({ children, className = "" }) => {
     const readMetrics = useCallback(() => {
         const el = contentRef.current;
         if (!el) return;
-        setMetrics({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft });
+        setMetrics(prev =>
+            prev.scrollWidth === el.scrollWidth &&
+            prev.clientWidth === el.clientWidth &&
+            prev.scrollLeft === el.scrollLeft
+                ? prev
+                : { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft }
+        );
     }, []);
 
     useEffect(() => {
@@ -77,14 +83,14 @@ export const StickyScrollArea = ({ children, className = "" }) => {
 
     return (
         <div className={className}>
-            <div ref={contentRef} className="overflow-x-auto scrollbar-hide">
+            <div ref={contentRef} className={`overflow-x-auto ${scrollClassName ? `scrollbar-x-hide ${scrollClassName}` : "scrollbar-hide"}`}>
                 {children}
             </div>
             {hasOverflow && (
                 <div
                     ref={trackRef}
                     onMouseDown={onTrackClick}
-                    className="sticky bottom-0 z-10 h-3.5 bg-muted/70 border-t border-border cursor-pointer"
+                    className="sticky bottom-0 z-30 h-4 bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-sm border-t border-border cursor-pointer"
                 >
                     <div
                         onMouseDown={onThumbMouseDown}

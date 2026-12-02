@@ -18,9 +18,12 @@ import {
     Filter,
     RotateCcw,
     Clock,
+    BarChart3,
 } from "lucide-react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
+import HRAttendancePerformance, { EmployeeSelectionDialog } from "@/components/hr/HRAttendancePerformance";
 import {
     fetchHRAttendance,
     markHRAttendance,
@@ -32,6 +35,7 @@ import {
     reopenHRAttendance,
     fetchHRDesignations,
     fetchHRLocations,
+    fetchHRPerformanceSelection,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +83,27 @@ const isFutureDate = (year, month, day) => {
     return target > now;
 };
 
+const isBeforeJoiningDate = (joiningDateStr, year, month, day) => {
+    if (!joiningDateStr) return false;
+    const parts = String(joiningDateStr).slice(0, 10).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return false;
+    const [jy, jm, jd] = parts;
+    if (year < jy) return true;
+    if (year > jy) return false;
+    if (month < jm) return true;
+    if (month > jm) return false;
+    return day < jd;
+};
+
+const formatJoiningDate = (joiningDateStr) => {
+    if (!joiningDateStr) return "";
+    const parts = String(joiningDateStr).slice(0, 10).split("-");
+    if (parts.length !== 3) return String(joiningDateStr);
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+};
+
 const DEFAULT_ATTENDANCE_WIDTHS = {
+    sno: 52,
     name: 180,
     code: 90,
     designation: 140,
@@ -139,11 +163,19 @@ export default function HRAttendance() {
     const isSuperAdmin = Boolean(user?.is_super_admin);
 
     const today = new Date();
+    const [activeTab, setActiveTab] = useState("calendar");
+    const [selectionDialogOpen, setSelectionDialogOpen] = useState(false);
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [selectedDesignation, setSelectedDesignation] = useState("all");
     const [selectedLocation, setSelectedLocation] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
+
+    const { data: perfSelectionMeta } = useQuery({
+        queryKey: ["hr-performance-selection"],
+        queryFn: fetchHRPerformanceSelection,
+    });
+    const trackedEmployeeCount = perfSelectionMeta?.selected_ids?.length ?? 0;
 
     const [selectedCell, setSelectedCell] = useState(null);
 
@@ -274,6 +306,7 @@ export default function HRAttendance() {
 
     const totalTableWidth = useMemo(() => {
         return (
+            (widths.sno || 52) +
             (widths.name || 180) +
             (widths.code || 90) +
             (widths.designation || 140) +
@@ -302,6 +335,10 @@ export default function HRAttendance() {
     const handleCellClick = (employee, day) => {
         if (!employee.is_active) {
             toast.error(`Employee ${employee.name} is Inactive. Attendance fill nahi ho sakti.`);
+            return;
+        }
+        if (isBeforeJoiningDate(employee.date_of_joining, selectedYear, selectedMonth, day)) {
+            toast.error(`Joining date for ${employee.name} is ${formatJoiningDate(employee.date_of_joining)}. Attendance cannot be marked before joining date.`);
             return;
         }
         if (isFutureDate(selectedYear, selectedMonth, day)) {
@@ -413,6 +450,7 @@ export default function HRAttendance() {
             }
             setSelectedCell(null);
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-attendance-performance"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
         } catch (err) {
             toast.error(err.message || "Failed to mark attendance");
@@ -452,6 +490,7 @@ export default function HRAttendance() {
         employees.forEach((emp) => {
             if (!emp.is_active) return;
             sundays.forEach((day) => {
+                if (isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, day)) return;
                 const dayStr = String(day).padStart(2, "0");
                 records.push({
                     employee_id: emp.employee_id,
@@ -465,6 +504,7 @@ export default function HRAttendance() {
             await bulkMarkHRAttendance({ records });
             toast.success(`Marked Sundays as Weekly Off for all employees!`);
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-attendance-performance"] });
         } catch (err) {
             toast.error(err.message || "Failed to mark Sundays");
         }
@@ -592,8 +632,60 @@ export default function HRAttendance() {
 
     return (
         <div className="space-y-4">
-            {/* Header: Title, Month/Year Picker, Close Attendance Button */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3.5">
+            {/* Mode Switcher: Attendance Calendar vs Performance & Sunday Working */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-card p-2 rounded-xl border border-border shadow-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab("calendar")}
+                        className={cn(
+                            "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all",
+                            activeTab === "calendar"
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
+                    >
+                        <Calendar className="h-3.5 w-3.5" />
+                        Attendance Calendar
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab("performance")}
+                        className={cn(
+                            "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all",
+                            activeTab === "performance"
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        )}
+                    >
+                        <BarChart3 className="h-3.5 w-3.5" />
+                        Performance & Sunday Working
+                        <span
+                            className={cn(
+                                "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none",
+                                activeTab === "performance"
+                                    ? "bg-primary-foreground/20 text-primary-foreground"
+                                    : "bg-muted text-muted-foreground"
+                            )}
+                        >
+                            {trackedEmployeeCount}
+                        </span>
+                    </button>
+                </div>
+            </div>
+
+            {activeTab === "performance" ? (
+                <HRAttendancePerformance
+                    selectedMonth={selectedMonth}
+                    setSelectedMonth={setSelectedMonth}
+                    selectedYear={selectedYear}
+                    setSelectedYear={setSelectedYear}
+                    onOpenSelectEmployees={() => setSelectionDialogOpen(true)}
+                />
+            ) : (
+                <>
+                    {/* Header: Title, Month/Year Picker, Close Attendance Button */}
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3.5">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">Attendance Management</h1>
@@ -776,17 +868,26 @@ export default function HRAttendance() {
             </div>
 
             {/* Attendance Register Grid - Full width */}
-            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-                <div className="overflow-auto min-h-[440px] max-h-[calc(100vh-270px)]">
+            <div className="overflow-x-clip rounded-xl border border-border bg-card shadow-xs">
+                <StickyScrollArea scrollClassName="overflow-y-auto min-h-[440px] max-h-[calc(100vh-270px)]">
                     <table style={{ width: totalTableWidth, minWidth: "100%" }} className="w-full border-collapse text-left text-xs table-fixed">
                         <thead className="sticky top-0 z-30">
                             <tr className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[10px] font-bold uppercase tracking-wider border-b border-slate-300 dark:border-slate-700 select-none">
                                 <ResizableHeader
+                                    label="S.No."
+                                    width={widths.sno || 52}
+                                    onResizeStart={startResize("sno", 42, 100)}
+                                    align="center"
+                                    style={{ left: 0 }}
+                                    className="sticky left-0 z-40 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-300 dark:border-slate-700"
+                                />
+
+                                <ResizableHeader
                                     label="Employee Name"
                                     width={widths.name}
                                     onResizeStart={startResize("name", 120, 400)}
-                                    style={{ left: 0 }}
-                                    className="sticky left-0 z-40 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-300 dark:border-slate-700 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.08)] pl-3"
+                                    style={{ left: widths.sno || 52 }}
+                                    className="sticky z-40 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-300 dark:border-slate-700 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.08)] pl-3"
                                 >
                                     <ColumnFilterDropdown
                                         label="Employee Name"
@@ -805,7 +906,7 @@ export default function HRAttendance() {
                                     label="Code"
                                     width={widths.code}
                                     onResizeStart={startResize("code", 60, 200)}
-                                    style={{ left: widths.name }}
+                                    style={{ left: (widths.sno || 52) + (widths.name || 180) }}
                                     className="sticky z-40 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-300 dark:border-slate-700 shadow-[2px_0_4px_-1px_rgba(0,0,0,0.08)]"
                                 >
                                     <ColumnFilterDropdown
@@ -1002,14 +1103,14 @@ export default function HRAttendance() {
                         <tbody className="divide-y divide-border/60">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 13} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 17} className="p-8 text-center text-muted-foreground">
                                         <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                                         <p className="mt-2 text-xs">Loading attendance register...</p>
                                     </td>
                                 </tr>
                             ) : processedEmployees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 14} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 17} className="p-8 text-center text-muted-foreground">
                                         <CalendarCheck className="mx-auto h-8 w-8 text-muted-foreground/40" />
                                         <p className="mt-2 text-sm font-semibold text-foreground">No active employees found</p>
                                         <p className="text-xs text-muted-foreground">
@@ -1018,7 +1119,7 @@ export default function HRAttendance() {
                                     </td>
                                 </tr>
                             ) : (
-                                processedEmployees.map((emp) => {
+                                processedEmployees.map((emp, idx) => {
                                     const s = emp.summary || {};
                                     const presentTotal = (s.P || 0) + (s.TR || 0) + (s.PL || 0) + (s.L || 0) + (s.HD || 0) + (s.HP || 0) + (s.H || 0) * 0.5;
                                     const isInactive = !emp.is_active;
@@ -1036,12 +1137,29 @@ export default function HRAttendance() {
                                             <td
                                                 style={{
                                                     left: 0,
+                                                    width: widths.sno || 52,
+                                                    minWidth: widths.sno || 52,
+                                                    maxWidth: widths.sno || 52,
+                                                }}
+                                                className={cn(
+                                                    "sticky left-0 z-20 p-2 text-center font-medium border-r border-border",
+                                                    isInactive
+                                                        ? "bg-red-100 text-red-950 dark:bg-red-950 dark:text-red-100 border-r-red-300"
+                                                        : "bg-card dark:bg-slate-950 text-muted-foreground"
+                                                )}
+                                            >
+                                                {idx + 1}
+                                            </td>
+
+                                            <td
+                                                style={{
+                                                    left: widths.sno || 52,
                                                     width: widths.name,
                                                     minWidth: widths.name,
                                                     maxWidth: widths.name,
                                                 }}
                                                 className={cn(
-                                                    "sticky left-0 z-20 p-2 pl-3 font-semibold border-r border-border shadow-[2px_0_4px_-1px_rgba(0,0,0,0.1)] truncate",
+                                                    "sticky z-20 p-2 pl-3 font-semibold border-r border-border shadow-[2px_0_4px_-1px_rgba(0,0,0,0.1)] truncate",
                                                     isInactive
                                                         ? "bg-red-100 text-red-950 dark:bg-red-950 dark:text-red-100 border-r-red-300"
                                                         : "bg-card dark:bg-slate-950 text-foreground"
@@ -1060,7 +1178,7 @@ export default function HRAttendance() {
 
                                             <td
                                                 style={{
-                                                    left: widths.name,
+                                                    left: (widths.sno || 52) + (widths.name || 180),
                                                     width: widths.code,
                                                     minWidth: widths.code,
                                                     maxWidth: widths.code,
@@ -1113,8 +1231,9 @@ export default function HRAttendance() {
                                                 const config = getStatusConfig(status);
                                                 const d = new Date(selectedYear, selectedMonth - 1, dayNum);
                                                 const isSun = d.getDay() === 0;
+                                                const isBeforeJoining = isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, dayNum);
                                                 const isFuture = isFutureDate(selectedYear, selectedMonth, dayNum);
-                                                const isToday = !isFuture && d.toDateString() === today.toDateString();
+                                                const isToday = !isBeforeJoining && !isFuture && d.toDateString() === today.toDateString();
 
                                                 return (
                                                     <td
@@ -1130,6 +1249,10 @@ export default function HRAttendance() {
                                                                 toast.error(`Employee ${emp.name} Inactive hai${dtMsg}. Attendance fill nahi ho sakti.`);
                                                                 return;
                                                             }
+                                                            if (isBeforeJoining) {
+                                                                toast.error(`Joining date for ${emp.name} is ${formatJoiningDate(emp.date_of_joining)}. Attendance cannot be marked before joining date.`);
+                                                                return;
+                                                            }
                                                             if (isFuture) {
                                                                 toast.error(`Future date (Day ${dayNum}) blocked hai. Sirf aaj tak attendance lag sakti hai.`);
                                                                 return;
@@ -1140,55 +1263,61 @@ export default function HRAttendance() {
                                                             "p-0.5 text-center select-none transition border-r border-border/30",
                                                             isInactive
                                                                 ? "bg-red-50/90 dark:bg-red-950/60 border-r-red-200/60 cursor-not-allowed"
+                                                                : isBeforeJoining
+                                                                ? "bg-slate-50/70 dark:bg-slate-900/40 cursor-not-allowed"
                                                                 : isFuture
                                                                 ? "cursor-not-allowed"
                                                                 : "cursor-pointer hover:ring-1 hover:ring-primary",
-                                                            !isInactive && isToday && !status && "bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-300",
-                                                            !isInactive && isSun && !status && "bg-red-50/30 dark:bg-red-950/20"
+                                                            !isInactive && !isBeforeJoining && isToday && !status && "bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-300",
+                                                            !isInactive && !isBeforeJoining && isSun && !status && "bg-red-50/30 dark:bg-red-950/20"
                                                         )}
                                                         title={
                                                             isInactive
                                                                 ? `${emp.name} is Inactive${emp.inactive_date ? ` since ${new Date(emp.inactive_date).toLocaleDateString("en-IN")}` : ""} — Attendance Blocked`
+                                                                : isBeforeJoining
+                                                                ? `Before joining date (${formatJoiningDate(emp.date_of_joining)}) — Not applicable`
                                                                 : isFuture
                                                                 ? `Day ${dayNum} (Future Date) - Blocked`
                                                                 : `${emp.name} - Day ${dayNum}: ${status ? (STATUS_CONFIG[status]?.label || status) : "Unmarked"}${emp.ot?.[dayNum] ? ` | OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}` : ""}`
                                                         }
                                                     >
-                                                        <div className="relative inline-flex items-center justify-center">
-                                                            {config ? (
-                                                                <div
-                                                                    className={cn(
-                                                                        "h-6 w-6 mx-auto rounded flex items-center justify-center text-[10px] font-bold border",
-                                                                        config.bg,
-                                                                        isInactive && "opacity-40 grayscale contrast-125",
-                                                                        isFuture && "opacity-75"
-                                                                    )}
-                                                                >
-                                                                    {config?.code || (status === "L" ? "PL" : status)}
-                                                                </div>
-                                                            ) : (
-                                                                <div
-                                                                    className={cn(
-                                                                        "h-6 w-6 mx-auto rounded border",
-                                                                        isInactive
-                                                                            ? "border-red-300/60 bg-red-100/60 dark:bg-red-900/40 cursor-not-allowed"
-                                                                            : isFuture
-                                                                            ? "border-slate-300 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800/70"
-                                                                            : isToday
-                                                                            ? "border-dashed border-blue-400 bg-blue-50/30"
-                                                                            : "border-dashed border-border hover:border-foreground/50"
-                                                                    )}
-                                                                />
-                                                            )}
-                                                            {emp.ot?.[dayNum]?.ot_hours > 0 && (
-                                                                <span
-                                                                    className="absolute -top-1.5 -right-2 bg-amber-600 text-white text-[8px] font-black rounded-xs px-0.5 leading-tight shadow-xs pointer-events-none"
-                                                                    title={`OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}`}
-                                                                >
-                                                                    {emp.ot[dayNum].ot_hours}h
-                                                                </span>
-                                                            )}
-                                                        </div>
+                                                        {isBeforeJoining && !config ? null : (
+                                                            <div className="relative inline-flex items-center justify-center">
+                                                                {config ? (
+                                                                    <div
+                                                                        className={cn(
+                                                                            "h-6 w-6 mx-auto rounded flex items-center justify-center text-[10px] font-bold border",
+                                                                            config.bg,
+                                                                            isInactive && "opacity-40 grayscale contrast-125",
+                                                                            isFuture && "opacity-75"
+                                                                        )}
+                                                                    >
+                                                                        {config?.code || (status === "L" ? "PL" : status)}
+                                                                    </div>
+                                                                ) : (
+                                                                    <div
+                                                                        className={cn(
+                                                                            "h-6 w-6 mx-auto rounded border",
+                                                                            isInactive
+                                                                                ? "border-red-300/60 bg-red-100/60 dark:bg-red-900/40 cursor-not-allowed"
+                                                                                : isFuture
+                                                                                ? "border-slate-300 dark:border-slate-700 bg-slate-100/90 dark:bg-slate-800/70"
+                                                                                : isToday
+                                                                                ? "border-dashed border-blue-400 bg-blue-50/30"
+                                                                                : "border-dashed border-border hover:border-foreground/50"
+                                                                        )}
+                                                                    />
+                                                                )}
+                                                                {emp.ot?.[dayNum]?.ot_hours > 0 && (
+                                                                    <span
+                                                                        className="absolute -top-1.5 -right-2 bg-amber-600 text-white text-[8px] font-black rounded-xs px-0.5 leading-tight shadow-xs pointer-events-none"
+                                                                        title={`OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}`}
+                                                                    >
+                                                                        {emp.ot[dayNum].ot_hours}h
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                 );
                                             })}
@@ -1377,7 +1506,7 @@ export default function HRAttendance() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </StickyScrollArea>
 
                 <div className="border-t border-border bg-muted/30 p-3 text-xs text-muted-foreground flex flex-col sm:flex-row justify-between items-center gap-2">
                     <div>
@@ -1726,6 +1855,13 @@ export default function HRAttendance() {
                     year={selectedYear}
                 />
             )}
+                </>
+            )}
+
+            <EmployeeSelectionDialog
+                open={selectionDialogOpen}
+                onOpenChange={setSelectionDialogOpen}
+            />
         </div>
     );
 }

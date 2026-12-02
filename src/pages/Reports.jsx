@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConstants } from "@/lib/constants";
-import { fetchReport, fetchFulfillmentReport, fetchPendingPOs, fetchPOFulfillmentSummary, openPODocument, exportCombinedReport, importCombinedReport, fetchSale, fetchSalesFilterOptions } from "@/lib/api";
+import { fetchReport, fetchFulfillmentReport, fetchPendingPOs, fetchPOFulfillmentSummary, openPODocument, exportCombinedReport, importCombinedReport, fetchSale, fetchSalesFilterOptions, fetchCreditNotesBySale } from "@/lib/api";
 import { inr, fmtDate, round2 } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCurrentUser } from "@/lib/currentUser";
@@ -41,7 +41,7 @@ const pillTabClass =
     "data-[state=inactive]:hover:border-primary/50 data-[state=inactive]:hover:bg-muted/50 " +
     "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-md";
 
-const SALES_WIDTHS = { sno: 56, date: 100, invoice_number: 130, po_number: 130, client_name: 150, project: 140, subtotal: 110, gst_amount: 110, credit_note_amount: 120, price: 120, payment_status: 100 };
+const SALES_WIDTHS = { sno: 56, date: 100, invoice_number: 130, po_number: 130, client_name: 150, project: 140, subtotal: 110, gst_amount: 110, price: 120, payment_status: 100 };
 const PENDING_WIDTHS = { sno: 56, date: 100, invoice_number: 140, po_number: 130, client_name: 140, project: 120, item: 160, total_qty: 100, delivered_qty: 100, pending_qty: 100, delivered_payment: 130, pending_total: 130, status: 110 };
 const COMPLETED_WIDTHS = { sno: 56, date: 100, client_name: 140, project: 120, po_number: 130, item: 160, total_required: 110, delivered: 110 };
 
@@ -65,7 +65,6 @@ const SalesColumnAccessors = {
     project: (r) => r.location,
     subtotal: (r) => r.subtotal,
     gst_amount: (r) => r.gst_amount,
-    credit_note_amount: (r) => r.credit_note_amount ?? 0,
     price: (r) => r.price,
     payment_status: (r) => r.payment_status,
 };
@@ -238,6 +237,7 @@ const Reports = () => {
         subtotal: salesFilteredRows.reduce((s, r) => s + (r.subtotal ?? 0), 0),
         gst: salesFilteredRows.reduce((s, r) => s + (r.gst_amount ?? 0), 0),
         creditNote: salesFilteredRows.reduce((s, r) => s + (r.credit_note_amount ?? 0), 0),
+        freight: salesFilteredRows.reduce((s, r) => s + (r.freight ?? 0), 0),
         // Grand Total = Subtotal + Freight + GST - Credit Note.
         // Using r.price (which clamps to 0 when CN > gross) would exclude CN
         // deductions on zero-qty invoices. Summing sub+freight+gst−cn per row gives
@@ -309,6 +309,11 @@ const Reports = () => {
         queryFn: () => fetchSale(selectedSaleId),
         enabled: !!selectedSaleId,
     });
+    const { data: saleCreditNotes = [] } = useQuery({
+        queryKey: ["credit-notes-by-sale", selectedSaleId],
+        queryFn: () => fetchCreditNotesBySale(selectedSaleId),
+        enabled: !!selectedSaleId,
+    });
     const closeViewingSale = () => setSelectedSaleId(null);
 
     return (
@@ -376,9 +381,9 @@ const Reports = () => {
                         </TabsList>
                     </Tabs>
                     <Card className="shadow-card">
-                        <StickyScrollArea>
+                        <StickyScrollArea scrollClassName="overflow-y-auto max-h-[calc(100vh-15rem)]">
                             <table className="w-full text-sm table-fixed">
-                                <thead className="bg-muted/50 text-foreground text-sm font-bold uppercase tracking-wider">
+                                <thead className="sticky top-0 z-20 bg-muted text-foreground text-sm font-bold uppercase tracking-wider shadow-[0_1px_0_0_hsl(var(--border))]">
                                     <tr>
                                         <SortableHeader label="S.No." width={completedWidths.sno} onResizeStart={startCompletedResize("sno")} />
                                         <FilterableHeader label="Date" columnKey="date" type="date" accessor={CompletedColumnAccessors.date} sortConfig={completedSortConfig} setSort={setCompletedSort} width={completedWidths.date} onResizeStart={startCompletedResize("date")} rows={completedRowsAll} filterValue={completedFilters.date} onApplyFilter={setCompletedFilter} />
@@ -425,7 +430,7 @@ const Reports = () => {
                                     )}
                                 </tbody>
                                 {!completedLoading && completedFilteredRows.length > 0 && (
-                                    <tfoot className="sticky bottom-0">
+                                    <tfoot>
                                         <tr className="border-t-2 text-sm" style={{ backgroundColor: "#EFF6FF", borderTopColor: "#2563EB" }}>
                                             <td className="p-2 text-center font-bold" style={{ color: "#1D4ED8" }} colSpan={6}>TOTAL</td>
                                             <td className="px-2 py-3 text-center font-bold text-blue-600 whitespace-nowrap">
@@ -519,9 +524,9 @@ const Reports = () => {
                         </Card>
                     </div>
                     <Card className="shadow-card">
-                        <StickyScrollArea>
+                        <StickyScrollArea scrollClassName="overflow-y-auto max-h-[calc(100vh-15rem)]">
                             <table className="w-full text-sm table-fixed">
-                                <thead className="bg-muted/50 text-foreground text-sm font-bold uppercase tracking-wider">
+                                <thead className="sticky top-0 z-20 bg-muted text-foreground text-sm font-bold uppercase tracking-wider shadow-[0_1px_0_0_hsl(var(--border))]">
                                     <tr>
                                         <SortableHeader label="S.No." width={salesWidths.sno} onResizeStart={startSalesResize("sno")} />
                                         <FilterableHeader label="Invoice Date" columnKey="date" type="date" accessor={SalesColumnAccessors.date} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.date} onResizeStart={startSalesResize("date")} rows={salesRows} filterValue={salesFilters.date} onApplyFilter={setSalesFilter} />
@@ -531,7 +536,6 @@ const Reports = () => {
                                         <FilterableHeader label="Project" columnKey="project" accessor={SalesColumnAccessors.project} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.project} onResizeStart={startSalesResize("project")} rows={salesRows} filterValue={salesFilters.project} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="Subtotal" columnKey="subtotal" type="number" align="right" accessor={SalesColumnAccessors.subtotal} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.subtotal} onResizeStart={startSalesResize("subtotal")} rows={salesRows} filterValue={salesFilters.subtotal} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="GST Amount" columnKey="gst_amount" type="number" align="right" accessor={SalesColumnAccessors.gst_amount} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.gst_amount} onResizeStart={startSalesResize("gst_amount")} rows={salesRows} filterValue={salesFilters.gst_amount} onApplyFilter={setSalesFilter} />
-                                        <FilterableHeader label="Credit Note" columnKey="credit_note_amount" type="number" align="right" accessor={SalesColumnAccessors.credit_note_amount} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.credit_note_amount} onResizeStart={startSalesResize("credit_note_amount")} rows={salesRows} filterValue={salesFilters.credit_note_amount} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="Grand Total" columnKey="price" type="number" align="right" accessor={SalesColumnAccessors.price} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.price} onResizeStart={startSalesResize("price")} rows={salesRows} filterValue={salesFilters.price} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="Payment" columnKey="payment_status" accessor={SalesColumnAccessors.payment_status} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.payment_status} onResizeStart={startSalesResize("payment_status")} rows={salesRows} filterValue={salesFilters.payment_status} onApplyFilter={setSalesFilter} />
                                     </tr>
@@ -554,8 +558,25 @@ const Reports = () => {
                                             <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.location}>{r.location || "—"}</td>
                                             <td className="px-2 py-3 text-center font-medium">{inr(r.subtotal)}</td>
                                             <td className="px-2 py-3 text-center font-medium text-blue-500">{inr(r.gst_amount)}</td>
-                                            <td className="px-2 py-3 text-center font-medium text-red-500">{r.credit_note_amount > 0 ? `-${inr(r.credit_note_amount)}` : "—"}</td>
-                                            <td className="px-2 py-3 text-center font-bold text-foreground">{inr(r.price)}</td>
+                                            <td className="px-2 py-3 text-center font-bold text-foreground">
+                                                <div>{inr(r.price)}</div>
+                                                {Number(r.freight || 0) > 0 && (
+                                                    <div
+                                                        className="mt-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400 leading-tight"
+                                                        title={`Freight: ${inr(r.freight)}`}
+                                                    >
+                                                        Freight Add ({inr(r.freight)})
+                                                    </div>
+                                                )}
+                                                {Number(r.credit_note_amount || 0) > 0 && (
+                                                    <div
+                                                        className="mt-0.5 text-[10px] font-medium text-red-500 leading-tight"
+                                                        title={`Credit Note Deducted: -${inr(r.credit_note_amount)}`}
+                                                    >
+                                                        Credit Note (-{inr(r.credit_note_amount)})
+                                                    </div>
+                                                )}
+                                            </td>
                                             <td className="px-2 py-3 text-center text-muted-foreground text-[11px]">{r.payment_status}</td>
                                         </tr>
                                     ))}
@@ -564,13 +585,24 @@ const Reports = () => {
                                     )}
                                 </tbody>
                                 {!salesLoading && salesFilteredRows.length > 0 && (
-                                    <tfoot className="sticky bottom-0">
-                                        <tr className="border-t-2 border-primary bg-primary/10 text-sm">
+                                    <tfoot>
+                                        <tr className="border-t-2 border-primary bg-slate-100 dark:bg-slate-800 text-sm">
                                             <td className="px-2 py-3 text-center font-bold text-primary tracking-wide" colSpan={6}>TOTAL</td>
                                             <td className="px-2 py-3 text-center font-bold text-primary">{inr(salesTotals.subtotal)}</td>
                                             <td className="px-2 py-3 text-center font-bold text-blue-500">{inr(salesTotals.gst)}</td>
-                                            <td className="px-2 py-3 text-center font-bold text-red-500">{salesTotals.creditNote > 0 ? `-${inr(salesTotals.creditNote)}` : "—"}</td>
-                                            <td className="px-2 py-3 text-center font-bold text-success">{inr(salesTotals.grandTotal)}</td>
+                                            <td className="px-2 py-3 text-center font-bold text-success">
+                                                <div>{inr(salesTotals.grandTotal)}</div>
+                                                {salesTotals.freight > 0 && (
+                                                    <div className="mt-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 leading-tight">
+                                                        Freight Add ({inr(salesTotals.freight)})
+                                                    </div>
+                                                )}
+                                                {salesTotals.creditNote > 0 && (
+                                                    <div className="mt-0.5 text-[10px] font-semibold text-red-500 leading-tight">
+                                                        Credit Note (-{inr(salesTotals.creditNote)})
+                                                    </div>
+                                                )}
+                                            </td>
                                             <td className="px-2 py-3"></td>
                                         </tr>
                                     </tfoot>
@@ -610,9 +642,9 @@ const Reports = () => {
                         </TabsList>
                     </Tabs>
                     <Card className="shadow-card">
-                        <StickyScrollArea>
+                        <StickyScrollArea scrollClassName="overflow-y-auto max-h-[calc(100vh-15rem)]">
                             <table className="w-full text-sm table-fixed">
-                                <thead className="bg-muted/50 text-foreground text-sm font-bold uppercase tracking-wider">
+                                <thead className="sticky top-0 z-20 bg-muted text-foreground text-sm font-bold uppercase tracking-wider shadow-[0_1px_0_0_hsl(var(--border))]">
                                     <tr>
                                         <SortableHeader label="S.No." width={pendingWidths.sno} onResizeStart={startPendingResize("sno")} />
                                         <FilterableHeader label="Date" columnKey="date" type="date" accessor={PendingColumnAccessors.date} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.date} onResizeStart={startPendingResize("date")} rows={pendingRows} filterValue={pendingFilters.date} onApplyFilter={setPendingFilter} />
@@ -671,7 +703,7 @@ const Reports = () => {
                                 {/* Totals below come straight from pendingFilteredRows (the same
                                     array the table renders) — no separate query, no cached value. */}
                                 {!pendingLoading && pendingFilteredRows.length > 0 && (
-                                    <tfoot className="sticky bottom-0">
+                                    <tfoot>
                                         <tr className="border-t-2 text-sm" style={{ backgroundColor: "#EFF6FF", borderTopColor: "#2563EB" }}>
                                             <td className="px-2 py-3 text-center font-bold" style={{ color: "#1D4ED8" }} colSpan={6}>TOTAL</td>
                                             <td className="px-2 py-3 text-center font-bold text-blue-600 whitespace-nowrap">
@@ -822,6 +854,9 @@ const Reports = () => {
                     {selectedSaleLoading && <div className="py-10 text-center text-muted-foreground text-sm">Loading…</div>}
                     {selectedSale && !selectedSaleLoading && (() => {
                         const sale = selectedSale;
+                        const activeCreditNotes = saleCreditNotes.filter((cn) => cn.status !== "Cancelled");
+                        const totalCreditNoteAmount = activeCreditNotes.reduce((sum, cn) => sum + Number(cn.total_amount || 0), 0);
+                        const netAfterCN = Math.max(0, Number(sale.grand_total || 0) - totalCreditNoteAmount);
                         return (
                             <div className="space-y-5 py-2">
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -870,9 +905,77 @@ const Reports = () => {
                                                 <td colSpan="4" className="p-2 text-right">Grand Total:</td>
                                                 <td className="p-2 text-right">{inr(sale.grand_total)}</td>
                                             </tr>
+                                            {activeCreditNotes.length > 0 && (
+                                                <>
+                                                    <tr className="text-red-600 dark:text-red-400 bg-red-50/70 dark:bg-red-950/30">
+                                                        <td colSpan="4" className="p-2 text-right">
+                                                            Credit Note ({activeCreditNotes.map((cn) => cn.cn_number).join(", ")}):
+                                                        </td>
+                                                        <td className="p-2 text-right">-{inr(totalCreditNoteAmount)}</td>
+                                                    </tr>
+                                                    <tr className="text-emerald-700 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-sm font-bold border-t border-border">
+                                                        <td colSpan="4" className="p-2 text-right">Net Payable (After Credit Note):</td>
+                                                        <td className="p-2 text-right">{inr(netAfterCN)}</td>
+                                                    </tr>
+                                                </>
+                                            )}
                                         </tfoot>
                                     </table>
                                 </div>
+
+                                {saleCreditNotes.length > 0 && (
+                                    <div className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/40 dark:bg-red-950/20 p-3 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h4 className="text-xs font-bold uppercase tracking-wider text-red-700 dark:text-red-400">
+                                                Credit Note Details ({saleCreditNotes.length})
+                                            </h4>
+                                            {totalCreditNoteAmount > 0 && (
+                                                <span className="text-xs font-bold text-red-600 dark:text-red-400">
+                                                    Total Deducted: -{inr(totalCreditNoteAmount)}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="overflow-x-auto rounded-md border border-red-200/70 dark:border-red-900/50 bg-background">
+                                            <table className="w-full text-xs text-left">
+                                                <thead className="bg-muted/60 text-muted-foreground border-b border-border">
+                                                    <tr>
+                                                        <th className="px-3 py-1.5 font-medium">CN Code / No.</th>
+                                                        <th className="px-3 py-1.5 font-medium">Date</th>
+                                                        <th className="px-3 py-1.5 font-medium">Reason / Items</th>
+                                                        <th className="px-3 py-1.5 text-right font-medium">Taxable</th>
+                                                        <th className="px-3 py-1.5 text-right font-medium">GST</th>
+                                                        <th className="px-3 py-1.5 text-right font-medium">CN Amount</th>
+                                                        <th className="px-3 py-1.5 text-center font-medium">Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {saleCreditNotes.map((cn) => (
+                                                        <tr key={cn.id} className="border-t border-border/60">
+                                                            <td className="px-3 py-2 font-mono font-semibold text-primary whitespace-nowrap">{cn.cn_number}</td>
+                                                            <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{fmtDate(cn.cn_date)}</td>
+                                                            <td className="px-3 py-2">
+                                                                <div className="font-medium text-foreground">{cn.reason || "—"}</div>
+                                                                {Array.isArray(cn.items) && cn.items.length > 0 && (
+                                                                    <div className="text-[11px] text-muted-foreground mt-0.5">
+                                                                        {cn.items.map((it) => `${it.item} (${it.quantity} ${it.uom || "Nos"})`).join(", ")}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2 text-right">{inr(cn.taxable_amount)}</td>
+                                                            <td className="px-3 py-2 text-right text-blue-600">{inr(cn.gst_amount)}</td>
+                                                            <td className="px-3 py-2 text-right font-bold text-red-600">-{inr(cn.total_amount)}</td>
+                                                            <td className="px-3 py-2 text-center">
+                                                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${cn.status === "Cancelled" ? "bg-red-100 text-red-700 border-red-200" : "bg-green-100 text-green-700 border-green-200"}`}>
+                                                                    {cn.status}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                                     <Field label="Payment Status" value={sale.payment_status || "—"} />

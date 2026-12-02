@@ -184,7 +184,7 @@ export default function StorePOSequenceDialog({ open, onOpenChange, activeCompan
                                             className="bg-white h-9 text-xs font-bold text-cyan-900"
                                         />
                                         <p className="text-[10px] text-slate-400">
-                                            Agla banne wala PO ye number lega, fr +1 auto badhega.
+                                            The next PO created will use this number, then auto-increment by +1.
                                         </p>
                                     </div>
                                 </div>
@@ -210,7 +210,7 @@ export default function StorePOSequenceDialog({ open, onOpenChange, activeCompan
 
                 <div className="mt-5 flex items-center justify-between border-t pt-4">
                     <p className="text-[11px] text-slate-500">
-                        💡 Setup karne ke baad naye POs issi number se shuru honge aur automatically increment honge.
+                        💡 After setup, new POs will start from this number and increment automatically.
                     </p>
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Done

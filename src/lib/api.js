@@ -820,6 +820,37 @@ export const fetchHRAttendanceCloseStatus = (month, year) => get("/api/hr/attend
 export const closeHRAttendance = (body) => post("/api/hr/attendance/close", body);
 export const reopenHRAttendance = (body) => post("/api/hr/attendance/reopen", body);
 
+export const fetchHRPerformanceSelection = () => get("/api/hr/attendance/performance/selection");
+export const updateHRPerformanceSelection = (employee_ids) =>
+    put("/api/hr/attendance/performance/selection", { employee_ids });
+export const fetchHRAttendancePerformance = (params = {}) =>
+    get("/api/hr/attendance/performance", params);
+export const exportHRAttendancePerformance = async (params = {}, monthLabel = "") => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false)
+        )
+    );
+    const res = await fetch(`${BASE}/api/hr/attendance/performance/export?${qp.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const suffix = monthLabel ? `${monthLabel}_` : "";
+    a.download = `Attendance_Performance_${suffix}${params.year || new Date().getFullYear()}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
+
 export const fetchHRSalaryConfig = () => get("/api/hr/salary/config");
 export const updateHRSalaryConfig = (body) => put("/api/hr/salary/config", body);
 

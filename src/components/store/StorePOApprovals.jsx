@@ -190,17 +190,17 @@ export default function StorePOApprovals() {
             </div>
 
             <section className="mt-5 overflow-hidden rounded-xl border bg-white shadow-card">
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]">
                     <table className="w-full text-sm">
-                        <thead className="bg-slate-50 text-left border-b border-border">
+                        <thead className="sticky top-0 z-20 bg-slate-50 text-left border-b border-border shadow-[0_1px_0_0_hsl(var(--border))]">
                             <tr>
-                                <th className="p-4 font-semibold text-slate-700">PO #</th>
-                                <th className="p-4 font-semibold text-slate-700">Vendor</th>
-                                <th className="p-4 font-semibold text-slate-700 text-right">Amount</th>
-                                <th className="p-4 font-semibold text-slate-700">Requested by</th>
-                                <th className="p-4 font-semibold text-slate-700">Current Approver</th>
-                                <th className="p-4 font-semibold text-slate-700 text-center">Status</th>
-                                <th className="p-4 font-semibold text-slate-700 text-right">Action</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">PO #</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">Vendor</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700 text-right">Amount</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">Requested by</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">Current Approver</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700 text-center">Status</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700 text-right">Action</th>
                             </tr>
                         </thead>
                         <tbody>

@@ -268,19 +268,19 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                 </Button>
                             </div>
 
-                            <div className="overflow-x-auto rounded-lg border border-slate-200">
+                            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)] rounded-lg border border-slate-200">
                                 <table className="w-full min-w-[1000px] text-sm">
-                                    <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    <thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
                                         <tr>
-                                            <th className="border-b px-3 py-3 w-14 text-center">S.No.</th>
-                                            <th className="border-b px-4 py-3 min-w-[240px]">Groups Name</th>
-                                            <th className="border-b px-4 py-3 text-center">Total Items</th>
-                                            <th className="border-b px-4 py-3 text-right">Total Received</th>
-                                            <th className="border-b px-4 py-3 text-right">Issued</th>
-                                            <th className="border-b px-4 py-3 text-right">Available</th>
-                                            <th className="border-b px-4 py-3 text-right">Available Value</th>
-                                            <th className="border-b px-4 py-3 text-center">Overall Status</th>
-                                            <th className="border-b px-4 py-3 text-center">Actions</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-3 py-3 w-14 text-center">S.No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 min-w-[240px]">Groups Name</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Total Items</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Total Received</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Issued</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Available</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Available Value</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Overall Status</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -426,20 +426,20 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                             </div>
 
                             {/* Single unified table: Vendor+PO grouped, Items as expandable dropdown */}
-                            <div className="overflow-x-auto rounded-lg border border-slate-200">
+                            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)] rounded-lg border border-slate-200">
                                 <table className="w-full min-w-[1000px] text-sm">
-                                    <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                                    <thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
                                         <tr>
-                                            <th className="border-b px-3 py-3 w-14 text-center">S.No.</th>
-                                            <th className="border-b px-4 py-3">Vendor Name</th>
-                                            <th className="border-b px-4 py-3">PO No.</th>
-                                            <th className="border-b px-4 py-3">Items</th>
-                                            <th className="border-b px-4 py-3 text-right">Value</th>
-                                            <th className="border-b px-4 py-3 text-right">Total PO Qty</th>
-                                            <th className="border-b px-4 py-3 text-right">Materials Received</th>
-                                            <th className="border-b px-4 py-3 text-right">Amount Paid</th>
-                                            <th className="border-b px-4 py-3 text-right">Payment Outstanding</th>
-                                            <th className="border-b px-4 py-3 text-center">Status</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-3 py-3 w-14 text-center">S.No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">Vendor Name</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">PO No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">Items</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Value</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Total PO Qty</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Materials Received</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Amount Paid</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Payment Outstanding</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Status</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -553,11 +553,11 @@ function Status({ value }) {
 
 function ReportTable({ headers, rows, empty }) {
     return (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]">
             <table className="w-full min-w-[900px] text-sm">
-                <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500">
+                <thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
                     <tr>
-                        {headers.map(x => <th key={x} className="border-b px-4 py-3">{x}</th>)}
+                        {headers.map(x => <th key={x} className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">{x}</th>)}
                     </tr>
                 </thead>
                 <tbody>

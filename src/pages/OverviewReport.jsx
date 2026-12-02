@@ -551,9 +551,9 @@ const OverviewReport = () => {
                                 <ClipboardList className="h-5 w-5" />
                                 ITEM CATEGORY SUMMARY
                             </div>
-                            <div className="overflow-x-auto">
+                            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-15rem)]">
                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50/70 border-b border-border text-slate-600 font-semibold uppercase text-xs">
+                                    <thead className="sticky top-0 z-20 bg-slate-50 border-b border-border text-slate-600 font-semibold uppercase text-xs shadow-[0_1px_0_0_hsl(var(--border))]">
                                         <tr>
                                             <th className="py-3 px-4 text-left w-16">S.No.</th>
                                             <th className="py-3 px-4 text-left">Item Category</th>
@@ -733,9 +733,9 @@ const OverviewReport = () => {
                     <ClipboardList className="h-5 w-5" />
                     PRODUCT-WISE SUMMARY
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-15rem)]">
                     <table className="w-full text-sm">
-                        <thead className="bg-slate-50/70 border-b border-border text-slate-600 font-semibold uppercase text-xs">
+                        <thead className="sticky top-0 z-20 bg-slate-50 border-b border-border text-slate-600 font-semibold uppercase text-xs shadow-[0_1px_0_0_hsl(var(--border))]">
                             <tr>
                                 <th className="py-3 px-4 text-left w-14">S.No.</th>
                                 <th className="py-3 px-4 text-left">Product / Diameter</th>

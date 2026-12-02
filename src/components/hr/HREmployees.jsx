@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
     Search,
@@ -932,8 +933,8 @@ export default function HREmployees() {
             )}
 
             {/* Employee List Table - Full width with Sticky Header & Scrollable Body */}
-            <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
-                <div className="overflow-auto min-h-[440px] max-h-[calc(100vh-270px)]">
+            <div className="overflow-x-clip rounded-xl border border-border bg-card shadow-xs">
+                <StickyScrollArea scrollClassName="overflow-y-auto min-h-[440px] max-h-[calc(100vh-270px)]">
                     <table className="w-full table-fixed border-collapse text-xs" style={{ minWidth: "1150px" }}>
                         <colgroup>
                             <col style={{ width: colWidths.drag }} />
@@ -1232,7 +1233,7 @@ export default function HREmployees() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </StickyScrollArea>
                 <div className="border-t border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground flex justify-between items-center">
                     <span>Showing {employees.length} employees</span>
                     <span className="text-[11px] text-muted-foreground/70">Aadhaar and Bank details masked for privacy</span>

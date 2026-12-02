@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Printer, Settings, ShoppingCart, Trash2, Building2, Sliders } from "lucide-react";
+import { ArrowLeft, Plus, Printer, Settings, ShoppingCart, Trash2, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ItemCombobox } from "@/components/ItemCombobox";
 import { ItemMasterManageDialog } from "@/components/ItemMasterManageDialog";
@@ -9,8 +9,6 @@ import { createStoreOrder, fetchItemMasterList, fetchUomOptions, updateStoreOrde
 import { toast } from "sonner";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
 import { getItemOnlyName, amountInWords } from "@/components/store/PurchaseOrderSheet";
-import { useAuth } from "@/context/AuthContext";
-import StorePOSequenceDialog from "@/components/store/StorePOSequenceDialog";
 
 
 const emptyLine = () => ({ item_description: "", quantity: 1, uom: "Nos", unit_rate: 0 });
@@ -64,10 +62,8 @@ function buildPONumber(series, fyTag, prefix = "STR/0199/") {
 
 export default function PurchaseOrderForm({ orders = [], admin = false, onBack, editingOrder = null, initialPoType = null, initialCompany = null, initialItem = null, backLabel = null }) {
     const queryClient = useQueryClient();
-    const { user: currentUser } = useAuth();
     const [manageItemsOpen, setManageItemsOpen] = useState(false);
     const [manageUomOpen, setManageUomOpen] = useState(false);
-    const [poSequenceModalOpen, setPoSequenceModalOpen] = useState(false);
     // Store PO items have their own master. Marketing PO items are never
     // shown or changed from this Store Purchase workflow.
     const { data: itemMasterList = [] } = useQuery({ queryKey: ["item-master", "STORE"], queryFn: () => fetchItemMasterList("STORE") });
@@ -690,30 +686,15 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                         </datalist>
                     </Field>
 
-                    <Field
-                        label={
-                            <span className="flex items-center justify-between w-full">
-                                <span>PO Number *</span>
-                                {currentUser?.is_super_admin && (
-                                    <button
-                                        type="button"
-                                        onClick={() => setPoSequenceModalOpen(true)}
-                                        className="text-[11px] text-cyan-700 hover:text-cyan-900 font-semibold underline inline-flex items-center gap-1 cursor-pointer"
-                                        title="Super Admin: Setup starting sequence"
-                                    >
-                                        <Sliders className="h-3 w-3" /> Setup Sequence
-                                    </button>
-                                )}
-                            </span>
-                        }
-                    >
+                    <Field label="PO Number *">
                         <input
                             required
-                            disabled={!admin}
+                            disabled
+                            readOnly
                             value={form.order_number}
-                            onChange={e => handleOrderNumberChange(e.target.value)}
-                            className={`${inputClass} ${!admin ? "cursor-not-allowed bg-slate-50" : ""}`}
+                            className={`${inputClass} cursor-not-allowed bg-slate-50`}
                             placeholder="e.g. STR/0199/21-26-27"
+                            title="PO Number is auto-generated and locked"
                         />
                     </Field>
 
@@ -1002,7 +983,6 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
         </form>
         <ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" />
         <UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
-        <StorePOSequenceDialog open={poSequenceModalOpen} onOpenChange={setPoSequenceModalOpen} activeCompany={form.company || initialCompany} />
     </main>;
 }
 

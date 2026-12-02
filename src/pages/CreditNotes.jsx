@@ -21,6 +21,7 @@ import { useSortableRows } from "@/hooks/useSortableRows";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { SortableHeader } from "@/components/SortableHeader";
 import { FilterableHeader } from "@/components/FilterableHeader";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import { useColumnFilters } from "@/hooks/useColumnFilters";
 import { Plus, Eye, Pencil, Trash2, Search, FileText, Info, Printer, ClipboardList } from "lucide-react";
 
@@ -717,6 +718,14 @@ function CNTabPanel({ saleType }) {
     const defaultSort = useMemo(() => ({ key: "cn_number", direction: "asc", accessor: CREDIT_NOTE_COLUMN_ACCESSORS.cn_number }), []);
     const { sortedRows, sortConfig, setSort } = useSortableRows(columnFiltered, defaultSort);
     const tableWidth = Object.values(widths).reduce((total, width) => total + width, 0);
+    const totalAmount = useMemo(
+        () => sortedRows.reduce((sum, cn) => sum + (cn.status === "Cancelled" ? 0 : Number(cn.total_amount || 0)), 0),
+        [sortedRows]
+    );
+    const hasCancelledInView = useMemo(
+        () => sortedRows.some(cn => cn.status === "Cancelled"),
+        [sortedRows]
+    );
 
     return (
         <div className="space-y-4">
@@ -730,7 +739,7 @@ function CNTabPanel({ saleType }) {
                 </Button>}
             </div>
 
-            <Card className="overflow-hidden">
+            <Card className="overflow-x-clip">
                 {isLoading ? (
                     <div className="p-8 text-center text-muted-foreground text-sm">Loading...</div>
                 ) : filtered.length === 0 ? (
@@ -738,7 +747,7 @@ function CNTabPanel({ saleType }) {
                         <FileText className="h-10 w-10 mx-auto mb-2 opacity-30" />No credit notes found.
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
+                    <StickyScrollArea scrollClassName="overflow-y-auto max-h-[calc(100vh-14rem)]">
                         <table style={{ width: tableWidth }} className="table-fixed text-sm">
                             <colgroup>
                                 <col style={{ width: widths.cn_number }} />
@@ -751,7 +760,7 @@ function CNTabPanel({ saleType }) {
                                 <col style={{ width: widths.status }} />
                                 <col style={{ width: widths.actions }} />
                             </colgroup>
-                            <thead className="bg-muted/50 border-b border-border">
+                            <thead className="sticky top-0 z-20 bg-muted border-b border-border shadow-[0_1px_0_0_hsl(var(--border))]">
                                 <tr>
                                     <FilterableHeader label="CN No." columnKey="cn_number" accessor={CREDIT_NOTE_COLUMN_ACCESSORS.cn_number} sortConfig={sortConfig} setSort={setSort} width={widths.cn_number} onResizeStart={startResize("cn_number")} rows={filtered} filterValue={columnFilters.cn_number} onApplyFilter={setColumnFilter} />
                                     <FilterableHeader label="Date" columnKey="cn_date" accessor={CREDIT_NOTE_COLUMN_ACCESSORS.cn_date} type="date" sortConfig={sortConfig} setSort={setSort} width={widths.cn_date} onResizeStart={startResize("cn_date")} rows={filtered} filterValue={columnFilters.cn_date} onApplyFilter={setColumnFilter} />
@@ -797,8 +806,24 @@ function CNTabPanel({ saleType }) {
                                     </tr>
                                 ))}
                             </tbody>
+                            {sortedRows.length > 0 && (
+                                <tfoot>
+                                    <tr className="border-t-2 border-primary bg-slate-100 dark:bg-slate-800 text-sm">
+                                        <td colSpan={6} className="px-4 py-3 text-center font-bold text-primary tracking-wide">
+                                            TOTAL
+                                            {hasCancelledInView && (
+                                                <span className="ml-2 text-[11px] font-normal text-muted-foreground">(Excl. Cancelled)</span>
+                                            )}
+                                        </td>
+                                        <td className="px-4 py-3 text-center font-bold text-red-600 whitespace-nowrap">
+                                            {inr(totalAmount)}
+                                        </td>
+                                        <td colSpan={2} className="px-4 py-3"></td>
+                                    </tr>
+                                </tfoot>
+                            )}
                         </table>
-                    </div>
+                    </StickyScrollArea>
                 )}
             </Card>
 
