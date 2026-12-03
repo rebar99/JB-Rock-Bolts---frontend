@@ -124,10 +124,10 @@ export function EmployeeSelectionDialog({ open, onOpenChange }) {
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-base font-bold">
                         <CheckSquare className="h-5 w-5 text-primary" />
-                        Select Employees for Performance & Sunday Working
+                        Select Employees for Performance &amp; Off-Day Working
                     </DialogTitle>
                     <DialogDescription className="text-xs">
-                        Choose which employees to track in the Performance & Sunday Working Report. Your selection stays saved across sessions. Newly added employees are not selected automatically.
+                        Choose which employees to track in the Performance &amp; Off-Day Working Report. Your selection stays saved across sessions. Newly added employees are not selected automatically.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -336,7 +336,7 @@ export default function HRAttendancePerformance({
                 queryParams,
                 MONTH_NAMES[selectedMonth - 1]
             );
-            toast.success("Performance & Sunday Working report exported!", { id: tid });
+            toast.success("Performance & Off-Day Working report exported!", { id: tid });
         } catch (err) {
             toast.error(err.message || "Excel export failed", { id: tid });
         } finally {
@@ -351,7 +351,7 @@ export default function HRAttendancePerformance({
                 <div>
                     <div className="flex items-center gap-2 flex-wrap">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                            Attendance Performance & Sunday Working
+                            Attendance Performance &amp; Off-Day Working
                         </h1>
                         <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2.5 py-0.5 text-xs font-bold">
                             <Users className="h-3 w-3" />
@@ -359,7 +359,7 @@ export default function HRAttendancePerformance({
                         </span>
                     </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                        Monthly performance & Sunday working summary for {MONTH_NAMES[selectedMonth - 1]} {selectedYear} — automatically fetched from Attendance Calendar
+                        Monthly performance &amp; off-day working summary for {MONTH_NAMES[selectedMonth - 1]} {selectedYear} — automatically fetched from Attendance Calendar
                     </p>
                 </div>
 
@@ -458,7 +458,7 @@ export default function HRAttendancePerformance({
                             )}
                         >
                             <Sun className="h-3.5 w-3.5" />
-                            Sunday Working Only
+                            Off-Day Working Only
                         </button>
 
                         <button
@@ -502,7 +502,7 @@ export default function HRAttendancePerformance({
                             No Employees Selected for Tracking
                         </h3>
                         <p className="text-xs text-muted-foreground">
-                            Click <b>Select Employees</b> to choose which employees should appear in your Attendance Performance & Sunday Working Report. Your selection stays saved automatically.
+                            Click <b>Select Employees</b> to choose which employees should appear in your Attendance Performance &amp; Off-Day Working Report. Your selection stays saved automatically.
                         </p>
                     </div>
                     <Button type="button" onClick={onOpenSelectEmployees} size="sm" className="font-semibold">
@@ -521,7 +521,7 @@ export default function HRAttendancePerformance({
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3">Employee Name</th>
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3">Employee Code</th>
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Total Present</th>
-                                        <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Sunday Working</th>
+                                        <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Off-Day Working</th>
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Absent</th>
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Half Day</th>
                                         <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 p-3 text-center">Leaves</th>
@@ -533,7 +533,7 @@ export default function HRAttendancePerformance({
                                         <tr>
                                             <td colSpan={9} className="p-8 text-center text-muted-foreground">
                                                 <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                                <p className="mt-2 text-xs">Calculating performance & Sunday working...</p>
+                                                <p className="mt-2 text-xs">Calculating performance &amp; off-day working...</p>
                                             </td>
                                         </tr>
                                     ) : rows.length === 0 ? (
@@ -596,14 +596,34 @@ export default function HRAttendancePerformance({
                                                     </td>
 
                                                     <td className="p-3 text-center">
-                                                        <span className="inline-flex items-center justify-center min-w-[2.2rem] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold">
-                                                            {emp.total_present}
-                                                        </span>
-                                                        {emp.travel_days > 0 && (
-                                                            <div className="text-[10px] text-muted-foreground mt-0.5">
-                                                                {emp.present_only} P + {emp.travel_days} TR
-                                                            </div>
-                                                        )}
+                                                        {(() => {
+                                                            const parts = [
+                                                                emp.present_only > 0 ? `${emp.present_only} P` : null,
+                                                                emp.travel_days > 0 ? `${emp.travel_days} TR` : null,
+                                                                emp.paid_leaves > 0 ? `${emp.paid_leaves} PL` : null,
+                                                                emp.compensatory_leaves > 0 ? `${emp.compensatory_leaves} CL` : null,
+                                                                emp.half_days_no_deduction > 0 ? `${emp.half_days_no_deduction} HD` : null,
+                                                                emp.half_days_deducted > 0 ? `${emp.half_days_deducted * 0.5} H` : null,
+                                                                emp.weekly_off > 0 ? `${emp.weekly_off} WO` : null,
+                                                                emp.holidays > 0 ? `${emp.holidays} HOL` : null,
+                                                            ].filter(Boolean);
+                                                            const breakdown = parts.join(" + ") || "0";
+                                                            return (
+                                                                <>
+                                                                    <span
+                                                                        className="inline-flex items-center justify-center min-w-[2.2rem] px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold"
+                                                                        title={`Paid / Present Days: ${breakdown}`}
+                                                                    >
+                                                                        {emp.total_present}
+                                                                    </span>
+                                                                    {parts.length > 0 && (
+                                                                        <div className="text-[10px] text-muted-foreground mt-0.5 whitespace-nowrap">
+                                                                            {breakdown}
+                                                                        </div>
+                                                                    )}
+                                                                </>
+                                                            );
+                                                        })()}
                                                     </td>
 
                                                     <td className="p-3 text-center">
@@ -615,6 +635,11 @@ export default function HRAttendancePerformance({
                                                                         ? "bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800"
                                                                         : "bg-muted/50 text-muted-foreground"
                                                                 )}
+                                                                title={
+                                                                    emp.sunday_working > 0
+                                                                        ? `Off-Day Working: ${emp.sunday_working} (WO: ${emp.weekly_off ?? 0}/${emp.expected_wo ?? 0})`
+                                                                        : "No Off-Day Working"
+                                                                }
                                                             >
                                                                 {emp.sunday_working > 0 && <Sun className="h-3 w-3 text-amber-600" />}
                                                                 {emp.sunday_working}
@@ -622,6 +647,11 @@ export default function HRAttendancePerformance({
                                                             {emp.sunday_working_dates?.length > 0 && (
                                                                 <span className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5">
                                                                     {emp.sunday_working_dates.map(formatSundayDate).join(", ")}
+                                                                </span>
+                                                            )}
+                                                            {emp.wo_shortfall_days > 0 && (
+                                                                <span className="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5">
+                                                                    WO: {emp.weekly_off}/{emp.expected_wo}
                                                                 </span>
                                                             )}
                                                         </div>
@@ -682,7 +712,7 @@ export default function HRAttendancePerformance({
                                                                         "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border",
                                                                         pctColor
                                                                     )}
-                                                                    title={`${emp.effective_present ?? emp.total_present} / ${emp.working_days ?? 0} working days`}
+                                                                    title={`${emp.effective_present ?? emp.work_present ?? emp.total_present} / ${emp.working_days ?? 0} working days`}
                                                                 >
                                                                     {emp.is_full_attendance && (
                                                                         <CheckCircle2 className="h-3 w-3" />
@@ -738,7 +768,7 @@ export default function HRAttendancePerformance({
 
                         <div className="border-t border-border bg-muted/30 p-3 text-[11px] text-muted-foreground flex flex-col sm:flex-row justify-between items-center gap-2">
                             <span>
-                                Attendance data is synced automatically from the Attendance Calendar. Sunday Working counts Sundays marked <b>Present (P)</b> only (WO & Holiday excluded).
+                                Attendance data is synced automatically from the Attendance Calendar. Off-Day Working counts Sundays worked (P, TR, HD, H) and Weekly Off (WO) shortfall vs standard month WOs.
                             </span>
                             <span>
                                 Attendance % = (Present + Travel + 0.5 × Half Day) / Expected Working Days (excl. WO & Holiday)

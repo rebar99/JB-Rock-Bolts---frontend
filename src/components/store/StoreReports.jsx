@@ -163,14 +163,9 @@ export default function StoreReports({ inventory = [], orders = [] }) {
 
     const exportCurrent = () => {
         if (tab === "stock") {
-            csv("stock-valuation-report.csv", [
+            csv("total-stock-report.csv", [
                 ["Groups Name", "Items Name", "U/M", "Location", "Total Received", "Issued", "Available", "Rate", "Available Value", "Status"],
                 ...stockRows.map(x => [x.name, x.stock_item, x.uom, x.location, x.total_quantity, x.issued_quantity, x.available_quantity, x.rate, x.remaining_stock_amount, x.status])
-            ]);
-        } else if (tab === "alerts") {
-            csv("stock-alerts-report.csv", [
-                ["Groups Name", "Location", "Available", "Reorder Level", "Status"],
-                ...alerts.map(x => [x.name, x.location, x.available_quantity, x.reorder_level, x.status])
             ]);
         } else if (tab === "consumption") {
             csv("material-consumption-report.csv", [
@@ -186,8 +181,7 @@ export default function StoreReports({ inventory = [], orders = [] }) {
     };
 
     const tabs = [
-        { id: "stock", label: "Stock Valuation" },
-        { id: "alerts", label: "Low Stock Alerts" },
+        { id: "stock", label: "Total Stock" },
         { id: "suppliers", label: "Supplier Purchases" }
     ];
 
@@ -345,26 +339,24 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                                                             Items under &quot;{group.groupName}&quot; ({group.totalItems} {group.totalItems === 1 ? "item" : "items"})
                                                                         </h3>
                                                                     </div>
-                                                                    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                                                    <div className="overflow-x-auto overflow-y-auto max-h-[60vh] rounded-lg border border-slate-200 bg-white">
                                                                         <table className="w-full text-xs">
-                                                                            <thead className="bg-slate-100/70 text-slate-600 uppercase font-semibold">
+                                                                            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600 uppercase font-semibold shadow-[0_1px_0_0_hsl(var(--border))]">
                                                                                 <tr>
-                                                                                    <th className="px-3 py-2 w-10 text-center">#</th>
-                                                                                    <th className="px-3 py-2 text-left">Items Name</th>
-                                                                                    <th className="px-3 py-2 text-center">U/M</th>
-                                                                                    <th className="px-3 py-2 text-left">Location</th>
-                                                                                    <th className="px-3 py-2 text-right">Total Received</th>
-                                                                                    <th className="px-3 py-2 text-right">Issued</th>
-                                                                                    <th className="px-3 py-2 text-right font-bold text-emerald-800">Available</th>
-                                                                                    <th className="px-3 py-2 text-right">Rate</th>
-                                                                                    <th className="px-3 py-2 text-right font-bold">Available Value</th>
-                                                                                    <th className="px-3 py-2 text-center">Status</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-left">Items Name</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-center">U/M</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-left">Location</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-right">Total Received</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-right">Issued</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-right font-bold text-emerald-800">Available</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-right">Rate</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-right font-bold">Available Value</th>
+                                                                                    <th className="sticky top-0 z-10 bg-slate-100 px-3 py-2 text-center">Status</th>
                                                                                 </tr>
                                                                             </thead>
                                                                             <tbody className="divide-y divide-slate-100">
                                                                                 {group.items.map((it, itemIdx) => (
                                                                                     <tr key={it.id || `${group.groupName}-${itemIdx}`} className="hover:bg-slate-50">
-                                                                                        <td className="px-3 py-2 text-center text-muted-foreground">{itemIdx + 1}</td>
                                                                                         <td className="px-3 py-2 font-medium text-slate-900">{it.stock_item || it.name || "—"}</td>
                                                                                         <td className="px-3 py-2 text-center text-slate-600">{it.uom || "Nos"}</td>
                                                                                         <td className="px-3 py-2 text-slate-600">{it.location || "—"}</td>
@@ -398,22 +390,6 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                 </table>
                             </div>
                         </div>
-                    )}
-
-                    {tab === "alerts" && (
-                        <ReportTable
-                            headers={["Groups Name", "Items Name", "Location", "Available", "Reorder Level", "Status", "Action Required"]}
-                            rows={alerts.map(x => [
-                                x.name,
-                                x.stock_item || "—",
-                                x.location || "—",
-                                qty(x.available_quantity),
-                                qty(x.reorder_level),
-                                <Status value={x.status} />,
-                                x.status === "Out of Stock" ? "Receive stock immediately" : "Plan reorder / purchase"
-                            ])}
-                            empty="No low-stock or out-of-stock materials."
-                        />
                     )}
 
                     {tab === "suppliers" && (

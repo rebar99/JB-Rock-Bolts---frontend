@@ -860,6 +860,7 @@ export const fetchHRSalaries = (params = {}) => get("/api/hr/salary", params);
 export const fetchHRSalary = (id) => get(`/api/hr/salary/${id}`);
 export const updateHRSalary = (id, body) => put(`/api/hr/salary/${id}`, body);
 export const recalculateHRSalary = (id) => post(`/api/hr/salary/${id}/recalculate`);
+export const recalculateMonthHRSalaries = (body) => post("/api/hr/salary/recalculate-month", body);
 export const approveHRSalary = (id) => post(`/api/hr/salary/${id}/approve`);
 export const markHRSalaryPaid = (id, body) => post(`/api/hr/salary/${id}/mark-paid`, body);
 export const holdHRSalary = (id) => post(`/api/hr/salary/${id}/hold`);

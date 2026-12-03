@@ -18,12 +18,10 @@ import {
     Filter,
     RotateCcw,
     Clock,
-    BarChart3,
 } from "lucide-react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
-import HRAttendancePerformance, { EmployeeSelectionDialog } from "@/components/hr/HRAttendancePerformance";
 import {
     fetchHRAttendance,
     markHRAttendance,
@@ -35,7 +33,6 @@ import {
     reopenHRAttendance,
     fetchHRDesignations,
     fetchHRLocations,
-    fetchHRPerformanceSelection,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,6 +55,7 @@ const STATUS_CONFIG = {
     H: { label: "Half Day", code: "H", bg: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300", badgeBg: "bg-amber-600 text-white", sub: "0.5 Day Deducted" },
     HD: { label: "Half Day", code: "HD", bg: "bg-lime-100 text-lime-900 border-lime-400 dark:bg-lime-950 dark:text-lime-200", badgeBg: "bg-lime-600 text-white", sub: "No Deduction" },
     PL: { label: "Paid Leave", code: "PL", bg: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300", badgeBg: "bg-blue-600 text-white", sub: "No Deduction" },
+    CL: { label: "Compensatory Leave", code: "CL", bg: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300", badgeBg: "bg-cyan-600 text-white", sub: "100% Paid (Comp Off)" },
     UL: { label: "Unpaid Leave", code: "UL", bg: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300", badgeBg: "bg-rose-600 text-white", sub: "Salary Deducted (LWP)" },
     WO: { label: "Weekly Off", code: "WO", bg: "bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300", badgeBg: "bg-slate-600 text-white", sub: "100% Paid" },
     HOL: { label: "Holiday", code: "HOL", bg: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300", badgeBg: "bg-purple-600 text-white", sub: "100% Paid" },
@@ -74,18 +72,25 @@ const getStatusConfig = (code) => {
  * Calculate total paid / present days for an employee's monthly summary.
  * Counts all 100% paid statuses (P, TR, PL/L, HD/HP, WO, HOL) plus 0.5 per Half Day (H).
  */
-export const calculatePresentDays = (summary = {}) => {
+export const calculatePresentDays = (summary) => {
+    const s = summary || {};
     const total =
-        (summary.P || 0) +
-        (summary.TR || 0) +
-        (summary.PL || 0) +
-        (summary.L || 0) +
-        (summary.HD || 0) +
-        (summary.HP || 0) +
-        (summary.WO || 0) +
-        (summary.HOL || 0) +
-        (summary.H || 0) * 0.5;
+        (s.P || 0) +
+        (s.TR || 0) +
+        (s.PL || 0) +
+        (s.CL || 0) +
+        (s.L || 0) +
+        (s.HD || 0) +
+        (s.HP || 0) +
+        (s.WO || 0) +
+        (s.HOL || 0) +
+        (s.H || 0) * 0.5;
     return Math.round(total * 10) / 10;
+};
+
+const calculateAttendancePercentage = (presentDays, daysInMonth) => {
+    if (!daysInMonth || daysInMonth <= 0) return 0;
+    return Math.round(((presentDays / daysInMonth) * 100) * 10) / 10;
 };
 
 const MONTH_NAMES = [
@@ -133,11 +138,13 @@ const DEFAULT_ATTENDANCE_WIDTHS = {
     h: 38,
     hd: 38,
     pl: 38,
+    cl: 38,
     ul: 38,
     wo: 40,
     hol: 40,
     ot: 55,
     present_days: 105,
+    attendance_pct: 90,
     salary_calc: 130,
 };
 
@@ -181,19 +188,11 @@ export default function HRAttendance() {
     const isSuperAdmin = Boolean(user?.is_super_admin);
 
     const today = new Date();
-    const [activeTab, setActiveTab] = useState("calendar");
-    const [selectionDialogOpen, setSelectionDialogOpen] = useState(false);
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [selectedDesignation, setSelectedDesignation] = useState("all");
     const [selectedLocation, setSelectedLocation] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
-
-    const { data: perfSelectionMeta } = useQuery({
-        queryKey: ["hr-performance-selection"],
-        queryFn: fetchHRPerformanceSelection,
-    });
-    const trackedEmployeeCount = perfSelectionMeta?.selected_ids?.length ?? 0;
 
     const [selectedCell, setSelectedCell] = useState(null);
 
@@ -266,12 +265,15 @@ export default function HRAttendance() {
             case "present_days": {
                 return String(calculatePresentDays(s));
             }
+            case "attendance_pct": {
+                return `${calculateAttendancePercentage(calculatePresentDays(s), daysInMonth)}%`;
+            }
             default: return "";
         }
-    }, []);
+    }, [daysInMonth]);
 
     const columnUniqueValues = useMemo(() => {
-        const keys = ["name", "code", "designation", "location", "present_days"];
+        const keys = ["name", "code", "designation", "location", "present_days", "attendance_pct"];
         const map = {};
         keys.forEach((k) => {
             const set = new Set();
@@ -300,7 +302,7 @@ export default function HRAttendance() {
         // Apply column sorting
         if (sortKey) {
             list.sort((a, b) => {
-                if (sortKey === "present_days") {
+                if (sortKey === "present_days" || sortKey === "attendance_pct") {
                     const ptA = calculatePresentDays(a.summary);
                     const ptB = calculatePresentDays(b.summary);
                     return sortDir === "asc" ? ptA - ptB : ptB - ptA;
@@ -335,11 +337,13 @@ export default function HRAttendance() {
             (widths.h || 38) +
             (widths.hd || 38) +
             (widths.pl || 38) +
+            (widths.cl || 38) +
             (widths.ul || 38) +
             (widths.wo || 40) +
             (widths.hol || 40) +
             (widths.ot || 55) +
             (widths.present_days || 105) +
+            (widths.attendance_pct || 90) +
             (widths.salary_calc || 130)
         );
     }, [widths, daysInMonth]);
@@ -585,11 +589,13 @@ export default function HRAttendance() {
             "Half Day (H)",
             "Half Day - No Ded (HD)",
             "Paid Leave (PL)",
+            "Compensatory Leave (CL)",
             "Unpaid Leave (UL)",
             "Weekly Off (WO)",
             "Holiday (HOL)",
             "Approved OT (Hrs)",
             "Total Present Days",
+            "Attendance %",
         ];
 
         const rows = employees.map((emp, idx) => {
@@ -609,11 +615,13 @@ export default function HRAttendance() {
                 s.H || 0,
                 (s.HD || 0) + (s.HP || 0),
                 (s.PL || 0) + (s.L || 0),
+                s.CL || 0,
                 s.UL || 0,
                 s.WO || 0,
                 s.HOL || 0,
                 emp.total_ot_hours || 0,
                 presentTotal,
+                `${calculateAttendancePercentage(presentTotal, daysInMonth)}%`,
             ];
         });
 
@@ -649,60 +657,8 @@ export default function HRAttendance() {
 
     return (
         <div className="space-y-4">
-            {/* Mode Switcher: Attendance Calendar vs Performance & Sunday Working */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-card p-2 rounded-xl border border-border shadow-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("calendar")}
-                        className={cn(
-                            "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all",
-                            activeTab === "calendar"
-                                ? "bg-primary text-primary-foreground shadow-xs"
-                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                        )}
-                    >
-                        <Calendar className="h-3.5 w-3.5" />
-                        Attendance Calendar
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setActiveTab("performance")}
-                        className={cn(
-                            "inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all",
-                            activeTab === "performance"
-                                ? "bg-primary text-primary-foreground shadow-xs"
-                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                        )}
-                    >
-                        <BarChart3 className="h-3.5 w-3.5" />
-                        Performance & Sunday Working
-                        <span
-                            className={cn(
-                                "rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none",
-                                activeTab === "performance"
-                                    ? "bg-primary-foreground/20 text-primary-foreground"
-                                    : "bg-muted text-muted-foreground"
-                            )}
-                        >
-                            {trackedEmployeeCount}
-                        </span>
-                    </button>
-                </div>
-            </div>
-
-            {activeTab === "performance" ? (
-                <HRAttendancePerformance
-                    selectedMonth={selectedMonth}
-                    setSelectedMonth={setSelectedMonth}
-                    selectedYear={selectedYear}
-                    setSelectedYear={setSelectedYear}
-                    onOpenSelectEmployees={() => setSelectionDialogOpen(true)}
-                />
-            ) : (
-                <>
-                    {/* Header: Title, Month/Year Picker, Close Attendance Button */}
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3.5">
+            {/* Header: Title, Month/Year Picker, Close Attendance Button */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3.5">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">Attendance Management</h1>
@@ -1058,6 +1014,14 @@ export default function HRAttendance() {
                                     className="bg-blue-50 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300 border-r border-slate-200 dark:border-slate-700 font-black"
                                 />
                                 <ResizableHeader
+                                    label="CL"
+                                    width={widths.cl}
+                                    onResizeStart={startResize("cl", 28, 70)}
+                                    align="center"
+                                    title="Compensatory Leave (CL) — 100% Paid"
+                                    className="bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-300 border-r border-slate-200 dark:border-slate-700 font-black"
+                                />
+                                <ResizableHeader
                                     label="UL"
                                     width={widths.ul}
                                     onResizeStart={startResize("ul", 28, 70)}
@@ -1093,13 +1057,33 @@ export default function HRAttendance() {
                                     width={widths.present_days}
                                     onResizeStart={startResize("present_days", 80, 160)}
                                     align="center"
-                                    title="Paid / Present Days = P + TR + PL + HD + WO + HOL + (H × 0.5)"
+                                    title="Paid / Present Days = P + TR + PL + CL + HD + WO + HOL + (H × 0.5)"
                                     className="bg-slate-200/80 text-slate-900 dark:bg-slate-700 dark:text-white border-l border-r border-slate-300 font-bold"
                                 >
                                     <ColumnFilterDropdown
                                         label="Present Days"
                                         colKey="present_days"
                                         allValues={columnUniqueValues.present_days || []}
+                                        activeFilters={colFilters}
+                                        setActiveFilters={setColFilters}
+                                        sortKey={sortKey}
+                                        sortDir={sortDir}
+                                        onSort={handleColSort}
+                                        align="center"
+                                    />
+                                </ResizableHeader>
+                                <ResizableHeader
+                                    label="Percentage"
+                                    width={widths.attendance_pct}
+                                    onResizeStart={startResize("attendance_pct", 75, 140)}
+                                    align="center"
+                                    title={`Attendance Percentage = (Present Days ÷ ${daysInMonth} Days) × 100`}
+                                    className="bg-slate-200/80 text-slate-900 dark:bg-slate-700 dark:text-white border-r border-slate-300 font-bold"
+                                >
+                                    <ColumnFilterDropdown
+                                        label="Percentage"
+                                        colKey="attendance_pct"
+                                        allValues={columnUniqueValues.attendance_pct || []}
                                         activeFilters={colFilters}
                                         setActiveFilters={setColFilters}
                                         sortKey={sortKey}
@@ -1121,14 +1105,14 @@ export default function HRAttendance() {
                         <tbody className="divide-y divide-border/60">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 17} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 19} className="p-8 text-center text-muted-foreground">
                                         <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                                         <p className="mt-2 text-xs">Loading attendance register...</p>
                                     </td>
                                 </tr>
                             ) : processedEmployees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 17} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 19} className="p-8 text-center text-muted-foreground">
                                         <CalendarCheck className="mx-auto h-8 w-8 text-muted-foreground/40" />
                                         <p className="mt-2 text-sm font-semibold text-foreground">No active employees found</p>
                                         <p className="text-xs text-muted-foreground">
@@ -1423,6 +1407,20 @@ export default function HRAttendance() {
                                             </td>
                                             <td
                                                 style={{
+                                                    width: widths.cl,
+                                                    minWidth: widths.cl,
+                                                    maxWidth: widths.cl,
+                                                }}
+                                                className={cn(
+                                                    "p-2 text-center font-bold truncate",
+                                                    isInactive ? "bg-red-100/70 text-red-950" : "text-cyan-700 bg-cyan-50/40"
+                                                )}
+                                                title={`${emp.name}: ${s.CL || 0} Compensatory Leaves (100% Paid)`}
+                                            >
+                                                {s.CL || 0}
+                                            </td>
+                                            <td
+                                                style={{
                                                     width: widths.ul,
                                                     minWidth: widths.ul,
                                                     maxWidth: widths.ul,
@@ -1489,9 +1487,38 @@ export default function HRAttendance() {
                                                     "p-2 text-center font-extrabold border-l truncate",
                                                     isInactive ? "bg-red-200/80 text-red-950 border-red-300" : "text-foreground bg-muted/60 border-border"
                                                 )}
-                                                title={`${emp.name}: ${presentTotal} Paid Days (P:${s.P || 0} + TR:${s.TR || 0} + PL:${(s.PL || 0) + (s.L || 0)} + HD:${(s.HD || 0) + (s.HP || 0)} + WO:${s.WO || 0} + HOL:${s.HOL || 0} + H:${s.H || 0}×0.5)`}
+                                                title={`${emp.name}: ${presentTotal} Paid Days (P:${s.P || 0} + TR:${s.TR || 0} + PL:${(s.PL || 0) + (s.L || 0)} + CL:${s.CL || 0} + HD:${(s.HD || 0) + (s.HP || 0)} + WO:${s.WO || 0} + HOL:${s.HOL || 0} + H:${s.H || 0}×0.5)`}
                                             >
                                                 {presentTotal}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    width: widths.attendance_pct,
+                                                    minWidth: widths.attendance_pct,
+                                                    maxWidth: widths.attendance_pct,
+                                                }}
+                                                className={cn(
+                                                    "p-2 text-center font-bold border-l truncate",
+                                                    isInactive ? "bg-red-100/70 text-red-950 border-red-300" : "bg-muted/40 border-border"
+                                                )}
+                                                title={`${emp.name}: ${presentTotal} / ${daysInMonth} days`}
+                                            >
+                                                {(() => {
+                                                    const pct = calculateAttendancePercentage(presentTotal, daysInMonth);
+                                                    const badgeClass =
+                                                        pct >= 90
+                                                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                                                            : pct >= 75
+                                                            ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300"
+                                                            : pct >= 50
+                                                            ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                                                            : "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300";
+                                                    return (
+                                                        <span className={cn("inline-flex items-center justify-center rounded-full px-2 py-0.5 text-[11px] font-bold", badgeClass)}>
+                                                            {pct}%
+                                                        </span>
+                                                    );
+                                                })()}
                                             </td>
                                             {/* ── NEW: Salary Calculation Column ── */}
                                             <td
@@ -1540,7 +1567,7 @@ export default function HRAttendance() {
                         )}
                     </div>
                     <div className="text-[11px] text-muted-foreground/70">
-                        Formula: Present Days = Present (P) + Travel (TR) + Paid Leave (PL) + Half Day (HD) + Weekly Off (WO) + Holiday (HOL) + (Half Day (H) × 0.5)  |  Absent (A) &amp; Unpaid Leave (UL) are deducted from salary
+                        Formula: Present Days = Present (P) + Travel (TR) + Paid Leave (PL) + Comp. Leave (CL) + Half Day (HD) + Weekly Off (WO) + Holiday (HOL) + (Half Day (H) × 0.5)  |  Absent (A) &amp; Unpaid Leave (UL) are deducted from salary
                     </div>
                 </div>
             </div>
@@ -1567,8 +1594,7 @@ export default function HRAttendance() {
                                     className={cn(
                                         "flex items-center gap-3 p-3 rounded-xl border text-left transition hover:scale-[1.02] shadow-xs",
                                         (selectedCell.currentStatus === code || (code === "PL" && selectedCell.currentStatus === "L") || (code === "HD" && selectedCell.currentStatus === "HP")) ? "ring-2 ring-primary font-bold" : "",
-                                        config.bg,
-                                        code === "HOL" && "col-span-2"
+                                        config.bg
                                     )}
                                 >
                                     <span className={cn("grid h-7 w-7 place-items-center rounded-lg font-black text-xs shrink-0", config.badgeBg)}>
@@ -1874,13 +1900,6 @@ export default function HRAttendance() {
                     year={selectedYear}
                 />
             )}
-                </>
-            )}
-
-            <EmployeeSelectionDialog
-                open={selectionDialogOpen}
-                onOpenChange={setSelectionDialogOpen}
-            />
         </div>
     );
 }

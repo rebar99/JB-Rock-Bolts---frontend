@@ -103,11 +103,12 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
         placeholderData: (prev) => prev,
     });
 
-    // When editing: pre-fill overrides from existing saved record or calculated values
+    // When editing: pre-fill overrides from existing saved record (if in sync) or calculated values
     useEffect(() => {
         if (editing) {
             const saved = preview?.existing_salary_data;
-            if (saved) {
+            const outOfSync = Boolean(preview?.is_salary_out_of_sync) || forceRecalc;
+            if (saved && !outOfSync) {
                 setOvertime(saved.overtime_amount ?? 0);
                 setTravelAllowance(saved.travel_allowance ?? 0);
                 setAdvanceDeduction(saved.advance_deduction ?? 0);
@@ -122,14 +123,15 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
             } else if (calc) {
                 setOvertime(calc.overtime_amount ?? 0);
                 setTravelAllowance(calc.travel_allowance ?? 0);
-                setAdvanceDeduction(calc.advance_deduction ?? 0);
-                setOtherDeductions(calc.other_deductions ?? 0);
+                setAdvanceDeduction(calc.advance_deduction ?? saved?.advance_deduction ?? 0);
+                setOtherDeductions(calc.other_deductions ?? saved?.other_deductions ?? 0);
                 setHraOverride(calc.hra ?? 0);
                 setConvOverride(calc.conveyance ?? 0);
                 setMedOverride(calc.medical_allowance ?? 0);
                 setPfOverride(calc.pf_deduction ?? 0);
                 setEsiOverride(calc.esi_deduction ?? 0);
                 setTdsOverride(calc.tds_deduction ?? 0);
+                setRemarks(saved?.remarks ?? "");
             }
         } else {
             setHraOverride(null);
@@ -171,18 +173,20 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
 
     // Database record if already generated
     const saved = preview?.existing_salary_data;
+    const isOutOfSync = Boolean(preview?.is_salary_out_of_sync);
+    const useSavedBreakup = Boolean(saved) && (isFinalized || (!isOutOfSync && !forceRecalc));
 
-    // Base fallback values: prefer saved DB values, then calculated preview values
-    const baseHra = saved?.hra !== null && saved?.hra !== undefined ? Number(saved.hra) : Number(calc?.hra ?? 0);
-    const baseConv = saved?.conveyance !== null && saved?.conveyance !== undefined ? Number(saved.conveyance) : Number(calc?.conveyance ?? calc?.conveyance_amount ?? 0);
-    const baseMed = saved?.medical_allowance !== null && saved?.medical_allowance !== undefined ? Number(saved.medical_allowance) : Number(calc?.medical_allowance ?? calc?.medical_amount ?? 0);
-    const basePf = saved?.pf_deduction !== null && saved?.pf_deduction !== undefined ? Number(saved.pf_deduction) : Number(calc?.pf_deduction ?? 0);
-    const baseEsi = saved?.esi_deduction !== null && saved?.esi_deduction !== undefined ? Number(saved.esi_deduction) : Number(calc?.esi_deduction ?? 0);
-    const baseTds = saved?.tds_deduction !== null && saved?.tds_deduction !== undefined ? Number(saved.tds_deduction) : Number(calc?.tds_deduction ?? 0);
+    // Base fallback values: use saved DB values only when finalized or in sync with attendance; otherwise use live calc
+    const baseHra = useSavedBreakup && saved?.hra !== null && saved?.hra !== undefined ? Number(saved.hra) : Number(calc?.hra ?? 0);
+    const baseConv = useSavedBreakup && saved?.conveyance !== null && saved?.conveyance !== undefined ? Number(saved.conveyance) : Number(calc?.conveyance ?? calc?.conveyance_amount ?? 0);
+    const baseMed = useSavedBreakup && saved?.medical_allowance !== null && saved?.medical_allowance !== undefined ? Number(saved.medical_allowance) : Number(calc?.medical_allowance ?? calc?.medical_amount ?? 0);
+    const basePf = useSavedBreakup && saved?.pf_deduction !== null && saved?.pf_deduction !== undefined ? Number(saved.pf_deduction) : Number(calc?.pf_deduction ?? 0);
+    const baseEsi = useSavedBreakup && saved?.esi_deduction !== null && saved?.esi_deduction !== undefined ? Number(saved.esi_deduction) : Number(calc?.esi_deduction ?? 0);
+    const baseTds = useSavedBreakup && saved?.tds_deduction !== null && saved?.tds_deduction !== undefined ? Number(saved.tds_deduction) : Number(calc?.tds_deduction ?? 0);
     const baseAdv = saved?.advance_deduction !== null && saved?.advance_deduction !== undefined ? Number(saved.advance_deduction) : Number(calc?.advance_deduction ?? 0);
     const baseOther = saved?.other_deductions !== null && saved?.other_deductions !== undefined ? Number(saved.other_deductions) : Number(calc?.other_deductions ?? 0);
-    const baseOt = saved?.overtime_amount !== null && saved?.overtime_amount !== undefined ? Number(saved.overtime_amount) : Number(calc?.overtime_amount ?? 0);
-    const baseTa = saved?.travel_allowance !== null && saved?.travel_allowance !== undefined ? Number(saved.travel_allowance) : Number(calc?.travel_allowance ?? 0);
+    const baseOt = useSavedBreakup && saved?.overtime_amount !== null && saved?.overtime_amount !== undefined ? Number(saved.overtime_amount) : Number(calc?.overtime_amount ?? 0);
+    const baseTa = useSavedBreakup && saved?.travel_allowance !== null && saved?.travel_allowance !== undefined ? Number(saved.travel_allowance) : Number(calc?.travel_allowance ?? 0);
 
     // Current values in use
     // For finalized (Paid) records keep the saved Basic; otherwise compute Basic from live attendance.
@@ -403,6 +407,25 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                     </p>
                                 </div>
                             </div>
+                        ) : isAlreadySaved && !isFinalized && isOutOfSync ? (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-3 text-amber-900 dark:text-amber-200">
+                                <div className="flex items-center gap-2.5 text-xs">
+                                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+                                    <p>
+                                        <span className="font-bold">Live attendance values shown below.</span> Saved salary record in Salary Management is out of sync (old attendance/formula) — click <b>Recalculate from Attendance</b> to sync DB.
+                                    </p>
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleRecalculate}
+                                    disabled={recalculating || saving}
+                                    className="h-7 text-xs gap-1.5 border-amber-400 bg-white/80 text-amber-900 hover:bg-amber-100 dark:bg-amber-950 dark:text-amber-200"
+                                >
+                                    <RefreshCw className={cn("h-3 w-3", recalculating && "animate-spin")} />
+                                    {recalculating ? "Syncing..." : "Sync Saved Salary"}
+                                </Button>
+                            </div>
                         ) : isAlreadySaved ? (
                             <div className="flex items-center gap-3 rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-3 text-emerald-900 dark:text-emerald-200">
                                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -486,6 +509,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                     { label: "Half Day (H)", value: att?.half_day, color: "text-amber-700", bg: "bg-amber-50 dark:bg-amber-950/40", subtext: "0.5 Cut" },
                                     { label: "Half Day (HD)", value: att?.half_day_paid ?? 0, color: "text-lime-800 dark:text-lime-300", bg: "bg-lime-50 dark:bg-lime-950/40", subtext: "100% Paid" },
                                     { label: "Paid Leave (PL)", value: att?.paid_leave, color: "text-blue-700", bg: "bg-blue-50 dark:bg-blue-950/40", subtext: "100% Paid" },
+                                    { label: "Comp. Leave (CL)", value: att?.compensatory_leave ?? 0, color: "text-cyan-700", bg: "bg-cyan-50 dark:bg-cyan-950/40", subtext: "100% Paid" },
                                     { label: "Unpaid Leave (UL)", value: att?.unpaid_leave ?? 0, color: "text-rose-700", bg: "bg-rose-50 dark:bg-rose-950/40", subtext: "Salary Deducted" },
                                     { label: "Weekly Off (WO)", value: att?.weekly_off, color: "text-emerald-700", bg: "bg-emerald-50/70 dark:bg-emerald-950/30", subtext: "100% Paid" },
                                     { label: "Holiday (HOL)", value: att?.holiday, color: "text-purple-700", bg: "bg-purple-50 dark:bg-purple-950/40", subtext: "100% Paid" },
@@ -570,13 +594,12 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                     <span className="ml-1 text-[9px] text-blue-600">
                                                         ({(calc?.present_salary || 0) > 25000 ? "25% of Present" : "Present - Basic - CONV - Med"})
                                                     </span>
-                                                    {calc?.monthly_hra > 0 && (
+                                                    {Number(calc?.monthly_hra || 0) !== 0 && (
                                                         <span className="block text-[9px] text-muted-foreground">Monthly: ₹{fmt(calc?.monthly_hra)}</span>
                                                     )}
                                                     {isEditable && (
                                                         <Input
                                                             type="number"
-                                                            min={0}
                                                             value={hraOverride !== null ? hraOverride : baseHra}
                                                             onChange={(e) => setHraOverride(e.target.value === "" ? "" : Number(e.target.value))}
                                                             className="mt-1 h-6 text-xs w-28 inline-block ml-2"
@@ -725,6 +748,15 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                 </td>
                                                 <td className="py-1.5 px-3 text-right font-bold text-blue-700">
                                                     {att?.paid_leave ?? 0} days &mdash; 100% Paid
+                                                </td>
+                                            </tr>
+                                            <tr className="bg-cyan-50/40 dark:bg-cyan-950/20">
+                                                <td className="py-1.5 px-3 text-muted-foreground flex items-center gap-1.5">
+                                                    <span>Compensatory Leave (CL)</span>
+                                                    <span className="text-[9px] font-bold text-cyan-700 bg-cyan-100 dark:bg-cyan-950/60 px-1 rounded">PAID</span>
+                                                </td>
+                                                <td className="py-1.5 px-3 text-right font-bold text-cyan-700">
+                                                    {att?.compensatory_leave ?? 0} days &mdash; 100% Paid
                                                 </td>
                                             </tr>
                                             <tr className="bg-emerald-50/50 dark:bg-emerald-950/20">

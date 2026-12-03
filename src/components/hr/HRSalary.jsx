@@ -33,6 +33,7 @@ import {
     generateHRSalary,
     updateHRSalary,
     recalculateHRSalary,
+    recalculateMonthHRSalaries,
     approveHRSalary,
     markHRSalaryPaid,
     holdHRSalary,
@@ -510,6 +511,22 @@ const handleResizeStart = useCallback((colKey, e) => {
         }
     };
 
+    const [recalculatingAll, setRecalculatingAll] = useState(false);
+    const handleRecalculateMonth = async () => {
+        setRecalculatingAll(true);
+        try {
+            const res = await recalculateMonthHRSalaries({ month: selectedMonth, year: selectedYear });
+            toast.success(res?.message || "Unpaid salaries synced with latest attendance!");
+            queryClient.invalidateQueries({ queryKey: ["hr-salaries"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-salary-preview"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+        } catch (err) {
+            toast.error(err.message || "Failed to recalculate salaries");
+        } finally {
+            setRecalculatingAll(false);
+        }
+    };
+
     const handleOpenMarkPaid = (sal) => {
         setPayingSalary(sal);
         setPaymentDate(new Date().toISOString().split("T")[0]);
@@ -778,8 +795,21 @@ const handleResizeStart = useCallback((colKey, e) => {
                         </div>
                     </div>
 
-                    {/* Export Button */}
-                    <div className="flex justify-end mb-2">
+                    {/* Action Buttons */}
+                    <div className="flex flex-wrap justify-end gap-2 mb-2">
+                        {processedSalaries.some((s) => s.payment_status !== "Paid") && (
+                            <Button
+                                onClick={handleRecalculateMonth}
+                                disabled={recalculatingAll}
+                                variant="outline"
+                                size="sm"
+                                className="gap-2 text-indigo-700 border-indigo-300 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-700 dark:hover:bg-indigo-950"
+                                title="Recalculate all non-Paid salary rows from latest attendance & formula"
+                            >
+                                <RefreshCw className={cn("h-4 w-4", recalculatingAll && "animate-spin")} />
+                                {recalculatingAll ? "Syncing..." : "Sync Unpaid Salaries"}
+                            </Button>
+                        )}
                         <Button
                             onClick={handleExportExcel}
                             variant="outline"
@@ -1972,7 +2002,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                                 <td className="p-2 text-muted-foreground">Basic Salary</td>
                                                 <td className="p-2 text-right font-medium">₹{Number(slipData.earnings?.basic_salary || 0).toLocaleString("en-IN")}</td>
                                             </tr>
-                                            {Number(slipData.earnings?.hra || 0) > 0 && (
+                                            {Number(slipData.earnings?.hra || 0) !== 0 && (
                                                 <tr className="border-b">
                                                     <td className="p-2 text-muted-foreground">HRA</td>
                                                     <td className="p-2 text-right font-medium">₹{Number(slipData.earnings?.hra || 0).toLocaleString("en-IN")}</td>
