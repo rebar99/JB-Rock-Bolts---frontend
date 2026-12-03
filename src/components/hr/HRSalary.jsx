@@ -25,12 +25,14 @@ import {
     TrendingUp,
     ShieldAlert,
     PauseCircle,
+    RefreshCw,
 } from "lucide-react";
 import {
     fetchHRSalaries,
     fetchHRSalary,
     generateHRSalary,
     updateHRSalary,
+    recalculateHRSalary,
     approveHRSalary,
     markHRSalaryPaid,
     holdHRSalary,
@@ -56,6 +58,10 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
+
+/** Return total paid/present days (including WO, HOL, TR, PL, HD, and 0.5*H) for a salary record. */
+const getSalaryPaidDays = (sal) =>
+    sal?.total_paid_days ?? sal?.present_days ?? sal?.total_working_days ?? 0;
 
 const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
@@ -208,7 +214,7 @@ const handleResizeStart = useCallback((colKey, e) => {
             case "name": return sal.employee_name || "";
             case "designation": return sal.designation || "";
             case "present_salary": return `₹${fmt(sal.present_salary)}`;
-            case "total_days": return String(sal.present_days ?? sal.total_working_days ?? 0);
+            case "total_days": return String(getSalaryPaidDays(sal));
             case "basic_salary": return `₹${fmt(sal.basic_salary)}`;
             case "hra": return `₹${fmt(sal.hra)}`;
             case "conveyance": return `₹${fmt(sal.conveyance)}`;
@@ -297,8 +303,8 @@ const handleResizeStart = useCallback((colKey, e) => {
                     const valB = (Number(b.overtime_amount) || 0) + (Number(b.travel_allowance) || 0);
                     return sortDir === "asc" ? valA - valB : valB - valA;
                 } else if (sortKey === "total_days") {
-                    const valA = Number(a.present_days ?? a.total_working_days ?? 0);
-                    const valB = Number(b.present_days ?? b.total_working_days ?? 0);
+                    const valA = Number(getSalaryPaidDays(a));
+                    const valB = Number(getSalaryPaidDays(b));
                     return sortDir === "asc" ? valA - valB : valB - valA;
                 } else if (sortKey === "payment_date") {
                     const valA = a.payment_date ? new Date(a.payment_date).getTime() : 0;
@@ -374,7 +380,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                 `"${sal.employee_name || ""}"`,
                 `"${sal.designation || ""}"`,
                 Number(sal.present_salary || 0),
-                Number(sal.present_days ?? sal.total_working_days ?? 0),
+                Number(getSalaryPaidDays(sal)),
                 Number(sal.basic_salary || 0),
                 Number(sal.hra || 0),
                 Number(sal.conveyance || 0),
@@ -492,6 +498,18 @@ const handleResizeStart = useCallback((colKey, e) => {
         }
     };
 
+    const handleRecalculateRow = async (sal) => {
+        try {
+            await recalculateHRSalary(sal.id);
+            toast.success(`Salary for ${sal.employee_name} recalculated from latest attendance!`);
+            queryClient.invalidateQueries({ queryKey: ["hr-salaries"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-salary-preview"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+        } catch (err) {
+            toast.error(err.message || "Failed to recalculate salary");
+        }
+    };
+
     const handleOpenMarkPaid = (sal) => {
         setPayingSalary(sal);
         setPaymentDate(new Date().toISOString().split("T")[0]);
@@ -603,7 +621,7 @@ const handleResizeStart = useCallback((colKey, e) => {
             `"${s.designation || ""}"`,
             `"${MONTH_NAMES[s.month - 1]} ${s.year}"`,
             s.present_salary,
-            s.present_days,
+            getSalaryPaidDays(s),
             s.basic_salary,
             s.overtime_amount,
             s.allowances,
@@ -1185,7 +1203,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                                         ₹{fmt(sal.present_salary)}
                                                     </td>
                                                     <td className="p-3 text-center text-foreground font-semibold whitespace-nowrap">
-                                                        {sal.present_days ?? sal.total_working_days ?? 0}
+                                                        {getSalaryPaidDays(sal)}
                                                     </td>
                                                     <td className="p-3 text-center text-foreground whitespace-nowrap">
                                                         ₹{fmt(sal.basic_salary)}
@@ -1249,6 +1267,18 @@ const handleResizeStart = useCallback((colKey, e) => {
                                                                     title="Approve Salary"
                                                                 >
                                                                     <Check className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            )}
+
+                                                            {sal.payment_status !== "Paid" && (
+                                                                <Button
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    onClick={() => handleRecalculateRow(sal)}
+                                                                    className="h-7 w-7 text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50"
+                                                                    title="Recalculate from Latest Attendance"
+                                                                >
+                                                                    <RefreshCw className="h-3.5 w-3.5" />
                                                                 </Button>
                                                             )}
 
@@ -1921,7 +1951,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                             {/* Attendance Breakdown */}
                             <div className="bg-muted/30 p-2.5 rounded border text-[11px] flex justify-between items-center">
                                 <div><b>Working Days:</b> {slipData.attendance?.total_working_days}</div>
-                                <div><b>Present Days:</b> <span className="text-emerald-700 font-bold">{slipData.attendance?.present_days}</span></div>
+                                <div><b>Present Days:</b> <span className="text-emerald-700 font-bold">{slipData.attendance?.total_paid_days ?? slipData.attendance?.present_days}</span></div>
                                 <div><b>Paid Leaves:</b> {slipData.attendance?.paid_leave_days}</div>
                                 <div><b>Absent:</b> <span className="text-destructive font-semibold">{slipData.attendance?.absent_days}</span></div>
                                 <div><b>Half Days:</b> {slipData.attendance?.half_days}</div>

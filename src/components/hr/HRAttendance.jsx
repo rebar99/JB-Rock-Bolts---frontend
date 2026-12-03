@@ -70,6 +70,24 @@ const getStatusConfig = (code) => {
     return STATUS_CONFIG[code] || null;
 };
 
+/**
+ * Calculate total paid / present days for an employee's monthly summary.
+ * Counts all 100% paid statuses (P, TR, PL/L, HD/HP, WO, HOL) plus 0.5 per Half Day (H).
+ */
+export const calculatePresentDays = (summary = {}) => {
+    const total =
+        (summary.P || 0) +
+        (summary.TR || 0) +
+        (summary.PL || 0) +
+        (summary.L || 0) +
+        (summary.HD || 0) +
+        (summary.HP || 0) +
+        (summary.WO || 0) +
+        (summary.HOL || 0) +
+        (summary.H || 0) * 0.5;
+    return Math.round(total * 10) / 10;
+};
+
 const MONTH_NAMES = [
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December"
@@ -246,8 +264,7 @@ export default function HRAttendance() {
             case "designation": return emp.designation || "";
             case "location": return emp.location || "";
             case "present_days": {
-                const pt = (s.P || 0) + (s.TR || 0) + (s.PL || 0) + (s.L || 0) + (s.HD || 0) + (s.HP || 0) + (s.H || 0) * 0.5;
-                return String(pt);
+                return String(calculatePresentDays(s));
             }
             default: return "";
         }
@@ -284,8 +301,8 @@ export default function HRAttendance() {
         if (sortKey) {
             list.sort((a, b) => {
                 if (sortKey === "present_days") {
-                    const ptA = (a.summary?.P || 0) + (a.summary?.TR || 0) + (a.summary?.PL || 0) + (a.summary?.L || 0) + (a.summary?.HD || 0) + (a.summary?.HP || 0) + (a.summary?.H || 0) * 0.5;
-                    const ptB = (b.summary?.P || 0) + (b.summary?.TR || 0) + (b.summary?.PL || 0) + (b.summary?.L || 0) + (b.summary?.HD || 0) + (b.summary?.HP || 0) + (b.summary?.H || 0) * 0.5;
+                    const ptA = calculatePresentDays(a.summary);
+                    const ptB = calculatePresentDays(b.summary);
                     return sortDir === "asc" ? ptA - ptB : ptB - ptA;
                 } else {
                     const valA = String(getAttendanceColDisplayValue(a, sortKey) || "").toLowerCase();
@@ -578,7 +595,7 @@ export default function HRAttendance() {
         const rows = employees.map((emp, idx) => {
             const daysValues = Array.from({ length: daysInMonth }, (_, i) => emp.attendance?.[i + 1] || "-");
             const s = emp.summary || {};
-            const presentTotal = (s.P || 0) + (s.TR || 0) + (s.PL || 0) + (s.L || 0) + (s.HD || 0) + (s.HP || 0) + (s.H || 0) * 0.5;
+            const presentTotal = calculatePresentDays(s);
             return [
                 idx + 1,
                 `"${emp.employee_code}"`,
@@ -1076,6 +1093,7 @@ export default function HRAttendance() {
                                     width={widths.present_days}
                                     onResizeStart={startResize("present_days", 80, 160)}
                                     align="center"
+                                    title="Paid / Present Days = P + TR + PL + HD + WO + HOL + (H × 0.5)"
                                     className="bg-slate-200/80 text-slate-900 dark:bg-slate-700 dark:text-white border-l border-r border-slate-300 font-bold"
                                 >
                                     <ColumnFilterDropdown
@@ -1121,7 +1139,7 @@ export default function HRAttendance() {
                             ) : (
                                 processedEmployees.map((emp, idx) => {
                                     const s = emp.summary || {};
-                                    const presentTotal = (s.P || 0) + (s.TR || 0) + (s.PL || 0) + (s.L || 0) + (s.HD || 0) + (s.HP || 0) + (s.H || 0) * 0.5;
+                                    const presentTotal = calculatePresentDays(s);
                                     const isInactive = !emp.is_active;
 
                                     return (
@@ -1471,6 +1489,7 @@ export default function HRAttendance() {
                                                     "p-2 text-center font-extrabold border-l truncate",
                                                     isInactive ? "bg-red-200/80 text-red-950 border-red-300" : "text-foreground bg-muted/60 border-border"
                                                 )}
+                                                title={`${emp.name}: ${presentTotal} Paid Days (P:${s.P || 0} + TR:${s.TR || 0} + PL:${(s.PL || 0) + (s.L || 0)} + HD:${(s.HD || 0) + (s.HP || 0)} + WO:${s.WO || 0} + HOL:${s.HOL || 0} + H:${s.H || 0}×0.5)`}
                                             >
                                                 {presentTotal}
                                             </td>
@@ -1521,7 +1540,7 @@ export default function HRAttendance() {
                         )}
                     </div>
                     <div className="text-[11px] text-muted-foreground/70">
-                        Formula: Present Days = Present + Travel (TR) + Paid Leave (PL) + Half Day (HD) + (Half Day (H) × 0.5)  |  Unpaid Leave (UL) is deducted from salary
+                        Formula: Present Days = Present (P) + Travel (TR) + Paid Leave (PL) + Half Day (HD) + Weekly Off (WO) + Holiday (HOL) + (Half Day (H) × 0.5)  |  Absent (A) &amp; Unpaid Leave (UL) are deducted from salary
                     </div>
                 </div>
             </div>

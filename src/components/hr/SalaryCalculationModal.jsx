@@ -27,11 +27,13 @@ import {
     MapPin,
     Briefcase,
     Clock,
+    RefreshCw,
 } from "lucide-react";
 import {
     previewHRSalary,
     generateHRSalary,
     updateHRSalary,
+    recalculateHRSalary,
     fetchHRSalary,
     fetchHRSalarySlip,
     fetchHRSalaries,
@@ -74,6 +76,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
     const [otherDeductions, setOtherDeductions] = useState(0);
     const [remarks, setRemarks] = useState("");
     const [saving, setSaving] = useState(false);
+    const [recalculating, setRecalculating] = useState(false);
 
     // Allowance & deduction overrides (null = auto-calc from config, number = user override)
     const [hraOverride, setHraOverride] = useState(null);
@@ -182,7 +185,11 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
     const baseTa = saved?.travel_allowance !== null && saved?.travel_allowance !== undefined ? Number(saved.travel_allowance) : Number(calc?.travel_allowance ?? 0);
 
     // Current values in use
-    const currentBasic = Number(calc?.base_salary ?? (calc?.present_salary > 25000 ? (calc?.present_salary || 0) * 0.5 : 12750));
+    // For finalized (Paid) records keep the saved Basic; otherwise compute Basic from live attendance.
+    const baseBasic = (isFinalized && saved?.basic_salary !== null && saved?.basic_salary !== undefined)
+        ? Number(saved.basic_salary)
+        : Number(calc?.base_salary ?? calc?.basic_salary ?? (calc?.present_salary > 25000 ? (calc?.present_salary || 0) * 0.5 : 12750));
+    const currentBasic = baseBasic;
     const currentHra = (editing && hraOverride !== null) ? (hraOverride === "" ? 0 : Number(hraOverride)) : baseHra;
     const currentConv = (editing && convOverride !== null) ? (convOverride === "" ? 0 : Number(convOverride)) : baseConv;
     const currentMed = (editing && medOverride !== null) ? (medOverride === "" ? 0 : Number(medOverride)) : baseMed;
@@ -204,6 +211,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
         setSaving(true);
         try {
             const payload = {
+                basic_amount: Number(currentBasic ?? 0),
                 hra_amount: Number(currentHra ?? 0),
                 conveyance_amount: Number(currentConv ?? 0),
                 medical_amount: Number(currentMed ?? 0),
@@ -244,6 +252,26 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
             toast.error(err.message || "Failed to save salary");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleRecalculate = async () => {
+        if (!existingSalaryId) return;
+        setRecalculating(true);
+        try {
+            await recalculateHRSalary(existingSalaryId);
+            setEditing(false);
+            setForceRecalc(false);
+            toast.success("Salary recalculated from latest attendance and synced!");
+            queryClient.invalidateQueries({ queryKey: ["hr-salaries"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-salaries-employee", employee?.employee_id] });
+            queryClient.invalidateQueries({ queryKey: ["hr-salary-preview", employee?.employee_id, month, year] });
+            queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+            await refetchPreview();
+        } catch (err) {
+            toast.error(err.message || "Failed to recalculate salary");
+        } finally {
+            setRecalculating(false);
         }
     };
 
@@ -312,7 +340,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
         onClose();
     };
 
-    const perDay = calc ? (calc.present_salary / (calc.total_working_days || 26)) : 0;
+    const perDay = calc ? (calc.per_day_salary ?? (calc.days_in_month ? calc.present_salary / calc.days_in_month : 0)) : 0;
 
     return (
         <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) handleClose(); }}>
@@ -534,7 +562,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                         <span className="block text-[9px] text-muted-foreground">Monthly: ₹{fmt(calc?.monthly_basic)}</span>
                                                     )}
                                                 </td>
-                                                <td className="py-2 px-3 text-right font-semibold">₹{fmt(calc?.base_salary ?? (calc?.present_salary > 25000 ? (calc?.present_salary || 0) * 0.5 : 12750))}</td>
+                                                <td className="py-2 px-3 text-right font-semibold">₹{fmt(currentBasic)}</td>
                                             </tr>
                                             <tr className="bg-muted/20">
                                                 <td className="py-2 px-3 text-muted-foreground">
@@ -891,7 +919,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                 <tr key={s.id} className="hover:bg-muted/30 transition">
                                                     <td className="p-2 pl-4 font-semibold text-foreground">{MONTH_NAMES[s.month - 1]} {s.year}</td>
                                                     <td className="p-2 text-right text-muted-foreground">₹{fmt(s.present_salary)}</td>
-                                                    <td className="p-2 text-center font-semibold text-emerald-700">{s.present_days}</td>
+                                                    <td className="p-2 text-center font-semibold text-emerald-700">{s.total_paid_days ?? s.present_days}</td>
                                                     <td className="p-2 text-right text-muted-foreground">₹{fmt(s.basic_salary)}</td>
                                                     <td className="p-2 text-right font-bold text-foreground">₹{fmt(s.net_salary)}</td>
                                                     <td className="p-2 text-center">
@@ -930,11 +958,25 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                 <Button
                                     size="sm"
                                     onClick={handleSave}
-                                    disabled={saving}
+                                    disabled={saving || recalculating}
                                     className="text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
                                 >
                                     <Save className="h-3.5 w-3.5" />
                                     {saving ? "Saving..." : isAlreadySaved ? "Update Salary" : "Save Salary"}
+                                </Button>
+                            )}
+
+                            {isAlreadySaved && !isFinalized && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleRecalculate}
+                                    disabled={recalculating || saving}
+                                    className="text-xs gap-1.5 border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-300"
+                                    title="Recalculate saved salary from latest attendance and formula"
+                                >
+                                    <RefreshCw className={cn("h-3.5 w-3.5", recalculating && "animate-spin")} />
+                                    {recalculating ? "Recalculating..." : "Recalculate from Attendance"}
                                 </Button>
                             )}
 
