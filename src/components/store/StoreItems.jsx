@@ -12,7 +12,7 @@ import StoreStockStatusDialog from "@/components/store/StoreStockStatusDialog";
 import { toast } from "sonner";
 
 const emptyItem = () => ({ name: "", stock_item: "", vendor_name: "", reference_no: "", receipt_date: new Date().toISOString().slice(0, 10), uom: "Nos", location: "", required_for: "", quantity: "", previous_quantity: "0", current_month_quantity: "0", reorder_level: "0", rate: "" });
-const money = value => `₹${Math.round(Number(value || 0)).toLocaleString("en-IN")}`;
+const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const qty = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const groupSummaryColumnWidths = {
     "S.No.": "70px",
@@ -137,7 +137,15 @@ function HistoryDialog({ item, onClose }) {
                                                 "—"
                                             )}
                                         </td>
-                                        <td className="px-4 py-3 text-right font-medium">{money(row.amount)}</td>
+                                        <td className="px-4 py-3 text-right font-medium">
+                                            {money(
+                                                row.amount != null
+                                                    ? row.amount
+                                                    : (row.quantity != null && row.rate != null && Number(row.rate) > 0
+                                                        ? Number(row.quantity) * Number(row.rate)
+                                                        : 0)
+                                            )}
+                                        </td>
                                     </tr>
                                 ))
                             ) : (
