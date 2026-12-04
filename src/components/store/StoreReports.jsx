@@ -409,7 +409,7 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-3 py-3 w-14 text-center">S.No.</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">Vendor Name</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">PO No.</th>
-                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">Items</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 min-w-[280px]">Items</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Value</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Total PO Qty</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Materials Received</th>
@@ -452,9 +452,9 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setExpandedRows(prev => ({ ...prev, [i]: !prev[i] }))}
-                                                                    className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition"
+                                                                    className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-left text-xs font-semibold text-slate-700 hover:bg-slate-200 transition"
                                                                 >
-                                                                    <span className="truncate max-w-[180px]" title={row.items[0]?.name}>{row.items[0]?.name}</span>
+                                                                    <span className="whitespace-normal break-words">{row.items[0]?.name}</span>
                                                                     {itemCount > 1 && (
                                                                         <span className="shrink-0 rounded-full bg-cyan-100 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700">+{itemCount - 1}</span>
                                                                     )}
@@ -489,7 +489,9 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                                             <td className="px-4 py-2.5 text-slate-400 text-xs italic"></td>
                                                             <td className="px-4 py-2.5 text-slate-400 text-xs italic"></td>
                                                             <td className="px-4 py-2.5">
-                                                                <span className="ml-3 text-xs text-slate-600 font-medium border-l-2 border-cyan-200 pl-2">{it.name}</span>
+                                                                <div className="ml-3 border-l-2 border-cyan-200 pl-2.5 text-xs font-medium text-slate-700 leading-relaxed whitespace-normal break-words">
+                                                                    {it.name}
+                                                                </div>
                                                             </td>
                                                             <td className="px-4 py-2.5 text-right text-xs text-slate-500">{it.value > 0 ? money(it.value) : "—"}</td>
                                                             <td className="px-4 py-2.5 text-right text-xs text-slate-500">{it.po_qty || "—"}</td>
