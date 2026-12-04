@@ -341,7 +341,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
 
     // Vendor options to display: when reordering, show ONLY the previous vendor of this item/PO
     const selectableVendors = useMemo(() => {
-        const activeVendors = vendorList.filter(v => v.status !== "Inactive");
+        const activeVendors = vendorList.filter(v => v.status !== "Inactive" && (v.vendor_type || "approved") !== "cash_purchase");
         if (initialItem && reorderVendorName) {
             const norm = reorderVendorName.toLowerCase();
             const matched = activeVendors.filter(v => (v.vendor_name || "").trim().toLowerCase() === norm);
@@ -619,7 +619,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 <strong>Re-Order:</strong> {initialItem.name}{initialItem.stock_item ? ` › ${initialItem.stock_item}` : ""} — Item details have been pre-filled. Enter the required quantity to complete this Purchase Order.
             </div>
         )}
-        {!editingOrder && !initialPoType && <section className="mt-5 rounded-xl border bg-white p-5 shadow-sm sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">PO Type</p><h2 className="mt-1 text-lg font-bold">Choose the purchase-order flow</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => change("po_type", "Regular Vendor PO")} className={`rounded-xl border-2 p-4 text-left transition ${!isLocalVendor ? "border-cyan-600 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><p className="font-bold text-slate-950">Regular Vendor PO</p><p className="mt-1 text-xs text-slate-600">Full vendor details, GST, delivery address and standard terms.</p></button><button type="button" onClick={() => change("po_type", "One Time Vendor PO")} className={`rounded-xl border-2 p-4 text-left transition ${isLocalVendor ? "border-cyan-600 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><p className="font-bold text-slate-950">One Time Vendor PO</p><p className="mt-1 text-xs text-slate-600">Quick, simple form for local purchases with only the essential fields.</p></button></div></section>}
+        {!editingOrder && !initialPoType && <section className="mt-5 rounded-xl border bg-white p-5 shadow-sm sm:p-6"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-700">PO Type</p><h2 className="mt-1 text-lg font-bold">Choose the purchase-order flow</h2><div className="mt-4 grid gap-3 sm:grid-cols-2"><button type="button" onClick={() => change("po_type", "Regular Vendor PO")} className={`rounded-xl border-2 p-4 text-left transition ${!isLocalVendor ? "border-cyan-600 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><p className="font-bold text-slate-950">Approved Vendor</p><p className="mt-1 text-xs text-slate-600">Full vendor details, GST, delivery address and standard terms.</p></button><button type="button" onClick={() => change("po_type", "One Time Vendor PO")} className={`rounded-xl border-2 p-4 text-left transition ${isLocalVendor ? "border-cyan-600 bg-cyan-50" : "border-slate-200 hover:border-cyan-200"}`}><p className="font-bold text-slate-950">One Time PO</p><p className="mt-1 text-xs text-slate-600">Quick, simple form for local purchases with only the essential fields.</p></button></div></section>}
         <div className="po-print-sheet hidden">
             <div className="po-print-company"><img src={jbEngineeringLogo} alt="JB Engineering" /><div><h1>RE-Bar Couplers India Private Limited</h1><p>VPO Palkwaha, Tehsil Haroli, District Una, Himachal Pradesh - 177220</p><p>HO: 10 A&amp;B, Block 23, Industrial Area, Nangal Jarialan, Distt. Una, Himachal Pradesh - 177212</p><p>Cell No. +91 9888603791 · seema@jbengineeringcorporation.com</p><p>www.jbengineeringcorporation.com · GST No. 02AAFCR5621L1ZG</p></div></div>
             <div className="po-print-title"><span>Vendor Code: {form.vendor_code || "—"}</span><strong>PURCHASE ORDER</strong></div>
@@ -627,7 +627,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
             <p className="po-print-intro">Please supply the following goods subject to the terms and conditions mentioned herein.</p>
             <table className="po-print-table"><thead><tr><th>Sr. No.</th><th>Item Description</th><th>Quantity</th><th>UoM</th><th>Unit Rate (INR)</th><th>Amount (INR)</th></tr></thead><tbody>{form.items.map((line, index) => <tr key={index}><td>{index + 1}</td><td>{getItemOnlyName(line.item_description, itemMasterList) || "—"}</td><td>{formatNumber(line.quantity)}</td><td>{line.uom || "—"}</td><td>{money(Number(line.unit_rate) || 0)}</td><td>{money((Number(line.quantity) || 0) * (Number(line.unit_rate) || 0))}</td></tr>)}</tbody></table>
             <div className="po-print-totals"><p><span>Total</span><b>{money(totals.subtotal)}</b></p><p><span>IGST ({form.gst_rate}%)</span><b>{money(totals.gstAmount)}</b></p>{totals.freightCharges > 0 && <p><span>Freight Charges</span><b>{money(totals.freightCharges)}</b></p>}{totals.freightCharges > 0 && <p><span>GST on Freight ({form.freight_gst_type === "Without GST" ? "Without GST" : `${form.gst_rate}%`})</span><b>{money(totals.freightGst)}</b></p>}<p><span>Rounded off</span><b>{money(Number(form.round_off) || 0)}</b></p><p className="grand"><span>Total Amount Including Taxes</span><b>{money(totals.grandTotal)}</b></p></div>
-            <section className="po-print-terms"><h3>Terms and Conditions</h3><p><b>Price:</b> {form.price_basis || "—"}</p><p><b>Packing &amp; Forwarding:</b> {form.packing_terms || "—"}</p><p><b>Freight &amp; Transportation:</b> {form.freight_terms || "—"}</p><p><b>Insurance:</b> {form.insurance_terms || "—"}</p><p><b>Delivery:</b> {form.delivery_terms || "—"}</p><p><b>Inspection:</b> {form.inspection_terms || "—"}</p><p><b>Guarantee / Warranty:</b> {form.warranty_terms || "—"}</p><p><b>Payment Terms:</b> {form.payment_terms || "—"}</p><p><b>Quantity Variance:</b> {form.quantity_variance || "—"}</p>{form.notes && <p><b>Notes:</b> {form.notes}</p>}</section>
+            <section className="po-print-terms"><h3>Terms and Conditions</h3><p><b>Price:</b> {form.price_basis || "—"}</p><p><b>Packing &amp; Forwarding:</b> {form.packing_terms || "—"}</p><p><b>Freight &amp; Transportation:</b> {form.freight_terms || "—"}</p><p><b>Insurance:</b> {form.insurance_terms || "—"}</p><p><b>Delivery:</b> {form.delivery_terms || "—"}</p><p><b>Inspection:</b> {form.inspection_terms || "—"}</p><p><b>Guarantee / Warranty:</b> {form.warranty_terms || "—"}</p><p><b>Payment Terms:</b> {form.payment_terms || "—"}</p>{form.notes && <p><b>Notes:</b> {form.notes}</p>}</section>
             <div className="po-print-signatures"><span>Prepared By</span><span>Approved By</span><span>Final Approved By</span><span>For {companyTitle}</span></div>
         </div>
         <style>{`.local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(4), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(5), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(6), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(7), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(3), .local-vendor-po > section:nth-of-type(4) { display: none; }`}</style>
@@ -645,45 +645,49 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 </div>
 
                 <div className="mt-5 grid items-end gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <Field label="Select Vendor">
-                        <select
-                            disabled={!admin}
-                            value={currentMatchedVendor ? currentMatchedVendor.vendor_name : form.supplier || ""}
-                            onChange={(e) => {
-                                const found = selectableVendors.find(v => v.vendor_name === e.target.value);
-                                if (found) applyVendorToPO(found);
-                                else if (e.target.value === "") change("supplier", "");
-                            }}
-                            className={inputClass}
-                        >
-                            {(!initialItem || !reorderVendorName) && (
-                                <option value="">-- Select Vendor to Auto-fill --</option>
-                            )}
-                            {selectableVendors.map(v => (
-                                <option key={v.id} value={v.vendor_name}>
-                                    {v.vendor_name} {v.person_name ? `(${v.person_name})` : ""} {v.vendor_gst ? `• GST: ${v.vendor_gst}` : ""}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
+                    {!isLocalVendor && (
+                        <Field label="Select Vendor">
+                            <select
+                                disabled={!admin}
+                                value={currentMatchedVendor ? currentMatchedVendor.vendor_name : form.supplier || ""}
+                                onChange={(e) => {
+                                    const found = selectableVendors.find(v => v.vendor_name === e.target.value);
+                                    if (found) applyVendorToPO(found);
+                                    else if (e.target.value === "") change("supplier", "");
+                                }}
+                                className={inputClass}
+                            >
+                                {(!initialItem || !reorderVendorName) && (
+                                    <option value="">-- Select Vendor to Auto-fill --</option>
+                                )}
+                                {selectableVendors.map(v => (
+                                    <option key={v.id} value={v.vendor_name}>
+                                        {v.vendor_name} {v.person_name ? `(${v.person_name})` : ""} {v.vendor_gst ? `• GST: ${v.vendor_gst}` : ""}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
 
                     <Field label="Vendor Name *">
                         <input
                             required
                             disabled={!admin}
-                            list="store-vendor-suggestions"
+                            list={isLocalVendor ? undefined : "store-vendor-suggestions"}
                             value={form.supplier}
-                            onChange={e => handleSelectVendor(e.target.value)}
+                            onChange={e => isLocalVendor ? change("supplier", e.target.value) : handleSelectVendor(e.target.value)}
                             className={inputClass}
-                            placeholder="Enter or select vendor name"
+                            placeholder={isLocalVendor ? "Enter vendor name" : "Enter or select vendor name"}
                         />
-                        <datalist id="store-vendor-suggestions">
-                            {selectableVendors.map(v => (
-                                <option key={v.id} value={v.vendor_name}>
-                                    {v.person_name ? `${v.person_name} · ` : ""}{v.vendor_gst || ""}
-                                </option>
-                            ))}
-                        </datalist>
+                        {!isLocalVendor && (
+                            <datalist id="store-vendor-suggestions">
+                                {selectableVendors.map(v => (
+                                    <option key={v.id} value={v.vendor_name}>
+                                        {v.person_name ? `${v.person_name} · ` : ""}{v.vendor_gst || ""}
+                                    </option>
+                                ))}
+                            </datalist>
+                        )}
                     </Field>
 
                     <Field label="PO Number *">
@@ -971,9 +975,6 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                                 ))}
                             </div>
                         )}
-                    </Field>
-                    <Field label="Quantity Variance" className="!justify-start">
-                        <input disabled={!admin} value={form.quantity_variance} onChange={e => change("quantity_variance", e.target.value)} className={inputClass} />
                     </Field>
                     <Field label="Additional notes" className="!justify-start">
                         <textarea disabled={!admin} value={form.notes} onChange={e => change("notes", e.target.value)} className={`${inputClass} min-h-[2.5rem] h-10 py-2 resize-y`} />

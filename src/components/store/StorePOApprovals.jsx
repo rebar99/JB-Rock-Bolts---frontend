@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import PurchaseOrderSheet, { printPurchaseOrder, formatNumber, formatDate } from "@/components/store/PurchaseOrderSheet";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { formatShortName } from "@/lib/format";
 
 const money = v => `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
@@ -218,12 +219,12 @@ export default function StorePOApprovals() {
                                         <td className="p-4 font-bold text-primary">{order.order_number}</td>
                                         <td className="p-4 font-medium text-slate-900">{order.supplier}</td>
                                         <td className="p-4 font-bold text-slate-900 text-right">{money(order.grand_total)}</td>
-                                        <td className="p-4 text-slate-600">{order.created_by || "—"}</td>
+                                        <td className="p-4 text-slate-600 cursor-help" title={order.created_by || "—"}>{order.created_by ? formatShortName(order.created_by) : "—"}</td>
                                         <td className="p-4">
                                             {awaiting.length > 0 ? (
-                                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 cursor-help" title={awaiting.join(", ")}>
                                                     <Clock3 className="h-3 w-3 text-amber-600" />
-                                                    {awaiting.join(", ")}
+                                                    {formatShortName(awaiting.join(", "))}
                                                 </span>
                                             ) : (
                                                 <span className="text-xs text-muted-foreground">—</span>
@@ -330,7 +331,9 @@ export default function StorePOApprovals() {
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <span className="font-semibold text-slate-900 truncate">{step.approver_name || `Approver #${step.approver_id}`}</span>
+                                                    <span className="font-semibold text-slate-900 truncate cursor-help" title={step.approver_name || `Approver #${step.approver_id}`}>
+                                                        {step.approver_name ? formatShortName(step.approver_name) : `Approver #${step.approver_id}`}
+                                                    </span>
                                                     <span className={cn(
                                                         "font-bold uppercase tracking-wider text-[10px] px-2 py-0.5 rounded",
                                                         step.action === "Approved" ? "bg-emerald-100 text-emerald-800" :

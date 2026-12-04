@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { fetchStoreVendors, createStoreVendor, updateStoreVendor, deleteStoreVendor, fetchItemMasterList, fetchUomOptions, createUomOption, deleteUomOption } from "@/lib/api";
 import { toast } from "sonner";
 
-export default function StoreVendorManageDialog({ open, onOpenChange }) {
+export default function StoreVendorManageDialog({ open, onOpenChange, vendorType = "approved" }) {
+    const isCashVendor = vendorType === "cash_purchase";
     const queryClient = useQueryClient();
     const [search, setSearch] = useState("");
     const [viewMode, setViewMode] = useState("list"); // "list" | "form"
@@ -54,8 +55,8 @@ export default function StoreVendorManageDialog({ open, onOpenChange }) {
     const saveMutation = useMutation({
         mutationFn: (payload) =>
             editingVendor
-                ? updateStoreVendor(editingVendor.id, payload)
-                : createStoreVendor(payload),
+                ? updateStoreVendor(editingVendor.id, { ...payload, vendor_type: vendorType })
+                : createStoreVendor({ ...payload, vendor_type: vendorType }),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["store-vendors"] });
             toast.success(editingVendor ? "Vendor details updated." : "Vendor added successfully.");
@@ -164,7 +165,12 @@ export default function StoreVendorManageDialog({ open, onOpenChange }) {
         saveMutation.mutate(formData);
     };
 
-    const filteredVendors = vendors.filter((v) => {
+    const typeFilteredVendors = vendors.filter((v) => {
+        const vt = v.vendor_type || "approved";
+        return isCashVendor ? vt === "cash_purchase" : vt !== "cash_purchase";
+    });
+
+    const filteredVendors = typeFilteredVendors.filter((v) => {
         const q = search.toLowerCase();
         const groups = Array.isArray(v.items_supplied) ? v.items_supplied.join(" ") : "";
         return (
@@ -190,13 +196,21 @@ export default function StoreVendorManageDialog({ open, onOpenChange }) {
                                 <DialogTitle className="text-xl font-bold text-slate-900">
                                     {viewMode === "form"
                                         ? editingVendor
-                                            ? "Edit Vendor Details"
+                                            ? isCashVendor
+                                                ? "Edit Cash Purchase Vendor"
+                                                : "Edit Vendor Details"
+                                            : isCashVendor
+                                            ? "Add Cash Purchase Vendor"
                                             : "Add Vendor Details"
+                                        : isCashVendor
+                                        ? "Cash Purchase Vendors"
                                         : "Vendor Details Directory"}
                                 </DialogTitle>
                                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                                     {viewMode === "form"
                                         ? "Fill vendor information, GST, contact person, materials supplied and status."
+                                        : isCashVendor
+                                        ? "Manage Cash Purchase vendors. Vendors added here automatically appear in the Cash Purchase form."
                                         : "Manage suppliers, contacts, materials supplied and active/inactive status."}
                                 </DialogDescription>
                             </div>
@@ -585,10 +599,10 @@ export default function StoreVendorManageDialog({ open, onOpenChange }) {
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                                 <span className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-                                    Total: {vendors.length}
+                                    Total: {typeFilteredVendors.length}
                                 </span>
                                 <span className="rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800">
-                                    Active: {vendors.filter((v) => v.status === "Active").length}
+                                    Active: {typeFilteredVendors.filter((v) => v.status === "Active").length}
                                 </span>
                             </div>
                         </div>

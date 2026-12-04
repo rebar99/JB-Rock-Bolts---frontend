@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Eye, FileText, FileUp, PackageCheck, Pencil, Plus, Save, Trash2, Upload, CreditCard, X, Calendar, AlertCircle, Clock, CheckCircle2, ChevronDown, ChevronUp, Search, Ruler, ShieldCheck, Printer } from "lucide-react";
+import { ArrowLeft, Banknote, Eye, FileText, FileUp, PackageCheck, Pencil, Plus, Save, Trash2, Upload, CreditCard, X, Calendar, AlertCircle, Clock, CheckCircle2, ChevronDown, ChevronUp, Search, Ruler, ShieldCheck, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createStoreMaterialReceipt, deleteStoreMaterialReceipt, fetchStoreMaterialReceipts, patchStoreMaterialReceiptBill, patchStoreMaterialReceiptPayment, resolveFileUrl, updateStoreMaterialReceipt, uploadStoreMaterialReceiptBill, fetchUnitConversionConfig } from "@/lib/api";
@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import ManualUnitConversionDialog from "./ManualUnitConversionDialog";
 import ManualMeterEntryModal from "./ManualMeterEntryModal";
 import MaterialReceiptSheet, { printMaterialReceipt } from "./MaterialReceiptSheet";
+import CashPurchaseForm from "./CashPurchaseForm";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -330,7 +331,7 @@ function Metric({ label, value }) {
     );
 }
 
-function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, onAdd, onBack, onDelete, onEdit, onDeleteBill, onView, onPayment, receipts }) {
+function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, onAdd, onCashPurchase, onBack, onDelete, onEdit, onDeleteBill, onView, onPayment, receipts, listTab = "po", onListTabChange }) {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
     const urlQuery = searchParams.get("search") || searchParams.get("po") || searchParams.get("ref") || "";
@@ -341,6 +342,8 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
         : "/store-purchase/items";
     const [filterStatus, setFilterStatus] = useState("All");
     const [search, setSearch] = useState(urlQuery);
+    const [fromDate, setFromDate] = useState("");
+    const [toDate, setToDate] = useState("");
     const [expandedItems, setExpandedItems] = useState({});
     const [sortOrder, setSortOrder] = useState("newest"); // "newest" | "oldest"
 
@@ -352,9 +355,13 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
         }
     }, [searchParams]);
 
+    const poReceipts = useMemo(() => receipts.filter(r => !r.is_cash_purchase), [receipts]);
+    const cashReceipts = useMemo(() => receipts.filter(r => r.is_cash_purchase), [receipts]);
+    const tabReceipts = listTab === "cash" ? cashReceipts : poReceipts;
+
     const counts = useMemo(() => {
-        const c = { All: receipts.length, Overdue: 0, "Due Today": 0, Upcoming: 0, "Partially Paid": 0, Paid: 0 };
-        receipts.forEach(r => {
+        const c = { All: tabReceipts.length, Overdue: 0, "Due Today": 0, Upcoming: 0, "Partially Paid": 0, Paid: 0 };
+        tabReceipts.forEach(r => {
             if (r.payment_status === "Paid") c.Paid++;
             else if (r.payment_status === "Partially Paid") c["Partially Paid"]++;
             else if (r.payment_status === "Due Today") c["Due Today"]++;
@@ -362,14 +369,21 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
             else c.Upcoming++;
         });
         return c;
-    }, [receipts]);
+    }, [tabReceipts]);
 
     const filteredReceipts = useMemo(() => {
-        let list = receipts;
+        let list = tabReceipts;
         if (filterStatus === "Overdue") {
             list = list.filter(r => r.payment_status === "Overdue" || r.is_overdue);
         } else if (filterStatus !== "All") {
             list = list.filter(r => r.payment_status === filterStatus);
+        }
+
+        if (fromDate) {
+            list = list.filter(r => (r.invoice_date || "") >= fromDate);
+        }
+        if (toDate) {
+            list = list.filter(r => (r.invoice_date || "") <= toDate);
         }
 
         const q = search.trim().toLowerCase();
@@ -377,20 +391,30 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
             list = list.filter(r => {
                 const vendor = (r.vendor_name || r.supplier || "").toLowerCase();
                 const po = (r.order_number || "").toLowerCase();
+                const cp = (r.cash_purchase_number || "").toLowerCase();
+                const challan = (r.challan_number || "").toLowerCase();
+                const gst = (r.vendor_gst || "").toLowerCase();
                 const inv = (r.invoice_number || "").toLowerCase();
                 const code = (r.vendor_code || "").toLowerCase();
                 const ref = (r.reference || "").toLowerCase();
                 const remarks = (r.remarks || "").toLowerCase();
+                const respBy = (r.payment_done_by || "").toLowerCase();
+                const respTo = (r.payment_responsible_person || "").toLowerCase();
                 const items = (r.lines || []).map(l => l.item_description || "").join(" ").toLowerCase();
                 const date = (r.invoice_date || "").toLowerCase();
                 const createdBy = (r.created_by || "").toLowerCase();
 
                 return vendor.includes(q) ||
                     po.includes(q) ||
+                    cp.includes(q) ||
+                    challan.includes(q) ||
+                    gst.includes(q) ||
                     inv.includes(q) ||
                     code.includes(q) ||
                     ref.includes(q) ||
                     remarks.includes(q) ||
+                    respBy.includes(q) ||
+                    respTo.includes(q) ||
                     items.includes(q) ||
                     date.includes(q) ||
                     createdBy.includes(q);
@@ -407,7 +431,7 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
         });
 
         return list;
-    }, [receipts, filterStatus, search, sortOrder]);
+    }, [tabReceipts, filterStatus, fromDate, toDate, search, sortOrder]);
 
     // Auto-expand receipt item details when a specific receipt/PO is searched
     useEffect(() => {
@@ -428,8 +452,48 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
                         <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Materials Received</h1>
                         <p className="mt-2 text-sm text-muted-foreground">Review supplier invoices, received quantities, and automated payment due dates against Purchase Orders.</p>
 
-                        {/* Status Filter Pills */}
+                        {/* List Type Tabs */}
                         <div className="mt-4 flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onListTabChange?.("po");
+                                    setFilterStatus("All");
+                                }}
+                                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition ${
+                                    listTab === "po"
+                                        ? "border-cyan-600 bg-cyan-600 text-white shadow-sm"
+                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                                }`}
+                            >
+                                <PackageCheck className="h-4 w-4" />
+                                <span>PO Materials Received List</span>
+                                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${listTab === "po" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-700"}`}>
+                                    {poReceipts.length}
+                                </span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onListTabChange?.("cash");
+                                    setFilterStatus("All");
+                                }}
+                                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition ${
+                                    listTab === "cash"
+                                        ? "border-violet-600 bg-violet-600 text-white shadow-sm"
+                                        : "border-slate-200 bg-white text-slate-700 hover:bg-violet-50"
+                                }`}
+                            >
+                                <Banknote className="h-4 w-4" />
+                                <span>Cash Purchase Materials Received List</span>
+                                <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${listTab === "cash" ? "bg-white/20 text-white" : "bg-violet-100 text-violet-800"}`}>
+                                    {cashReceipts.length}
+                                </span>
+                            </button>
+                        </div>
+
+                        {/* Status Filter Pills */}
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
                             {[
                                 { label: "All", count: counts.All, color: "hover:bg-slate-100" },
                                 { label: "Overdue", count: counts.Overdue, color: "text-rose-700 bg-rose-50 border-rose-200" },
@@ -476,7 +540,11 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
                                 <ArrowLeft className="mr-2 h-4 w-4" />Purchase Order List
                             </Button>
                         )}
-                        {admin && <Button onClick={onAdd} className="bg-gradient-primary shadow-elegant hover:opacity-90"><Plus className="mr-2 h-4 w-4" />Add Material Received</Button>}
+                        {admin && (
+                            <Button onClick={onAdd} className="bg-gradient-primary shadow-elegant hover:opacity-90">
+                                <Plus className="mr-2 h-4 w-4" />Add Material Received
+                            </Button>
+                        )}
                     </div>
                 </div>
 
@@ -521,6 +589,35 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
                                 title="Clear search"
                             >
                                 <X className="h-4 w-4" />
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Date-wise Filter */}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">Date:</span>
+                        <input
+                            type="date"
+                            value={fromDate}
+                            onChange={(e) => setFromDate(e.target.value)}
+                            title="From Date"
+                            className="h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 shadow-sm outline-none focus:border-cyan-500"
+                        />
+                        <span className="text-xs text-slate-400">to</span>
+                        <input
+                            type="date"
+                            value={toDate}
+                            onChange={(e) => setToDate(e.target.value)}
+                            title="To Date"
+                            className="h-10 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 shadow-sm outline-none focus:border-cyan-500"
+                        />
+                        {(fromDate || toDate) && (
+                            <button
+                                type="button"
+                                onClick={() => { setFromDate(""); setToDate(""); }}
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                                Clear
                             </button>
                         )}
                     </div>
@@ -577,7 +674,15 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <h2 className="font-bold text-slate-950">{receipt.order_number} — {receipt.vendor_name}</h2>
+                                                {receipt.is_cash_purchase && (
+                                                    <span className="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
+                                                        <Banknote className="h-3 w-3" /> Cash Purchase
+                                                    </span>
+                                                )}
                                                 <span className="rounded bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">Invoice: {receipt.invoice_number}</span>
+                                                {receipt.is_cash_purchase && receipt.challan_number && (
+                                                    <span className="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">Challan: {receipt.challan_number}</span>
+                                                )}
                                                 <span className="text-xs text-muted-foreground flex items-center gap-1">
                                                     <Calendar className="h-3 w-3" /> Received: {fmtDate(receipt.invoice_date)}
                                                 </span>
@@ -669,11 +774,27 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
 
                                 {/* Metrics row */}
                                 <div className="grid gap-5 pt-4 sm:grid-cols-2 xl:grid-cols-7">
-                                    <Metric label="Vendor Code" value={receipt.vendor_code || "—"} />
-                                    <Metric label="Reference" value={receipt.reference || "—"} />
+                                    {receipt.is_cash_purchase ? (
+                                        <>
+                                            <Metric label="Vendor GST" value={receipt.vendor_gst || "—"} />
+                                            <Metric
+                                                label={receipt.payment_responsibility_status === "Payment Done" ? "Payment Done By" : "Responsible Person"}
+                                                value={
+                                                    receipt.payment_responsibility_status === "Payment Done"
+                                                        ? (receipt.payment_done_by || "—")
+                                                        : (receipt.payment_responsible_person || "—")
+                                                }
+                                            />
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Metric label="Vendor Code" value={receipt.vendor_code || "—"} />
+                                            <Metric label="Reference" value={receipt.reference || "—"} />
+                                        </>
+                                    )}
                                     <Metric label="Received Quantity" value={qtyDisplay} />
                                     <Metric label="Freight Charge" value={money(freightCharge)} />
-                                    <Metric label={`GST (${Number(receipt.gst_rate || 0)}%)`} value={money(gstAmount)} />
+                                    <Metric label={receipt.is_cash_purchase ? "GST Amount" : `GST (${Number(receipt.gst_rate || 0)}%)`} value={money(gstAmount)} />
                                     <Metric label="Invoice Total" value={money(invoiceTotal)} />
                                     <Metric label="Receipt Items" value={`${receipt.lines?.length || 0} item(s)`} />
                                 </div>
@@ -788,10 +909,32 @@ function ReceiptViewDialog({ receipt, onClose }) {
                 <div className="space-y-5 text-sm">
                     {/* Basic info */}
                     <div className="grid gap-4 rounded-lg border bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <Metric label="Vendor Code" value={receipt.vendor_code || "—"} />
-                        <Metric label="Reference" value={receipt.reference || "—"} />
-                        <Metric label="Invoice Date" value={receipt.invoice_date} />
-                        <Metric label="Invoice Number" value={receipt.invoice_number} />
+                        {receipt.is_cash_purchase ? (
+                            <>
+                                <Metric label="Purchase Type" value="Cash Purchase (No PO)" />
+                                <Metric label="Vendor GST" value={receipt.vendor_gst || "—"} />
+                                <Metric label="Challan No." value={receipt.challan_number || "—"} />
+                                <Metric label="Payment Responsibility" value={receipt.payment_responsibility_status || "—"} />
+                                <Metric label="Invoice Date" value={receipt.invoice_date} />
+                                <Metric label="Invoice Number" value={receipt.invoice_number} />
+                                <Metric
+                                    label={receipt.payment_responsibility_status === "Payment Done" ? "Payment Done By" : "Responsible Person"}
+                                    value={
+                                        receipt.payment_responsibility_status === "Payment Done"
+                                            ? (receipt.payment_done_by || "—")
+                                            : (receipt.payment_responsible_person || "—")
+                                    }
+                                />
+                                <Metric label="Payment Terms" value={receipt.payment_terms || "—"} />
+                            </>
+                        ) : (
+                            <>
+                                <Metric label="Vendor Code" value={receipt.vendor_code || "—"} />
+                                <Metric label="Reference" value={receipt.reference || "—"} />
+                                <Metric label="Invoice Date" value={receipt.invoice_date} />
+                                <Metric label="Invoice Number" value={receipt.invoice_number} />
+                            </>
+                        )}
                     </div>
 
                     {/* Lines table */}
@@ -800,12 +943,15 @@ function ReceiptViewDialog({ receipt, onClose }) {
                             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 font-semibold">
                                 <tr>
                                     <th className="p-3">Item</th>
-                                    <th className="p-3 text-right">Ordered</th>
-                                    <th className="p-3 text-right">Received</th>
+                                    {!receipt.is_cash_purchase && <th className="p-3 text-right">Ordered</th>}
+                                    <th className="p-3 text-right">{receipt.is_cash_purchase ? "Quantity" : "Received"}</th>
                                     <th className="p-3 text-center">U/M</th>
                                     {hasMeter && <th className="p-3 text-right font-bold text-cyan-800">Meter Qty</th>}
                                     <th className="p-3 text-right">Rate</th>
                                     <th className="p-3 text-right">Amount</th>
+                                    {receipt.is_cash_purchase && <th className="p-3 text-right">GST</th>}
+                                    {receipt.is_cash_purchase && <th className="p-3 text-right">Freight</th>}
+                                    {receipt.is_cash_purchase && <th className="p-3 text-right">Total</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -819,7 +965,7 @@ function ReceiptViewDialog({ receipt, onClose }) {
                                                 </span>
                                             )}
                                         </td>
-                                        <td className="p-3 text-right text-slate-600">{line.ordered_quantity}</td>
+                                        {!receipt.is_cash_purchase && <td className="p-3 text-right text-slate-600">{line.ordered_quantity}</td>}
                                         <td className="p-3 text-right font-medium text-slate-900">{line.received_quantity}</td>
                                         <td className="p-3 text-center font-medium text-slate-600">{line.uom}</td>
                                         {hasMeter && (
@@ -835,6 +981,9 @@ function ReceiptViewDialog({ receipt, onClose }) {
                                         )}
                                         <td className="p-3 text-right text-slate-700">{money(line.unit_rate)}</td>
                                         <td className="p-3 text-right font-semibold text-slate-900">{money(line.amount)}</td>
+                                        {receipt.is_cash_purchase && <td className="p-3 text-right text-slate-700">{money(line.gst_amount)} ({Number(line.gst_rate || 0)}%)</td>}
+                                        {receipt.is_cash_purchase && <td className="p-3 text-right text-slate-700">{money(line.freight_amount)}</td>}
+                                        {receipt.is_cash_purchase && <td className="p-3 text-right font-bold text-slate-900">{money(line.line_total)}</td>}
                                     </tr>
                                 ))}
                             </tbody>
@@ -956,6 +1105,10 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
     const isSuperAdmin = Boolean(user?.is_super_admin);
     const [configModalOpen, setConfigModalOpen] = useState(false);
     const [meterModalLineIdx, setMeterModalLineIdx] = useState(null);
+    const [cashPurchaseMode, setCashPurchaseMode] = useState(false);
+    const [editingCashPurchase, setEditingCashPurchase] = useState(null);
+    const [chooseTypeMode, setChooseTypeMode] = useState(false);
+    const [listTab, setListTab] = useState("po"); // "po" | "cash"
 
     const { data: conversionConfigData } = useQuery({
         queryKey: ["unit-conversion-config"],
@@ -1101,6 +1254,11 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
     const updateLine = (index, value) => setLines(cur => cur.map((l, i) => i === index ? { ...l, received_quantity: value } : l));
 
     const openEdit = receipt => {
+        if (receipt.is_cash_purchase) {
+            setEditingCashPurchase(receipt);
+            setCashPurchaseMode(true);
+            return;
+        }
         setEditingReceipt(receipt); setExistingBillUrl(receipt.bill_file_url || null); setVendorName(receipt.vendor_name); setSelectedId(String(receipt.order_id));
         setInvoiceDate(receipt.invoice_date || today()); setInvoiceNumber(receipt.invoice_number || ""); setFreightCharge(String(receipt.freight_charge || 0)); setBill(null); setRemarks(receipt.remarks || "");
         setLines((receipt.lines || []).map(l => ({
@@ -1151,6 +1309,102 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
         onError: e => toast.error(e.message),
     });
 
+    if (chooseTypeMode) return (
+        <main className="min-h-[calc(100vh-4rem)] w-full bg-slate-50 px-4 py-7 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-5xl">
+                <div className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+                    <div>
+                        <p className="text-sm font-medium text-cyan-700">Materials Received</p>
+                        <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
+                            Select Purchase Type
+                        </h1>
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Choose whether you want to record materials received against a Purchase Order or as a direct Cash Purchase.
+                        </p>
+                    </div>
+                    <Button type="button" variant="outline" onClick={() => setChooseTypeMode(false)}>
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        Materials Received List
+                    </Button>
+                </div>
+
+                <div className="mt-8 grid gap-6 md:grid-cols-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setChooseTypeMode(false);
+                            setEditingReceipt(null);
+                            setExistingBillUrl(null);
+                            setVendorName("");
+                            setSelectedId("");
+                            setInvoiceDate(today());
+                            setInvoiceNumber("");
+                            setBill(null);
+                            setFreightCharge("0");
+                            setLines([]);
+                            setRemarks("");
+                            setEntryMode(true);
+                        }}
+                        className="group flex flex-col items-start rounded-2xl border-2 border-slate-200 bg-white p-7 text-left shadow-sm transition-all hover:border-cyan-500 hover:shadow-elegant"
+                    >
+                        <div className="grid h-14 w-14 place-items-center rounded-xl bg-cyan-50 text-cyan-700 transition-colors group-hover:bg-cyan-600 group-hover:text-white">
+                            <PackageCheck className="h-7 w-7" />
+                        </div>
+                        <h2 className="mt-5 text-xl font-bold text-slate-900">PO Materials Received</h2>
+                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                            Record supplier invoice, challan, freight, and received quantities against an approved Purchase Order.
+                        </p>
+                        <span className="mt-6 inline-flex items-center text-sm font-semibold text-cyan-700 group-hover:underline">
+                            Open PO Materials Received Form →
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setChooseTypeMode(false);
+                            setEditingCashPurchase(null);
+                            setCashPurchaseMode(true);
+                        }}
+                        className="group flex flex-col items-start rounded-2xl border-2 border-slate-200 bg-white p-7 text-left shadow-sm transition-all hover:border-violet-500 hover:shadow-elegant"
+                    >
+                        <div className="flex w-full items-start justify-between">
+                            <div className="grid h-14 w-14 place-items-center rounded-xl bg-violet-50 text-violet-700 transition-colors group-hover:bg-violet-600 group-hover:text-white">
+                                <Banknote className="h-7 w-7" />
+                            </div>
+                            <span className="rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-xs font-bold text-violet-700">
+                                Max Limit: ₹10,000
+                            </span>
+                        </div>
+                        <h2 className="mt-5 text-xl font-bold text-slate-900">Cash Purchase Materials Received</h2>
+                        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                            Record direct cash purchase without a PO (up to ₹10,000), assign payment responsibility, and update inventory.
+                        </p>
+                        <span className="mt-6 inline-flex items-center text-sm font-semibold text-violet-700 group-hover:underline">
+                            Open Cash Purchase Form →
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </main>
+    );
+
+    if (cashPurchaseMode) return (
+        <CashPurchaseForm
+            admin={admin}
+            editingReceipt={editingCashPurchase}
+            onCancel={() => {
+                setCashPurchaseMode(false);
+                setEditingCashPurchase(null);
+            }}
+            onSaved={() => {
+                setCashPurchaseMode(false);
+                setEditingCashPurchase(null);
+                setListTab("cash");
+            }}
+        />
+    );
+
     if (!entryMode) return (
         <>
             <MaterialsReceivedList
@@ -1158,10 +1412,12 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                 isSuperAdmin={isSuperAdmin}
                 onOpenConfig={() => setConfigModalOpen(true)}
                 isLoading={isLoading}
-                onAdd={() => {
-                    setEditingReceipt(null); setExistingBillUrl(null); setVendorName(""); setSelectedId("");
-                    setInvoiceDate(today()); setInvoiceNumber(""); setBill(null); setFreightCharge("0"); setLines([]); setRemarks("");
-                    setEntryMode(true);
+                listTab={listTab}
+                onListTabChange={setListTab}
+                onAdd={() => setChooseTypeMode(true)}
+                onCashPurchase={() => {
+                    setEditingCashPurchase(null);
+                    setCashPurchaseMode(true);
                 }}
                 onBack={onBack}
                 onView={setViewingReceipt} onEdit={openEdit}

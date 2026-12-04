@@ -87,6 +87,7 @@ export default function StoreTableEnhancer() {
         };
         const enhance = table => {
             if (!table.tHead || !table.tBodies.length) return;
+            if (table.dataset.storeNoEnhance === "true") return;
             // Native-controlled grouped tables (such as Grouped Inventory) own their React row structure, S.No., and expand/collapse
             if (table.classList.contains("store-inventory-grouped-table") || table.dataset.storeGrouped === "true" || table.closest(".store-inventory-grouped-table")) {
                 table.dataset.storeEnhanced = "inventory-grouped-native";

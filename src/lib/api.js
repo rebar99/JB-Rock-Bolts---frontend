@@ -559,6 +559,7 @@ export const changePassword = (body) => post("/api/users/password/change", body)
 export const fetchMyAccess = () => get("/api/application-access/me");
 export const fetchApplicationAccessUsers = () => get("/api/application-access/users");
 export const updateApplicationAccess = (id, body) => put(`/api/application-access/users/${id}`, body);
+export const updateApplicationAccessUserName = (id, name) => patch(`/api/application-access/users/${id}/name`, { name });
 export const deleteApplicationAccessUser = (id) => del(`/api/application-access/users/${id}`);
 export const fetchStoreDashboard = () => get("/api/store-purchase/dashboard");
 export const fetchStoreInventory = () => get("/api/store-purchase/inventory");
@@ -599,6 +600,8 @@ export const actOnPOApproval = (id, body) => post(`/api/store-purchase/purchase-
 export const fetchStoreMaterialReceipts = () => get("/api/store-purchase/materials-received");
 export const createStoreMaterialReceipt = (body) => post("/api/store-purchase/materials-received", body);
 export const updateStoreMaterialReceipt = (id, body) => put(`/api/store-purchase/materials-received/${id}`, body);
+export const createStoreCashPurchase = (body) => post("/api/store-purchase/cash-purchases", body);
+export const updateStoreCashPurchase = (id, body) => put(`/api/store-purchase/cash-purchases/${id}`, body);
 export const deleteStoreMaterialReceipt = (id) => del(`/api/store-purchase/materials-received/${id}`);
 export const patchStoreMaterialReceiptBill = (id, body) => patch(`/api/store-purchase/materials-received/${id}/bill`, body);
 export const patchStoreMaterialReceiptPayment = (id, body) => patch(`/api/store-purchase/materials-received/${id}/payment`, body);

@@ -2,14 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
-    fetchApplicationAccessUsers, updateApplicationAccess, deleteApplicationAccessUser,
+    fetchApplicationAccessUsers, updateApplicationAccess, updateApplicationAccessUserName, deleteApplicationAccessUser,
     fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
     ShieldCheck, UserCheck, UserX, Mail, Clock, Megaphone,
-    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark,
+    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark, Check, X,
 } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
 
@@ -248,6 +248,8 @@ function AccessTab() {
         try { return JSON.parse(sessionStorage.getItem(WS_SESSION_KEY) || "{}"); } catch { return {}; }
     });
     const [savedConfirm, setSavedConfirm] = useState({});
+    const [editingUserId, setEditingUserId] = useState(null);
+    const [editingName, setEditingName] = useState("");
 
     // Sync wsMap to sessionStorage whenever it changes
     const updateWsMap = (updater) => setWsMap((prev) => {
@@ -286,6 +288,19 @@ function AccessTab() {
             toast.success(result.message || "User deleted.");
         },
         onError: (e) => toast.error(e.message),
+    });
+
+    const nameMutation = useMutation({
+        mutationFn: ({ id, name }) => updateApplicationAccessUserName(id, name),
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ["application-access-users"] });
+            qc.invalidateQueries({ queryKey: ["store-orders"] });
+            qc.invalidateQueries({ queryKey: ["my-access"] });
+            setEditingUserId(null);
+            setEditingName("");
+            toast.success("User name updated.");
+        },
+        onError: (e) => toast.error(e.message || "Failed to update name."),
     });
 
     const changeRole = (user, field, value) =>
@@ -352,12 +367,57 @@ function AccessTab() {
                             return (
                                 <tr key={user.id} className="border-t">
                                     <td className="p-3">
-                                        <div className="font-medium flex items-center gap-1.5">
-                                            {user.name}
-                                            {hasChange && (
-                                                <span className="rounded-full bg-amber-100 text-amber-700 text-[9px] font-bold px-1.5 py-0.5 uppercase tracking-wide">Unsaved</span>
-                                            )}
-                                        </div>
+                                        {editingUserId === user.id ? (
+                                            <div className="flex items-center gap-1.5">
+                                                <input
+                                                    autoFocus
+                                                    type="text"
+                                                    value={editingName}
+                                                    onChange={(e) => setEditingName(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === "Enter" && editingName.trim()) {
+                                                            nameMutation.mutate({ id: user.id, name: editingName.trim() });
+                                                        } else if (e.key === "Escape") {
+                                                            setEditingUserId(null);
+                                                            setEditingName("");
+                                                        }
+                                                    }}
+                                                    className="h-8 w-44 rounded-md border border-cyan-500 bg-white px-2 text-sm font-medium outline-none ring-2 ring-cyan-100"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={nameMutation.isPending || !editingName.trim()}
+                                                    onClick={() => nameMutation.mutate({ id: user.id, name: editingName.trim() })}
+                                                    title="Save name"
+                                                    className="rounded-md bg-emerald-600 p-1.5 text-white hover:bg-emerald-700 disabled:opacity-50"
+                                                >
+                                                    <Check className="h-3.5 w-3.5" />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setEditingUserId(null); setEditingName(""); }}
+                                                    title="Cancel"
+                                                    className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-100"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <div className="font-medium flex items-center gap-1.5">
+                                                <span>{user.name}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setEditingUserId(user.id); setEditingName(user.name || ""); }}
+                                                    title="Edit user name"
+                                                    className="rounded p-1 text-slate-400 transition hover:bg-slate-100 hover:text-cyan-700"
+                                                >
+                                                    <PenLine className="h-3.5 w-3.5" />
+                                                </button>
+                                                {hasChange && (
+                                                    <span className="rounded-full bg-amber-100 text-amber-700 text-[9px] font-bold px-1.5 py-0.5 uppercase tracking-wide">Unsaved</span>
+                                                )}
+                                            </div>
+                                        )}
                                         <div className="text-xs text-muted-foreground">{user.email}</div>
                                     </td>
                                     <td className="p-3 min-w-[280px]">
