@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, CircleDollarSign, Eye, Filter, History, Package, Pencil, Plus, Search, Send, ShieldCheck, ShoppingCart, Trash2, Warehouse, Building2, Settings, ChevronDown, ChevronRight, ChevronUp, ExternalLink, ReceiptText } from "lucide-react";
+import { Boxes, Check, CircleDollarSign, Eye, Filter, History, Package, Pencil, Plus, Search, Send, ShieldCheck, ShoppingCart, Trash2, Warehouse, Building2, Settings, ChevronDown, ChevronRight, ChevronUp, ExternalLink, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createStoreItem, deleteStoreItem, fetchStoreItemHistory, fetchStoreItemPONumbers, issueStoreItem, updateStoreItem, fetchStoreVendors, fetchItemMasterList, fetchUomOptions, fetchAllStoreTransactions } from "@/lib/api";
@@ -12,6 +12,21 @@ import StoreStockStatusDialog from "@/components/store/StoreStockStatusDialog";
 import { toast } from "sonner";
 
 const emptyItem = () => ({ name: "", stock_item: "", vendor_name: "", reference_no: "", receipt_date: new Date().toISOString().slice(0, 10), uom: "Nos", location: "", required_for: "", quantity: "", previous_quantity: "0", current_month_quantity: "0", reorder_level: "0", rate: "" });
+const emptyPlanningRow = (overrides = {}) => ({
+    id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    existingId: null,
+    txId: null,
+    isOpening: false,
+    receiptDate: "",
+    referenceNo: "",
+    vendorName: "",
+    stock_item: "",
+    previous_quantity: "0",
+    current_month_quantity: "0",
+    rate: "",
+    isEditing: true,
+    ...overrides,
+});
 const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const qty = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const groupSummaryColumnWidths = {
@@ -507,6 +522,83 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
     const [formMode, setFormMode] = useState("item");
     const [editing, setEditing] = useState(null);
     const [form, setForm] = useState(emptyItem());
+    const [planningItems, setPlanningItems] = useState([emptyPlanningRow()]);
+
+    const { data: editHistory, isFetching: loadingPlanning, error: editHistoryError } = useQuery({
+        queryKey: ["store-item-history", editing?.id],
+        queryFn: () => fetchStoreItemHistory(editing.id),
+        enabled: Boolean(formOpen && editing?.id),
+    });
+
+    useEffect(() => {
+        if (!formOpen || !editing?.id) return;
+        if (editHistoryError) {
+            toast.error(`Failed to load receipt entries: ${editHistoryError.message || "Unknown error"}`);
+            return;
+        }
+        if (!Array.isArray(editHistory)) return;
+
+        const recTxs = editHistory.filter(t => t.type === "RECEIPT").slice().reverse();
+        const now = new Date();
+        const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+        const sumRecQty = recTxs.reduce((sum, t) => sum + (Number(t.quantity) || 0), 0);
+        const totalReceived = Number(editing.total_quantity ?? editing.quantity ?? 0);
+        const untrackedOpening = Math.max(0, Number((totalReceived - sumRecQty).toFixed(4)));
+
+        const rows = [];
+        let remainingPrev = Number(editing.previous_quantity || 0);
+        if (untrackedOpening > 0.0001) {
+            const openPrev = Math.min(untrackedOpening, remainingPrev > 0 ? remainingPrev : untrackedOpening);
+            const openCurr = Math.max(0, Number((untrackedOpening - openPrev).toFixed(4)));
+            remainingPrev = Math.max(0, Number((remainingPrev - openPrev).toFixed(4)));
+            rows.push(
+                emptyPlanningRow({
+                    id: `opening-${editing.id}`,
+                    existingId: editing.id,
+                    isOpening: true,
+                    stock_item: editing.stock_item || "",
+                    previous_quantity: String(openPrev),
+                    current_month_quantity: String(openCurr),
+                    rate: String(editing.rate ?? 0),
+                    isEditing: false,
+                })
+            );
+        }
+        recTxs.forEach(tx => {
+            const txQty = Number(tx.quantity ?? 0);
+            const txMonth = (tx.date || "").slice(0, 7);
+            const isPrevDate = Boolean(txMonth && txMonth < curMonthKey);
+            let prevPart = 0;
+            let currPart = txQty;
+            if (isPrevDate) {
+                prevPart = txQty;
+                currPart = 0;
+                remainingPrev = Math.max(0, Number((remainingPrev - prevPart).toFixed(4)));
+            } else if (remainingPrev > 0.0001) {
+                prevPart = Math.min(txQty, remainingPrev);
+                currPart = Math.max(0, Number((txQty - prevPart).toFixed(4)));
+                remainingPrev = Math.max(0, Number((remainingPrev - prevPart).toFixed(4)));
+            }
+            rows.push(
+                emptyPlanningRow({
+                    id: `tx-${tx.id}`,
+                    existingId: editing.id,
+                    txId: tx.id,
+                    receiptDate: tx.date || "",
+                    referenceNo: tx.po_number || tx.reference_no || "",
+                    vendorName: tx.vendor_name || "",
+                    stock_item: editing.stock_item || "",
+                    previous_quantity: String(prevPart),
+                    current_month_quantity: String(currPart),
+                    rate: String(tx.rate ?? 0),
+                    isEditing: false,
+                })
+            );
+        });
+        if (rows.length > 0) {
+            setPlanningItems(rows);
+        }
+    }, [formOpen, editing, editHistory, editHistoryError]);
     const [issuing, setIssuing] = useState(null);
     const [issue, setIssue] = useState({ quantity: "", required_for: "", issued_to: "", location: "", issue_date: new Date().toISOString().slice(0, 10), remarks: "" });
     const [viewing, setViewing] = useState(null);
@@ -832,13 +924,263 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         client.invalidateQueries({ queryKey: ["store-dashboard"] });
         client.invalidateQueries({ queryKey: ["item-master", "STORE"] });
     };
-    const save = useMutation({ mutationFn: data => editing ? updateStoreItem(editing.id, data) : createStoreItem(data), onSuccess: () => { refresh(); setFormOpen(false); toast.success(editing ? "Material details updated." : formMode === "stock" ? "New stock received and available quantity updated." : "Material receipt saved and stock updated."); }, onError: error => toast.error(error.message) });
+    const save = useMutation({
+        mutationFn: async (entries) => {
+            const results = [];
+            for (const entry of entries) {
+                if (entry.existingId) {
+                    results.push(await updateStoreItem(entry.existingId, entry.payload));
+                } else {
+                    results.push(await createStoreItem(entry.payload));
+                }
+            }
+            return results;
+        },
+        onSuccess: (_, entries) => {
+            refresh();
+            if (editing?.id) {
+                client.invalidateQueries({ queryKey: ["store-item-history", editing.id] });
+            }
+            setFormOpen(false);
+            toast.success(
+                editing
+                    ? "Material details updated."
+                    : formMode === "stock"
+                        ? `New stock received for ${entries.length} ${entries.length === 1 ? "item" : "items"} and available quantity updated.`
+                        : `${entries.length} ${entries.length === 1 ? "item" : "items"} saved and stock updated.`
+            );
+        },
+        onError: error => toast.error(error.message),
+    });
     const doIssue = useMutation({ mutationFn: data => issueStoreItem(issuing.id, data), onSuccess: () => { refresh(); client.invalidateQueries({ queryKey: ["store-item-history", issuing.id] }); setIssuing(null); toast.success("Material issued and available stock updated."); }, onError: error => toast.error(error.message) });
     const remove = useMutation({ mutationFn: deleteStoreItem, onSuccess: () => { refresh(); toast.success("Material deleted successfully."); }, onError: error => toast.error(error.message) });
-    const openCreate = () => { setFormMode("item"); setEditing(null); setForm(emptyItem()); setFormOpen(true); };
-    const openNewStock = () => { setFormMode("stock"); setEditing(null); setForm(emptyItem()); setFormOpen(true); };
-    const openEdit = item => { setFormMode("edit"); setEditing(item); setForm({ ...emptyItem(), ...item, quantity: item.total_quantity ?? item.quantity ?? 0, rate: item.rate ?? 0, receipt_date: item.receipt_date || "" }); setFormOpen(true); };
-    const submit = event => { event.preventDefault(); if (!admin) return; const data = { ...form, name: form.name.trim(), quantity: Number(form.quantity || 0), previous_quantity: Number(form.previous_quantity || 0), current_month_quantity: Number(form.current_month_quantity || 0), reorder_level: Number(form.reorder_level || 0), rate: Number(form.rate || 0) }; if (!editing && data.quantity <= 0) return toast.error("Total Quantity must be greater than zero."); if (formMode === "stock" && !inventory.some(item => item.name.toLowerCase() === data.name.toLowerCase())) return toast.error("New Stock ke liye existing material select karein. Naya material Add Inventory se banayein."); save.mutate(data); };
+    const openCreate = () => {
+        setFormMode("item");
+        setEditing(null);
+        setForm(emptyItem());
+        setPlanningItems([emptyPlanningRow()]);
+        setFormOpen(true);
+    };
+    const openNewStock = () => {
+        setFormMode("stock");
+        setEditing(null);
+        setForm(emptyItem());
+        setPlanningItems([emptyPlanningRow()]);
+        setFormOpen(true);
+    };
+    const openEdit = item => {
+        setFormMode("edit");
+        setEditing(item);
+        setForm({ ...emptyItem(), ...item, quantity: item.total_quantity ?? item.quantity ?? 0, rate: item.rate ?? 0, receipt_date: item.receipt_date || "" });
+        setPlanningItems([
+            emptyPlanningRow({
+                id: `edit-${item.id}`,
+                existingId: item.id,
+                stock_item: item.stock_item || "",
+                previous_quantity: String(item.previous_quantity ?? 0),
+                current_month_quantity: String(item.current_month_quantity ?? 0),
+                rate: String(item.rate ?? 0),
+                isEditing: false,
+            }),
+        ]);
+        setFormOpen(true);
+    };
+
+    const addPlanningRow = () => {
+        setPlanningItems(prev => [...prev, emptyPlanningRow()]);
+    };
+    const updatePlanningRow = (id, field, value) => {
+        setPlanningItems(prev => prev.map(row => (row.id === id ? { ...row, [field]: value } : row)));
+    };
+    const toggleEditPlanningRow = (id, nextEditing) => {
+        setPlanningItems(prev => prev.map(row => (row.id === id ? { ...row, isEditing: nextEditing } : row)));
+    };
+    const deletePlanningRow = (id) => {
+        setPlanningItems(prev => prev.filter(row => row.id !== id));
+    };
+    const issueEntries = useMemo(() => {
+        if (!formOpen || !editing?.id) return [];
+        const issTxs = Array.isArray(editHistory)
+            ? editHistory.filter(t => t.type === "ISSUE").slice().reverse()
+            : [];
+        if (issTxs.length > 0) {
+            return issTxs.map(tx => {
+                const q = Number(tx.quantity || 0);
+                const r = Number(tx.rate || 0);
+                const amt = r > 0 ? q * r : Number(tx.amount || 0);
+                return {
+                    id: tx.id,
+                    date: tx.date || "",
+                    issuedTo: tx.issued_to || tx.required_for || "Issued",
+                    quantity: q,
+                    rate: r,
+                    amount: amt,
+                };
+            });
+        }
+        const fallbackIssued = Number(editing.issued_quantity || 0);
+        if (fallbackIssued > 0) {
+            const r = Number(editing.average_rate ?? editing.rate ?? 0);
+            return [
+                {
+                    id: "legacy-issue",
+                    date: "",
+                    issuedTo: "Issued Stock",
+                    quantity: fallbackIssued,
+                    rate: r,
+                    amount: fallbackIssued * r,
+                },
+            ];
+        }
+        return [];
+    }, [formOpen, editing, editHistory]);
+
+    const planningTotals = useMemo(() => {
+        let prevQty = 0;
+        let currQty = 0;
+        let totalQty = 0;
+        let grandAmount = 0;
+        for (const row of planningItems) {
+            const p = Number(row.previous_quantity) || 0;
+            const c = Number(row.current_month_quantity) || 0;
+            const t = p + c;
+            const r = Number(row.rate) || 0;
+            prevQty += p;
+            currQty += c;
+            totalQty += t;
+            grandAmount += t * r;
+        }
+        const avgRate = totalQty > 0 ? grandAmount / totalQty : 0;
+        const issuedQty = issueEntries.reduce((s, e) => s + e.quantity, 0);
+        const issuedAmount = issueEntries.reduce((s, e) => s + e.amount, 0);
+        const availableQty = Math.max(0, totalQty - issuedQty);
+        const netAmount = availableQty <= 0 ? 0 : Math.max(0, grandAmount - issuedAmount);
+        const netAvgRate = availableQty > 0 ? netAmount / availableQty : 0;
+        return {
+            prevQty,
+            currQty,
+            totalQty,
+            avgRate,
+            grandAmount,
+            issuedQty,
+            issuedAmount,
+            availableQty,
+            netAmount,
+            netAvgRate,
+        };
+    }, [planningItems, issueEntries]);
+
+    const submit = event => {
+        event.preventDefault();
+        if (!admin) return;
+        const groupName = form.name.trim();
+        if (!groupName) return toast.error("Please select a Group Name.");
+        if (!planningItems.length) return toast.error("Please add at least one item in Quantity Planning.");
+        if (formMode === "stock" && !inventory.some(item => item.name.toLowerCase() === groupName.toLowerCase())) {
+            return toast.error("New Stock ke liye existing material select karein. Naya material Add Inventory se banayein.");
+        }
+
+        const validatedRows = [];
+        for (let i = 0; i < planningItems.length; i++) {
+            const row = planningItems[i];
+            const prevQty = Number(row.previous_quantity || 0);
+            const currQty = Number(row.current_month_quantity || 0);
+            const totalQty = prevQty + currQty;
+            const rateVal = Number(row.rate || 0);
+            const itemName = (row.stock_item || "").trim() || (planningItems.length === 1 ? (form.stock_item || "").trim() : "");
+
+            if (planningItems.length > 1 && !itemName) {
+                return toast.error(`Please select or enter Item Name for row #${i + 1}.`);
+            }
+            if (!editing && totalQty <= 0) {
+                return toast.error(`Total Quantity must be greater than zero for ${itemName || `row #${i + 1}`}.`);
+            }
+            if (row.rate === "" || Number.isNaN(rateVal) || rateVal < 0) {
+                return toast.error(`Please enter a valid Rate for ${itemName || `row #${i + 1}`}.`);
+            }
+
+            validatedRows.push({
+                row,
+                itemName,
+                prevQty,
+                currQty,
+                totalQty,
+                rateVal,
+            });
+        }
+
+        if (editing) {
+            const editingItemNorm = (editing.stock_item || "").trim().toLowerCase();
+            const sameItemRows = [];
+            const otherItemRows = [];
+            for (const vr of validatedRows) {
+                const rowItemNorm = vr.itemName.toLowerCase();
+                if (vr.row.txId || vr.row.isOpening || vr.row.existingId === editing.id || rowItemNorm === editingItemNorm || !rowItemNorm) {
+                    sameItemRows.push(vr);
+                } else {
+                    otherItemRows.push(vr);
+                }
+            }
+
+            const totalPrev = sameItemRows.reduce((s, r) => s + r.prevQty, 0);
+            const totalCurr = sameItemRows.reduce((s, r) => s + r.currQty, 0);
+            const entries = [
+                {
+                    existingId: editing.id,
+                    payload: {
+                        ...form,
+                        name: groupName,
+                        stock_item: (form.stock_item || editing.stock_item || "").trim(),
+                        quantity: totalPrev + totalCurr,
+                        previous_quantity: totalPrev,
+                        current_month_quantity: totalCurr,
+                        reorder_level: Number(form.reorder_level || 0),
+                        rate: sameItemRows.length ? sameItemRows[sameItemRows.length - 1].rateVal : Number(form.rate || 0),
+                        receipt_entries: sameItemRows.map(r => ({
+                            tx_id: r.row.txId || null,
+                            is_opening: Boolean(r.row.isOpening),
+                            previous_quantity: r.prevQty,
+                            current_month_quantity: r.currQty,
+                            rate: r.rateVal,
+                            receipt_date: r.row.receiptDate || null,
+                            vendor_name: r.row.vendorName || form.vendor_name || null,
+                            reference_no: r.row.referenceNo || form.reference_no || null,
+                        })),
+                    },
+                },
+                ...otherItemRows.map(r => ({
+                    existingId: null,
+                    payload: {
+                        ...form,
+                        name: groupName,
+                        stock_item: r.itemName,
+                        quantity: r.totalQty,
+                        previous_quantity: r.prevQty,
+                        current_month_quantity: r.currQty,
+                        reorder_level: Number(form.reorder_level || 0),
+                        rate: r.rateVal,
+                    },
+                })),
+            ];
+            save.mutate(entries);
+            return;
+        }
+
+        const entries = validatedRows.map(r => ({
+            existingId: null,
+            payload: {
+                ...form,
+                name: groupName,
+                stock_item: r.itemName,
+                quantity: r.totalQty,
+                previous_quantity: r.prevQty,
+                current_month_quantity: r.currQty,
+                reorder_level: Number(form.reorder_level || 0),
+                rate: r.rateVal,
+            },
+        }));
+        save.mutate(entries);
+    };
     const selectExisting = value => {
         const found = inventory.find(x => x.name.toLowerCase() === value.toLowerCase());
         if (found) {
@@ -910,7 +1252,7 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                             </h2>
                                         </div>
                                         {admin && (
-                                            <Button type="button" size="sm" variant="outline" onClick={() => { setFormMode("item"); setEditing(null); setForm({ ...emptyItem(), name: group.groupName }); setFormOpen(true); }} className="h-7 text-xs border-cyan-300 text-cyan-700 hover:bg-cyan-50">
+                                            <Button type="button" size="sm" variant="outline" onClick={() => { setFormMode("item"); setEditing(null); setForm({ ...emptyItem(), name: group.groupName }); setPlanningItems([emptyPlanningRow()]); setFormOpen(true); }} className="h-7 text-xs border-cyan-300 text-cyan-700 hover:bg-cyan-50">
                                                 <Plus className="mr-1 h-3 w-3" />
                                                 Add Item to {group.groupName}
                                             </Button>
@@ -1026,7 +1368,7 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                 {onRetry && <Button variant="outline" size="sm" onClick={onRetry} className="mt-3">Retry</Button>}
             </td></tr>
         ) : <tr><td colSpan={11} className="p-12 text-center text-muted-foreground"><Package className="mx-auto mb-3 h-8 w-8 text-slate-300" />No materials or groups found. Add the first material receipt to begin stock management.</td></tr>}</tbody></table></div></section></div>
-        <Dialog open={formOpen} onOpenChange={setFormOpen}><DialogContent className="max-h-[92vh] max-w-5xl overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit Material Details" : formMode === "stock" ? "Receive New Stock" : "Add Inventory / Receive Material"}</DialogTitle><DialogDescription>{editing ? "Update the material master fields. Stock balance is protected by the transaction ledger." : formMode === "stock" ? "Select an existing material to add a new stock receipt. Its available quantity and rate history will update automatically." : "A matching material name updates its stock instead of creating a duplicate master."}</DialogDescription></DialogHeader><form onSubmit={submit} className="space-y-5">                    <section className="rounded-xl border bg-card p-5">
+        <Dialog open={formOpen} onOpenChange={setFormOpen}><DialogContent className="max-h-[92vh] max-w-6xl overflow-y-auto"><DialogHeader><DialogTitle>{editing ? "Edit Material Details" : formMode === "stock" ? "Receive New Stock" : "Add Inventory / Receive Material"}</DialogTitle><DialogDescription>{editing ? "Update the material master fields. Stock balance is protected by the transaction ledger." : formMode === "stock" ? "Select an existing material to add a new stock receipt. Its available quantity and rate history will update automatically." : "A matching material name updates its stock instead of creating a duplicate master."}</DialogDescription></DialogHeader><form onSubmit={submit} className="space-y-5">                    <section className="rounded-xl border bg-card p-5">
                         <div className="flex items-center gap-2.5">
                             <Building2 className="h-5 w-5 text-cyan-700" />
                             <div>
@@ -1139,7 +1481,16 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                             <Field label="Items Name">
                                 <select
                                     value={form.stock_item || ""}
-                                    onChange={e => setForm(curr => ({ ...curr, stock_item: e.target.value }))}
+                                    onChange={e => {
+                                        const val = e.target.value;
+                                        setForm(curr => ({ ...curr, stock_item: val }));
+                                        setPlanningItems(prev => {
+                                            if (prev.length === 1 && (!prev[0].stock_item || prev[0].stock_item === form.stock_item)) {
+                                                return [{ ...prev[0], stock_item: val }];
+                                            }
+                                            return prev;
+                                        });
+                                    }}
                                     className={input}
                                     disabled={!form.name}
                                 >
@@ -1168,7 +1519,289 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                 <input type="number" min="0" step="0.01" value={form.reorder_level} onChange={e => setForm({ ...form, reorder_level: e.target.value })} className={input} />
                             </Field>
                         </div>
-                    </section><section className="overflow-hidden rounded-xl border bg-card"><div className="border-b p-5"><h2 className="font-bold">Quantity Planning</h2><p className="mt-1 text-xs text-muted-foreground">Total Quantity is automatically calculated: Previous Qty (Opening) + Current Month Qty (Inward). Amount = Total Quantity × Rate.</p></div><div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr>{["Previous Month Qty", "Current Month Qty", "Total Quantity", "Rate", "Amount"].map(x => <th key={x} className="px-4 py-3">{x}</th>)}</tr></thead><tbody><tr><td className="p-3"><input type="number" min="0" step="0.01" placeholder="0" value={form.previous_quantity} onChange={e => { const val = e.target.value; const prev = Number(val) || 0; const curr = Number(form.current_month_quantity) || 0; setForm({ ...form, previous_quantity: val, quantity: String(prev + curr) }); }} className="h-9 w-full rounded border px-2" /></td><td className="p-3"><input required type="number" min="0" step="0.01" placeholder="0" value={form.current_month_quantity} onChange={e => { const val = e.target.value; const curr = Number(val) || 0; const prev = Number(form.previous_quantity) || 0; setForm({ ...form, current_month_quantity: val, quantity: String(prev + curr) }); }} className="h-9 w-full rounded border px-2" /></td><td className="p-3"><input type="number" min="0.01" step="0.01" value={form.quantity} onChange={e => { const tot = Number(e.target.value) || 0; const prev = Number(form.previous_quantity) || 0; const curr = Math.max(0, tot - prev); setForm({ ...form, quantity: e.target.value, current_month_quantity: String(curr) }); }} className="h-9 w-full rounded border px-2 font-bold bg-slate-50" title="Auto-calculated from Previous + Current Month Qty" /></td><td className="p-3"><input required type="number" min="0" step="0.01" value={form.rate} onChange={e => setForm({ ...form, rate: e.target.value })} className="h-9 w-full rounded border px-2" /></td><td className="p-3 text-right font-bold">{money(Number(form.quantity || 0) * Number(form.rate || 0))}</td></tr></tbody></table></div></section><DialogFooter><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>{admin && <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : editing ? "Save Changes" : formMode === "stock" ? "Receive New Stock" : "Save Material"}</Button>}</DialogFooter></form></DialogContent></Dialog>
+                    </section>
+                    <section className="overflow-hidden rounded-xl border bg-card">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
+                            <div>
+                                <div className="flex items-center gap-2.5">
+                                    <h2 className="font-bold">Quantity Planning</h2>
+                                    <span className="inline-flex items-center rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-semibold text-cyan-700 border border-cyan-200">
+                                        {planningItems.length} {planningItems.length === 1 ? "Item" : "Items"}
+                                    </span>
+                                    {loadingPlanning && (
+                                        <span className="text-xs text-muted-foreground">Loading receipt entries…</span>
+                                    )}
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Total Quantity is automatically calculated: Previous Qty (Opening) + Current Month Qty (Inward). Amount = Total Quantity × Rate.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={addPlanningRow}
+                                className="h-8 text-xs border-cyan-300 text-cyan-700 hover:bg-cyan-50"
+                            >
+                                <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                Add Item
+                            </Button>
+                        </div>
+                        <div className="max-h-[48vh] overflow-y-auto overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead className="sticky top-0 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 border-b shadow-[0_1px_0_0_hsl(var(--border))]">
+                                    <tr>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-2.5 py-3 w-14 text-center whitespace-nowrap">Sr. No.</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 min-w-[180px] whitespace-nowrap">Item Name</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 w-36 text-right">Previous Qty (Opening)</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 w-36 text-right">Current Qty (Inward)</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 w-32 text-right">Total Qty</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 w-32 text-right whitespace-nowrap">Rate</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-3 py-3 w-36 text-right whitespace-nowrap">Amount</th>
+                                        <th className="sticky top-0 z-10 bg-slate-50 px-2.5 py-3 w-24 text-center whitespace-nowrap">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {planningItems.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                                No item entries added. Click <span className="font-semibold text-cyan-700">+ Add Item</span> to add an item entry.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        planningItems.map((row, idx) => {
+                                            const prevQty = Number(row.previous_quantity) || 0;
+                                            const currQty = Number(row.current_month_quantity) || 0;
+                                            const totalQty = prevQty + currQty;
+                                            const rateVal = Number(row.rate) || 0;
+                                            const rowAmount = totalQty * rateVal;
+                                            const itemSelectOptions = row.stock_item && !availableItemsForGroup.includes(row.stock_item)
+                                                ? [row.stock_item, ...availableItemsForGroup]
+                                                : availableItemsForGroup;
+
+                                            return (
+                                                <tr key={row.id} className={row.isEditing ? "bg-white" : "bg-slate-50/40 hover:bg-slate-50"}>
+                                                    <td className="p-3 text-center text-xs font-medium text-slate-500">
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td className="p-3">
+                                                        {row.isEditing ? (
+                                                            itemSelectOptions.length > 0 ? (
+                                                                <select
+                                                                    value={row.stock_item || ""}
+                                                                    onChange={e => updatePlanningRow(row.id, "stock_item", e.target.value)}
+                                                                    className="h-9 w-full rounded border border-slate-200 bg-white px-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                                                                >
+                                                                    <option value="">-- Select Item Name --</option>
+                                                                    {itemSelectOptions.map(opt => (
+                                                                        <option key={opt} value={opt}>{opt}</option>
+                                                                    ))}
+                                                                </select>
+                                                            ) : (
+                                                                <input
+                                                                    type="text"
+                                                                    placeholder={form.name ? "Enter item name" : "Select Group Name first"}
+                                                                    value={row.stock_item || ""}
+                                                                    onChange={e => updatePlanningRow(row.id, "stock_item", e.target.value)}
+                                                                    className="h-9 w-full rounded border border-slate-200 bg-white px-2 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                                                                />
+                                                            )
+                                                        ) : (
+                                                            <div>
+                                                                <span className="font-medium text-slate-900">{row.stock_item || "General"}</span>
+                                                                {(row.isOpening || row.receiptDate || row.referenceNo) && (
+                                                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                                                        {row.isOpening
+                                                                            ? "Opening Balance"
+                                                                            : [
+                                                                                row.receiptDate ? new Date(`${row.receiptDate}T00:00:00`).toLocaleDateString("en-IN") : "",
+                                                                                row.referenceNo || "",
+                                                                                row.vendorName || "",
+                                                                            ].filter(Boolean).join(" • ")}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3 text-right tabular-nums">
+                                                        {row.isEditing ? (
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="0.01"
+                                                                placeholder="0"
+                                                                value={row.previous_quantity}
+                                                                onChange={e => updatePlanningRow(row.id, "previous_quantity", e.target.value)}
+                                                                className="h-9 w-full rounded border border-slate-200 px-2 text-right text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-slate-700">{qty(prevQty)}</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3 text-right tabular-nums">
+                                                        {row.isEditing ? (
+                                                            <input
+                                                                required
+                                                                type="number"
+                                                                min="0"
+                                                                step="0.01"
+                                                                placeholder="0"
+                                                                value={row.current_month_quantity}
+                                                                onChange={e => updatePlanningRow(row.id, "current_month_quantity", e.target.value)}
+                                                                className="h-9 w-full rounded border border-slate-200 px-2 text-right text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-slate-700">{qty(currQty)}</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3 text-right tabular-nums">
+                                                        {row.isEditing ? (
+                                                            <input
+                                                                type="text"
+                                                                readOnly
+                                                                value={qty(totalQty)}
+                                                                className="h-9 w-full rounded border border-slate-200 bg-slate-50 px-2 text-right font-bold text-slate-900"
+                                                                title="Auto-calculated: Previous Month Qty + Current Month Qty"
+                                                            />
+                                                        ) : (
+                                                            <span className="font-bold text-slate-900">{qty(totalQty)}</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3 text-right tabular-nums">
+                                                        {row.isEditing ? (
+                                                            <input
+                                                                required
+                                                                type="number"
+                                                                min="0"
+                                                                step="0.01"
+                                                                placeholder="0"
+                                                                value={row.rate}
+                                                                onChange={e => updatePlanningRow(row.id, "rate", e.target.value)}
+                                                                className="h-9 w-full rounded border border-slate-200 px-2 text-right text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
+                                                            />
+                                                        ) : (
+                                                            <span className="text-slate-700">{money(rateVal)}</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                                                        {money(rowAmount)}
+                                                    </td>
+                                                    <td className="p-3 text-center">
+                                                        <div className="flex items-center justify-center gap-1">
+                                                            {row.isEditing ? (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="h-8 w-8 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
+                                                                    title="Save / Done editing row"
+                                                                    onClick={() => toggleEditPlanningRow(row.id, false)}
+                                                                >
+                                                                    <Check className="h-4 w-4" />
+                                                                </Button>
+                                                            ) : (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="h-8 w-8 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                                                    title="Edit item"
+                                                                    onClick={() => toggleEditPlanningRow(row.id, true)}
+                                                                >
+                                                                    <Pencil className="h-4 w-4" />
+                                                                </Button>
+                                                            )}
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                className="h-8 w-8 text-destructive hover:bg-rose-50 hover:text-destructive"
+                                                                title="Delete item"
+                                                                onClick={() => deletePlanningRow(row.id)}
+                                                            >
+                                                                <Trash2 className="h-4 w-4" />
+                                                            </Button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                                <tfoot className="border-t-2 border-slate-200 bg-slate-50 tabular-nums">
+                                    <tr>
+                                        <td colSpan={2} className="px-4 py-3 text-left text-sm font-bold uppercase tracking-wide text-slate-700">
+                                            {issueEntries.length > 0 ? `Total Received (${planningItems.length} ${planningItems.length === 1 ? "Item" : "Items"})` : `Grand Total (${planningItems.length} ${planningItems.length === 1 ? "Item" : "Items"})`}
+                                        </td>
+                                        <td className="px-3 py-3 text-right text-sm font-bold text-slate-900">
+                                            {qty(planningTotals.prevQty)}
+                                        </td>
+                                        <td className="px-3 py-3 text-right text-sm font-bold text-slate-900">
+                                            {qty(planningTotals.currQty)}
+                                        </td>
+                                        <td className="px-3 py-3 text-right text-sm font-bold text-slate-900">
+                                            {qty(planningTotals.totalQty)}
+                                        </td>
+                                        <td className="px-3 py-3 text-right text-sm font-bold text-slate-900 whitespace-nowrap" title="Weighted Average Rate (Total Amount / Total Qty)">
+                                            <div>{money(planningTotals.avgRate)}</div>
+                                            <span className="block text-[10px] font-medium uppercase text-slate-500">Avg Rate</span>
+                                        </td>
+                                        <td className="px-3 py-3 text-right text-base font-bold text-slate-900 whitespace-nowrap">
+                                            {money(planningTotals.grandAmount)}
+                                        </td>
+                                        <td />
+                                    </tr>
+                                    {issueEntries.map((iss, idx) => (
+                                        <tr key={`iss-${iss.id || idx}`} className="border-t border-amber-200/70 bg-amber-50/50 text-amber-900">
+                                            <td colSpan={4} className="px-4 py-2.5 text-left text-xs font-semibold">
+                                                <span>Less: Issued — {iss.issuedTo}</span>
+                                                {iss.date && (
+                                                    <span className="ml-2 font-normal text-amber-700">
+                                                        ({new Date(`${iss.date}T00:00:00`).toLocaleDateString("en-IN")})
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right text-sm font-bold text-amber-800">
+                                                -{qty(iss.quantity)}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right text-sm font-medium text-amber-800 whitespace-nowrap">
+                                                {money(iss.rate)}
+                                            </td>
+                                            <td className="px-3 py-2.5 text-right text-sm font-bold text-amber-800 whitespace-nowrap">
+                                                -{money(iss.amount)}
+                                            </td>
+                                            <td />
+                                        </tr>
+                                    ))}
+                                    {issueEntries.length > 0 && (
+                                        <tr className="border-t-2 border-emerald-200 bg-emerald-50/60">
+                                            <td colSpan={2} className="px-4 py-3 text-left text-sm font-bold uppercase tracking-wide text-emerald-900">
+                                                Grand Total (Available Stock)
+                                            </td>
+                                            <td className="px-3 py-3 text-right text-sm font-semibold text-emerald-800">
+                                                {qty(planningTotals.prevQty)}
+                                            </td>
+                                            <td className="px-3 py-3 text-right text-sm font-semibold text-emerald-800">
+                                                {qty(planningTotals.currQty)}
+                                            </td>
+                                            <td className="px-3 py-3 text-right text-sm font-bold text-emerald-900">
+                                                {qty(planningTotals.availableQty)}
+                                            </td>
+                                            <td className="px-3 py-3 text-right text-sm font-bold text-emerald-900 whitespace-nowrap" title="Net Average Rate (Net Amount / Available Qty)">
+                                                <div>{money(planningTotals.netAvgRate)}</div>
+                                                <span className="block text-[10px] font-medium uppercase text-emerald-700">Avg Rate</span>
+                                            </td>
+                                            <td className="px-3 py-3 text-right text-base font-bold text-emerald-900 whitespace-nowrap">
+                                                {money(planningTotals.netAmount)}
+                                            </td>
+                                            <td />
+                                        </tr>
+                                    )}
+                                </tfoot>
+                            </table>
+                        </div>
+                    </section>
+                    <DialogFooter><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>{admin && <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : editing ? "Save Changes" : formMode === "stock" ? "Receive New Stock" : "Save Material"}</Button>}</DialogFooter></form></DialogContent></Dialog>
         <Dialog open={!!issuing} onOpenChange={open => !open && setIssuing(null)}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Issue Material</DialogTitle><DialogDescription>Material information is auto-filled. Only enter the issue transaction details.</DialogDescription></DialogHeader>{issuing && <form noValidate onSubmit={e => { e.preventDefault(); const requested = Number(issue.quantity); if (!requested || requested <= 0) return toast.error("Enter a valid issue quantity."); if (requested > Number(issuing.available_quantity)) return toast.error(`Insufficient stock. Only ${qty(issuing.available_quantity)} units are available.`); if (!issue.issued_to?.trim() && !issue.location?.trim()) return toast.error("Select department/person or enter location."); doIssue.mutate({ ...issue, quantity: requested }); }} className="space-y-5"><div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-muted-foreground">Groups Name</span><p className="font-semibold">{issuing.name}</p></div><div><span className="text-xs text-muted-foreground">Items Name / U/M</span><p>{issuing.stock_item || "—"} · {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-cyan-700">{qty(issuing.available_quantity)} {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Current Average Rate</span><p className="font-bold text-slate-800">{money(issuing.average_rate ?? issuing.rate)}</p></div><div><span className="text-xs text-muted-foreground">Calculated Issue Amount</span><p className="font-bold text-amber-700">{money((Number(issue.quantity) || 0) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Remaining Stock After Issue</span><p className="font-bold text-emerald-700">{qty(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)))} · {money(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Location</span><p>{issuing.location || "—"}</p></div></div><div className="grid gap-4 md:grid-cols-2"><Field label="Issue Quantity *"><input required autoFocus type="number" min="0.01" step="0.01" value={issue.quantity} onChange={e => setIssue({ ...issue, quantity: e.target.value })} className={input} /></Field><Field label="Required For"><input value={issue.required_for} onChange={e => setIssue({ ...issue, required_for: e.target.value })} className={input} /></Field><Field label="Issued To / Department / Person"><select value={issue.issued_to} onChange={e => setIssue({ ...issue, issued_to: e.target.value })} className={input}><option value="">Select department / person</option><option value="Production Department">Production Department</option><option value="Engineering Workshop">Engineering Workshop</option><option value="Electrical Engineering">Electrical Engineering</option><option value="Administration">Administration</option><option value="Construction / Building">Construction / Building</option><option value="Sites">Sites</option></select></Field><Field label="Location"><input type="text" list="storeitems-dest-locations" placeholder="Enter destination location" value={issue.location || ""} onChange={e => setIssue({ ...issue, location: e.target.value })} className={input} /><datalist id="storeitems-dest-locations">{[...new Set(inventory.map(i => i.location).filter(Boolean))].map(loc => <option key={loc} value={loc} />)}</datalist></Field><Field label="Issue Date"><input type="date" value={issue.issue_date} onChange={e => setIssue({ ...issue, issue_date: e.target.value })} className={input} /></Field></div><Field label="Remarks / Purpose"><textarea value={issue.remarks} onChange={e => setIssue({ ...issue, remarks: e.target.value })} className="mt-1.5 min-h-20 w-full rounded-md border p-3 text-sm" /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setIssuing(null)}>Cancel</Button><Button type="submit" disabled={doIssue.isPending}>{doIssue.isPending ? "Issuing…" : "Save Issue"}</Button></DialogFooter></form>}</DialogContent></Dialog><HistoryDialog item={viewing} onClose={() => setViewing(null)} /><StockItemsDialog item={stockItemDetails} onClose={() => setStockItemDetails(null)} /><ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" /><UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
         <StoreStockStatusDialog open={stockStatusOpen} onOpenChange={setStockStatusOpen} fallbackItems={inventory} /><AllIssueHistoryDialog open={allHistoryOpen} onClose={() => setAllHistoryOpen(false)} />
         <VendorPODialog
