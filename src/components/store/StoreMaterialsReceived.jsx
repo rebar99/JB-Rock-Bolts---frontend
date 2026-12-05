@@ -63,15 +63,18 @@ function formatGroupedQuantity(lines = []) {
     const uomOrder = [];
 
     lines.forEach(line => {
-        const qty = Number(line.received_quantity || 0);
+        const hasMeter = line.manual_meter_quantity != null && line.manual_meter_quantity !== "" && Number(line.manual_meter_quantity) > 0;
+        const qty = hasMeter ? Number(line.manual_meter_quantity) : Number(line.received_quantity || 0);
         if (qty <= 0) return;
 
         let rawUom = (line.uom || "").trim();
         let uomLower = rawUom.toLowerCase();
 
         let normUom = rawUom;
-        if (["mt", "meter", "mtr", "meters"].includes(uomLower)) {
-            normUom = "meter";
+        if (hasMeter || ["meter", "mtr", "meters"].includes(uomLower)) {
+            normUom = "Meter";
+        } else if (uomLower === "mt") {
+            normUom = "MT";
         } else if (["nos", "no", "no.", "pcs", "piece", "pieces"].includes(uomLower)) {
             normUom = "Nos";
         } else if (["kg", "kgs", "kilogram", "kilograms"].includes(uomLower)) {
@@ -945,6 +948,9 @@ function ReceiptViewDialog({ receipt, onClose }) {
                                     <th className="p-3">Item</th>
                                     {!receipt.is_cash_purchase && <th className="p-3 text-right">Ordered</th>}
                                     <th className="p-3 text-right">{receipt.is_cash_purchase ? "Quantity" : "Received"}</th>
+                                    {!receipt.is_cash_purchase && (receipt.lines || []).some(l => l.variance_quantity != null && Number(l.variance_quantity) !== 0) && (
+                                        <th className="p-3 text-right">Variance (±5%)</th>
+                                    )}
                                     <th className="p-3 text-center">U/M</th>
                                     {hasMeter && <th className="p-3 text-right font-bold text-cyan-800">Meter Qty</th>}
                                     <th className="p-3 text-right">Rate</th>
@@ -966,7 +972,25 @@ function ReceiptViewDialog({ receipt, onClose }) {
                                             )}
                                         </td>
                                         {!receipt.is_cash_purchase && <td className="p-3 text-right text-slate-600">{line.ordered_quantity}</td>}
-                                        <td className="p-3 text-right font-medium text-slate-900">{line.received_quantity}</td>
+                                        <td className="p-3 text-right font-medium text-slate-900">
+                                            {line.received_quantity}
+                                            {!receipt.is_cash_purchase && line.variance_quantity != null && Number(line.variance_quantity) !== 0 && (
+                                                <span className={`ml-1 font-bold ${Number(line.variance_quantity) > 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                                    ({Math.max(0, Number((Number(line.received_quantity || 0) + Number(line.variance_quantity || 0)).toFixed(4)))})
+                                                </span>
+                                            )}
+                                        </td>
+                                        {!receipt.is_cash_purchase && (receipt.lines || []).some(l => l.variance_quantity != null && Number(l.variance_quantity) !== 0) && (
+                                            <td className="p-3 text-right font-semibold">
+                                                {line.variance_quantity != null && Number(line.variance_quantity) !== 0 ? (
+                                                    <span className={Number(line.variance_quantity) > 0 ? "text-emerald-700" : "text-rose-700"}>
+                                                        {Number(line.variance_quantity) > 0 ? `+${line.variance_quantity}` : line.variance_quantity}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-slate-300">—</span>
+                                                )}
+                                            </td>
+                                        )}
                                         <td className="p-3 text-center font-medium text-slate-600">{line.uom}</td>
                                         {hasMeter && (
                                             <td className="p-3 text-right">
@@ -1118,7 +1142,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
 
     const isMeterEnabled = line => {
         if (!line) return false;
-        if (line.manual_meter_enabled) return true;
+        if (line.manual_meter_enabled || line.is_meter_entry || (line.manual_meter_quantity != null && line.manual_meter_quantity !== "")) return true;
         const grp = (line.group_name || "").trim().toLowerCase();
         if (grp && enabledGroups.includes(grp)) return true;
         const desc = (line.item_description || "").toLowerCase();
@@ -1163,13 +1187,28 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
 
     const { data: receipts = [], isLoading } = useQuery({ queryKey: ["store-material-receipts"], queryFn: fetchStoreMaterialReceipts });
     const selected = useMemo(() => orders.find(order => String(order.id) === String(selectedId)), [orders, selectedId]);
-    const taxableAmount = useMemo(() => lines.reduce((sum, line) => sum + Number(line.received_quantity || 0) * Number(line.unit_rate || 0), 0), [lines]);
+    const taxableAmount = useMemo(() => lines.reduce((sum, line) => {
+        const finalQty = Math.max(0, Number(line.received_quantity || 0) + Number(line.variance_quantity || 0));
+        return sum + finalQty * Number(line.unit_rate || 0);
+    }, 0), [lines]);
     const freightAmount = Number(freightCharge || 0);
     const gstRate       = Number(selected?.gst_rate || 0);
     const gstAmount     = (taxableAmount + freightAmount) * gstRate / 100;
-    const approvedOrders = useMemo(() => orders.filter(o => ["Approved", "Final Approved", "Finally Approved", "Partially Received"].includes(o.status)), [orders]);
-    const vendors        = useMemo(() => [...new Set(approvedOrders.map(o => o.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [approvedOrders]);
-    const vendorOrders   = useMemo(() => approvedOrders.filter(o => o.supplier === vendorName), [approvedOrders, vendorName]);
+    const approvedOrders = useMemo(
+        () =>
+            orders.filter(
+                o =>
+                    ["Approved", "Final Approved", "Finally Approved", "Partially Received"].includes(o.status) ||
+                    (editingReceipt && String(o.id) === String(editingReceipt.order_id))
+            ),
+        [orders, editingReceipt]
+    );
+    const vendors        = useMemo(() => {
+        const list = approvedOrders.map(o => o.supplier).filter(Boolean);
+        if (editingReceipt && vendorName) list.push(vendorName);
+        return [...new Set(list)].sort((a, b) => a.localeCompare(b));
+    }, [approvedOrders, editingReceipt, vendorName]);
+    const vendorOrders   = useMemo(() => approvedOrders.filter(o => o.supplier === vendorName || (editingReceipt && String(o.id) === String(editingReceipt.order_id))), [approvedOrders, vendorName, editingReceipt]);
 
     const activeTerms = selected?.payment_terms || editingReceipt?.payment_terms || "";
     const activeTermsDays = parsePaymentTermsDays(activeTerms);
@@ -1204,6 +1243,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                 manual_meter_enabled: line.manual_meter_enabled,
                 ordered_quantity: ordered,
                 received_quantity: 0,
+                variance_quantity: "",
                 remaining_quantity: remaining,
                 manual_meter_quantity: null,
                 is_meter_entry: false,
@@ -1220,6 +1260,20 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
             if (!selected)              throw new Error("Select a Purchase Order.");
             if (!invoiceNumber.trim())  throw new Error("Invoice number is required.");
             if (!lines.length)          throw new Error("Selected PO has no item lines.");
+            for (const l of lines) {
+                if (l.variance_quantity !== "" && l.variance_quantity != null) {
+                    const varVal = Number(l.variance_quantity);
+                    if (Number.isNaN(varVal)) throw new Error(`Invalid variance for "${l.item_description}".`);
+                    const ordered = Number(l.ordered_quantity || 0);
+                    const maxVar = Number((ordered * 0.05).toFixed(4));
+                    if (Math.abs(varVal) > maxVar + 1e-6) {
+                        throw new Error(`Variance for "${l.item_description}" cannot exceed ±5% of Ordered Qty (±${maxVar}).`);
+                    }
+                    if (Number(l.received_quantity || 0) + varVal < 0) {
+                        throw new Error(`Final quantity (Received + Variance) cannot be negative for "${l.item_description}".`);
+                    }
+                }
+            }
             const uploaded = bill ? await uploadBill.mutateAsync(bill) : null;
             const finalBillUrl = uploaded ? uploaded.file_url : (existingBillUrl || null);
             const payload  = { 
@@ -1234,6 +1288,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                     ...l,
                     ordered_quantity: Number(l.ordered_quantity || 0),
                     received_quantity: Number(l.received_quantity || 0),
+                    variance_quantity: l.variance_quantity !== "" && l.variance_quantity != null ? Number(l.variance_quantity) : null,
                     unit_rate: Number(l.unit_rate || 0),
                     manual_meter_quantity: l.manual_meter_quantity != null && l.manual_meter_quantity !== "" ? Number(l.manual_meter_quantity) : null,
                     is_meter_entry: Boolean(l.manual_meter_quantity != null && l.manual_meter_quantity !== "" && Number(l.manual_meter_quantity) > 0),
@@ -1252,6 +1307,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
     });
 
     const updateLine = (index, value) => setLines(cur => cur.map((l, i) => i === index ? { ...l, received_quantity: value } : l));
+    const updateVariance = (index, value) => setLines(cur => cur.map((l, i) => i === index ? { ...l, variance_quantity: value } : l));
 
     const openEdit = receipt => {
         if (receipt.is_cash_purchase) {
@@ -1259,19 +1315,33 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
             setCashPurchaseMode(true);
             return;
         }
-        setEditingReceipt(receipt); setExistingBillUrl(receipt.bill_file_url || null); setVendorName(receipt.vendor_name); setSelectedId(String(receipt.order_id));
+        const matchedOrder = orders.find(o => String(o.id) === String(receipt.order_id));
+        setEditingReceipt(receipt); setExistingBillUrl(receipt.bill_file_url || null); setVendorName(matchedOrder?.supplier || receipt.vendor_name || ""); setSelectedId(String(receipt.order_id));
         setInvoiceDate(receipt.invoice_date || today()); setInvoiceNumber(receipt.invoice_number || ""); setFreightCharge(String(receipt.freight_charge || 0)); setBill(null); setRemarks(receipt.remarks || "");
-        setLines((receipt.lines || []).map(l => ({
-            item_description: l.item_description,
-            group_name: l.group_name,
-            ordered_quantity: Number(l.ordered_quantity || 0),
-            received_quantity: Number(l.received_quantity || 0),
-            manual_meter_quantity: l.manual_meter_quantity != null ? l.manual_meter_quantity : null,
-            is_meter_entry: Boolean(l.is_meter_entry || (l.manual_meter_quantity != null && Number(l.manual_meter_quantity) > 0)),
-            uom: l.uom || "Nos",
-            unit_rate: Number(l.unit_rate || 0),
-            remaining_quantity: Number(l.ordered_quantity || 0),
-        })));
+        const poLines = matchedOrder?.items || [];
+        setLines((receipt.lines || []).map(l => {
+            const matchedPoLine = poLines.find(
+                pl => (pl.item_description || "").trim().toLowerCase() === (l.item_description || "").trim().toLowerCase()
+            );
+            return {
+                item_description: l.item_description,
+                group_name: l.group_name || matchedPoLine?.group_name || "",
+                manual_meter_enabled: Boolean(
+                    l.manual_meter_enabled ||
+                    matchedPoLine?.manual_meter_enabled ||
+                    l.is_meter_entry ||
+                    (l.manual_meter_quantity != null && l.manual_meter_quantity !== "")
+                ),
+                ordered_quantity: Number(l.ordered_quantity || 0),
+                received_quantity: Number(l.received_quantity || 0),
+                variance_quantity: l.variance_quantity != null ? String(l.variance_quantity) : "",
+                manual_meter_quantity: l.manual_meter_quantity != null ? l.manual_meter_quantity : null,
+                is_meter_entry: Boolean(l.is_meter_entry || (l.manual_meter_quantity != null && Number(l.manual_meter_quantity) > 0)),
+                uom: l.uom || "Nos",
+                unit_rate: Number(l.unit_rate || 0),
+                remaining_quantity: Number(l.ordered_quantity || 0),
+            };
+        }));
         setEntryMode(true);
     };
 
@@ -1484,7 +1554,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                         <Field label="Vendor Name *"><select required disabled={!admin} value={vendorName} onChange={e => chooseVendor(e.target.value)} className={input}><option value="">Select vendor</option>{vendors.map(v => <option key={v} value={v}>{v}</option>)}</select></Field>
                         <Field label="Purchase Order Number *"><select required disabled={!admin || !vendorName} value={selectedId} onChange={e => chooseOrder(e.target.value)} className={input}><option value="">{vendorName ? "Select PO number" : "First select vendor"}</option>{vendorOrders.map(o => <option key={o.id} value={o.id}>{o.order_number}</option>)}</select></Field>
                         <Field label="Reference"><input readOnly value={selected?.reference || ""} placeholder="Auto-filled from PO" className={`${input} bg-slate-50`} /></Field>
-                        <Field label="Vendor Code"><input readOnly value={selected?.vendor_code || ""} placeholder="Auto-filled from PO" className={`${input} bg-slate-50`} /></Field>
+                        <Field label="Vendor Code"><input readOnly value={selected?.vendor_code || editingReceipt?.vendor_code || ""} placeholder="Auto-filled from PO" className={`${input} bg-slate-50`} /></Field>
                         <Field label="PO Date"><input readOnly value={selected?.po_date || ""} className={`${input} bg-slate-50`} /></Field>
                         <Field label="PO Status"><input readOnly value={selected?.status || ""} className={`${input} bg-slate-50`} /></Field>
                         <Field label="GST Rate (from PO)"><input readOnly value={selected ? `${gstRate}%` : ""} placeholder="Auto-filled from PO" className={`${input} bg-slate-50`} /></Field>
@@ -1612,13 +1682,14 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                         <FileUp className="h-5 w-5 text-cyan-700" />
                     </div>
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[950px] text-sm">
+                        <table className="w-full min-w-[1050px] text-sm">
                             <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
                                 <tr>
                                     <th className="w-14 px-4 py-3 text-center">S.No.</th>
                                     <th className="px-4 py-3">Item Description</th>
                                     <th className="px-4 py-3 text-right">Ordered Qty</th>
                                     <th className="px-4 py-3 text-right">Received Qty</th>
+                                    <th className="px-4 py-3 text-right min-w-[155px]">Variance (±5%)</th>
                                     <th className="px-4 py-3 text-center">U/M</th>
                                     <th className="px-4 py-3 text-right min-w-[140px]">Meter Qty</th>
                                     <th className="px-4 py-3 text-right">Rate</th>
@@ -1629,6 +1700,13 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                                 {lines.length ? lines.map((line, idx) => {
                                     const meterActive = isMeterEnabled(line);
                                     const pending = line.remaining_quantity != null ? line.remaining_quantity : line.ordered_quantity;
+                                    const orderedQty = Number(line.ordered_quantity || 0);
+                                    const receivedQty = Number(line.received_quantity || 0);
+                                    const hasVar = line.variance_quantity !== "" && line.variance_quantity != null;
+                                    const varVal = hasVar ? Number(line.variance_quantity) : 0;
+                                    const maxVar = Number((orderedQty * 0.05).toFixed(2));
+                                    const varExceeded = hasVar && !Number.isNaN(varVal) && Math.abs(varVal) > orderedQty * 0.05 + 1e-6;
+                                    const finalQty = Math.max(0, Number((receivedQty + (Number.isNaN(varVal) ? 0 : varVal)).toFixed(4)));
                                     return (
                                         <tr key={`${line.item_description}-${idx}`} className="border-t hover:bg-slate-50/50">
                                             <td className="px-4 py-3 text-center text-muted-foreground">{idx + 1}</td>
@@ -1659,6 +1737,29 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                                                     />
                                                 </div>
                                             </td>
+                                            <td className="px-4 py-2">
+                                                <div className="flex flex-col gap-0.5">
+                                                    <span className={`text-right text-[11px] font-semibold ${varExceeded ? "text-rose-600" : "text-slate-500"}`}>
+                                                        {varExceeded ? `Max ±${maxVar} exceeded!` : `Max ±${maxVar}`}
+                                                    </span>
+                                                    <input
+                                                        disabled={!admin}
+                                                        type="number"
+                                                        step="0.01"
+                                                        placeholder="±0.00"
+                                                        value={line.variance_quantity ?? ""}
+                                                        onFocus={e => e.target.select()}
+                                                        onChange={e => updateVariance(idx, e.target.value)}
+                                                        className={`h-9 w-full rounded border px-2 text-right outline-none ${varExceeded ? "border-rose-500 bg-rose-50 text-rose-900 focus:ring-1 focus:ring-rose-500" : "border-slate-200 focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500"}`}
+                                                        title="Optional variance (±5% of Ordered Qty)"
+                                                    />
+                                                    {hasVar && !Number.isNaN(varVal) && varVal !== 0 && !varExceeded && (
+                                                        <span className={`text-right text-[11px] font-bold ${varVal > 0 ? "text-emerald-700" : "text-amber-700"}`}>
+                                                            Final: {finalQty} {line.uom}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
                                             <td className="px-4 py-3 text-center font-medium text-slate-700">{line.uom}</td>
                                             <td className="px-4 py-2 text-right">
                                                 {meterActive ? (
@@ -1682,13 +1783,85 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                                                 )}
                                             </td>
                                             <td className="px-4 py-3 text-right">{money(line.unit_rate)}</td>
-                                            <td className="px-4 py-3 text-right font-semibold">{money(Number(line.received_quantity || 0) * Number(line.unit_rate || 0))}</td>
+                                            <td className="px-4 py-3 text-right font-semibold">
+                                                <div>{money(finalQty * Number(line.unit_rate || 0))}</div>
+                                                {hasVar && !Number.isNaN(varVal) && varVal !== 0 && (
+                                                    <span className={`block text-[11px] font-bold ${varVal > 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                                        {varVal > 0 ? `+${money(varVal * Number(line.unit_rate || 0))}` : money(varVal * Number(line.unit_rate || 0))}
+                                                    </span>
+                                                )}
+                                            </td>
                                         </tr>
                                     );
-                                }) : <tr><td colSpan="8" className="px-4 py-14 text-center text-muted-foreground">Select a Purchase Order to load its item details.</td></tr>}
+                                }) : <tr><td colSpan="9" className="px-4 py-14 text-center text-muted-foreground">Select a Purchase Order to load its item details.</td></tr>}
                             </tbody>
                         </table>
                     </div>
+                    {(() => {
+                        const varianceNotes = lines
+                            .map(line => {
+                                const orderedQty = Number(line.ordered_quantity || 0);
+                                const receivedQty = Number(line.received_quantity || 0);
+                                const varVal = line.variance_quantity !== "" && line.variance_quantity != null ? Number(line.variance_quantity) || 0 : 0;
+                                const finalQty = Math.max(0, Number((receivedQty + varVal).toFixed(4)));
+                                if (receivedQty <= 0 && varVal === 0) return null;
+                                const diffQty = Number((finalQty - orderedQty).toFixed(4));
+                                if (Math.abs(diffQty) <= 0.0001) return null;
+                                const diffAmt = Number((diffQty * Number(line.unit_rate || 0)).toFixed(2));
+                                return {
+                                    name: line.item_description,
+                                    uom: line.uom || "Nos",
+                                    orderedQty,
+                                    finalQty,
+                                    diffQty,
+                                    diffAmt,
+                                };
+                            })
+                            .filter(Boolean);
+                        if (!varianceNotes.length) return null;
+                        const netDiffAmt = varianceNotes.reduce((s, n) => s + n.diffAmt, 0);
+                        return (
+                            <div className="border-t bg-slate-50/70 px-5 py-3.5 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
+                                        PO Variance Summary (Received vs PO Ordered Qty)
+                                    </span>
+                                    <span className={`text-xs font-bold ${netDiffAmt >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                                        Net Amount Difference: {netDiffAmt >= 0 ? `+${money(netDiffAmt)}` : money(netDiffAmt)}
+                                    </span>
+                                </div>
+                                <div className="flex flex-col gap-1.5">
+                                    {varianceNotes.map((n, i) => {
+                                        const isExtra = n.diffQty > 0;
+                                        return (
+                                            <div
+                                                key={`${n.name}-${i}`}
+                                                className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                                                    isExtra
+                                                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                                                        : "border-amber-200 bg-amber-50/70 text-amber-900"
+                                                }`}
+                                            >
+                                                <div className="font-semibold">
+                                                    <span className={`mr-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${isExtra ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
+                                                        {isExtra ? "Extra Received" : "Short Received"}
+                                                    </span>
+                                                    {n.name}
+                                                </div>
+                                                <div className="flex flex-wrap items-center gap-3 font-medium">
+                                                    <span>PO Qty: <strong>{n.orderedQty} {n.uom}</strong></span>
+                                                    <span>Final Received: <strong>{n.finalQty} {n.uom}</strong></span>
+                                                    <span className={`font-bold ${isExtra ? "text-emerald-700" : "text-rose-700"}`}>
+                                                        {isExtra ? `+${n.diffQty} ${n.uom} Extra` : `${n.diffQty} ${n.uom} Short`} ({n.diffAmt >= 0 ? `+${money(n.diffAmt)}` : money(n.diffAmt)})
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        );
+                    })()}
                     <div className="flex flex-wrap justify-end gap-4 border-t bg-slate-50 p-4 text-sm">
                         <div><span className="text-muted-foreground">Taxable Amount: </span><strong>{money(taxableAmount)}</strong></div>
                         <div><span className="text-muted-foreground">Freight Charge: </span><strong>{money(freightAmount)}</strong></div>

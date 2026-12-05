@@ -376,7 +376,7 @@ function AllIssueHistoryDialog({ open, onClose }) {
         return allTx.filter(tx => {
             if (tx.type === "RECEIPT") return false;
             if (!q) return true;
-            return `${tx.item_name || ""} ${tx.issued_to || ""} ${tx.required_for || ""} ${tx.location || ""} ${tx.remarks || ""}`.toLowerCase().includes(q);
+            return `${tx.stock_item || tx.item_name || ""} ${tx.issued_to || ""} ${tx.required_for || ""} ${tx.location || ""} ${tx.remarks || ""}`.toLowerCase().includes(q);
         });
     }, [allTx, search]);
 
@@ -442,7 +442,7 @@ function AllIssueHistoryDialog({ open, onClose }) {
                                 <th className="px-3 py-2.5 text-center w-12">S.No.</th>
                                 <th className="px-3 py-2.5 text-left w-24">Date</th>
                                 <th className="px-3 py-2.5 text-center w-20">Type</th>
-                                <th className="px-3 py-2.5 text-left">Material / Item Name</th>
+                                <th className="px-3 py-2.5 text-left">Item Name</th>
                                 <th className="px-3 py-2.5 text-right w-20">Qty</th>
                                 <th className="px-3 py-2.5 text-right w-24">Average Rate</th>
                                 <th className="px-3 py-2.5 text-right w-28">Amount</th>
@@ -473,7 +473,7 @@ function AllIssueHistoryDialog({ open, onClose }) {
                                                 {tx.type}
                                             </span>
                                         </td>
-                                        <td className="px-3 py-2 font-semibold text-slate-900">{tx.item_name}</td>
+                                        <td className="px-3 py-2 font-semibold text-slate-900">{tx.stock_item || tx.item_name}</td>
                                         <td className="px-3 py-2 text-right font-bold text-amber-800">{qty(tx.quantity)}</td>
                                         <td className="px-3 py-2 text-right text-slate-600">{money(tx.rate)}</td>
                                         <td className="px-3 py-2 text-right font-semibold text-slate-900">{money(tx.amount)}</td>
@@ -1053,12 +1053,17 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         const avgRate = totalQty > 0 ? grandAmount / totalQty : 0;
         const issuedQty = issueEntries.reduce((s, e) => s + e.quantity, 0);
         const issuedAmount = issueEntries.reduce((s, e) => s + e.amount, 0);
+        const netPrevQty = Math.max(0, prevQty - issuedQty);
+        const remIssued = Math.max(0, issuedQty - prevQty);
+        const netCurrQty = Math.max(0, currQty - remIssued);
         const availableQty = Math.max(0, totalQty - issuedQty);
         const netAmount = availableQty <= 0 ? 0 : Math.max(0, grandAmount - issuedAmount);
         const netAvgRate = availableQty > 0 ? netAmount / availableQty : 0;
         return {
             prevQty,
             currQty,
+            netPrevQty,
+            netCurrQty,
             totalQty,
             avgRate,
             grandAmount,
@@ -1779,10 +1784,10 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                                 Grand Total (Available Stock)
                                             </td>
                                             <td className="px-3 py-3 text-right text-sm font-semibold text-emerald-800">
-                                                {qty(planningTotals.prevQty)}
+                                                {qty(planningTotals.netPrevQty)}
                                             </td>
                                             <td className="px-3 py-3 text-right text-sm font-semibold text-emerald-800">
-                                                {qty(planningTotals.currQty)}
+                                                {qty(planningTotals.netCurrQty)}
                                             </td>
                                             <td className="px-3 py-3 text-right text-sm font-bold text-emerald-900">
                                                 {qty(planningTotals.availableQty)}
