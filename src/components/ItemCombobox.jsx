@@ -96,15 +96,16 @@ export const ItemCombobox = ({ value, onChange, items = [], placeholder = "Selec
                     role="combobox"
                     aria-expanded={open}
                     disabled={disabled}
-                    className={cn("w-full justify-between font-normal", disabled && "bg-muted text-muted-foreground opacity-100 cursor-not-allowed")}
+                    title={displayValue || placeholder}
+                    className={cn("w-full min-h-10 h-auto py-2 justify-between font-normal whitespace-normal text-left", disabled && "bg-muted text-muted-foreground opacity-100 cursor-not-allowed")}
                 >
-                    <span className={cn("truncate text-left", !displayValue && "text-muted-foreground")}>
+                    <span className={cn("text-left whitespace-normal break-words leading-snug", !displayValue && "text-muted-foreground")}>
                         {displayValue || placeholder}
                     </span>
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className={cn("w-[--radix-popover-trigger-width] p-0", popoverClassName)} align="start">
+            <PopoverContent className={cn("min-w-[320px] w-[--radix-popover-trigger-width] p-0", popoverClassName)} align="start">
                 {!activeItem ? (
                     <Command>
                         <CommandInput placeholder="Search item..." />

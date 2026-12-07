@@ -1410,7 +1410,9 @@ const PurchaseOrders = () => {
                                             <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
                                                 <div className="sm:col-span-2 space-y-1.5">
                                                     <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">Item Name</Label>
-                                                    <Input value={li.item} disabled className="opacity-100" />
+                                                    <div className="min-h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground break-words leading-snug">
+                                                        {li.item || "—"}
+                                                    </div>
                                                 </div>
                                                 <div className="sm:col-span-2 space-y-1.5">
                                                     <Label className="text-[11px] uppercase tracking-wider text-muted-foreground">Quantity</Label>

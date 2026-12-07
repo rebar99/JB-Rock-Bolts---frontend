@@ -187,8 +187,8 @@ const ActivityEntry = ({ label, by, at, color = "primary", remark }) => {
 
 export default function HREmployees() {
     const queryClient = useQueryClient();
-    const { user, role } = useAuth();
-    const isAdmin = Boolean(user?.is_super_admin || user?.is_admin || role === "admin");
+    const { user, applicationRole } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const [groupManageOpen, setGroupManageOpen] = useState(false);
     const [locationManageOpen, setLocationManageOpen] = useState(false);
 
