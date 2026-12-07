@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useConstants } from "@/lib/constants";
@@ -15,7 +16,7 @@ import { inr, fmtDate, round2 } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getCurrentUser } from "@/lib/currentUser";
 import { toast } from "sonner";
-import { Download, Upload, IndianRupee, Package, TrendingUp, ClipboardList, BarChart3, Clock, FileText, UploadCloud, Printer, CheckCircle2, LayoutDashboard } from "lucide-react";
+import { Download, Upload, IndianRupee, Package, TrendingUp, ClipboardList, BarChart3, Clock, FileText, UploadCloud, Printer, CheckCircle2, LayoutDashboard, ChevronDown, Search, X } from "lucide-react";
 import { useSortableRows } from "@/hooks/useSortableRows";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { useColumnFilters } from "@/hooks/useColumnFilters";
@@ -119,7 +120,9 @@ const Reports = () => {
     const [from, setFrom] = useState("");
     const [to, setTo] = useState("");
     const [product, setProduct] = useState("all");
-    const [client, setClient] = useState("all");
+    const [selectedClients, setSelectedClients] = useState([]);
+    const [clientDropdownOpen, setClientDropdownOpen] = useState(false);
+    const [clientSearch, setClientSearch] = useState("");
     const [project, setProject] = useState("all");
     const [pendingUomTab, setPendingUomTab] = useState("all");
     const [completedUomTab, setCompletedUomTab] = useState("all");
@@ -216,11 +219,25 @@ const Reports = () => {
     const salesProductOptions = salesFilterOptions?.products ?? [];
     const salesProjectOptions = salesFilterOptions?.projects ?? [];
 
+    const filteredClientOptions = useMemo(() => {
+        const q = clientSearch.trim().toLowerCase();
+        if (!q) return salesClientOptions;
+        return salesClientOptions.filter((c) => c.toLowerCase().includes(q));
+    }, [salesClientOptions, clientSearch]);
+
+    const toggleClientSelection = (clientName) => {
+        setSelectedClients((prev) =>
+            prev.includes(clientName)
+                ? prev.filter((c) => c !== clientName)
+                : [...prev, clientName]
+        );
+    };
+
     const salesParams = {
         from_date: from ? new Date(from).toISOString() : undefined,
         to_date:   to   ? new Date(to).toISOString()   : undefined,
         product:   product !== "all" ? product : undefined,
-        client:    client  !== "all" ? client  : undefined,
+        client:    selectedClients.length > 0 ? selectedClients.join("||") : undefined,
         project:   project !== "all" ? project : undefined,
     };
     const { data: salesData,       isLoading: salesLoading }       = useQuery({ queryKey: ["report", salesParams],            queryFn: () => fetchReport(salesParams),          enabled: tab === "sales" });
@@ -461,15 +478,96 @@ const Reports = () => {
                             </div>
                             <div className="space-y-2">
                                 <Label>Client Name</Label>
-                                <Select value={client} onValueChange={setClient}>
-                                    <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All</SelectItem>
-                                        {salesClientOptions.map((c) => (
-                                            <SelectItem key={c} value={c}>{c}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Popover open={clientDropdownOpen} onOpenChange={setClientDropdownOpen}>
+                                    <PopoverTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            role="combobox"
+                                            aria-expanded={clientDropdownOpen}
+                                            className="w-full justify-between font-normal h-10 px-3"
+                                        >
+                                            <span className="truncate text-left">
+                                                {selectedClients.length === 0
+                                                    ? "All"
+                                                    : selectedClients.length === 1
+                                                        ? selectedClients[0]
+                                                        : `${selectedClients.length} clients selected`}
+                                            </span>
+                                            <ChevronDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-[320px] p-0" align="start">
+                                        <div className="p-2 border-b border-border flex items-center gap-2">
+                                            <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+                                            <Input
+                                                value={clientSearch}
+                                                onChange={(e) => setClientSearch(e.target.value)}
+                                                placeholder="Search clients..."
+                                                className="h-8 border-0 p-0 focus-visible:ring-0 shadow-none text-sm"
+                                            />
+                                            {clientSearch && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setClientSearch("")}
+                                                    className="text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="max-h-64 overflow-y-auto p-1">
+                                            <div
+                                                onClick={() => setSelectedClients([])}
+                                                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer hover:bg-accent"
+                                            >
+                                                <Checkbox
+                                                    checked={selectedClients.length === 0}
+                                                    onCheckedChange={() => setSelectedClients([])}
+                                                />
+                                                <span className="font-medium">All</span>
+                                            </div>
+                                            {filteredClientOptions.map((c) => {
+                                                const checked = selectedClients.includes(c);
+                                                return (
+                                                    <div
+                                                        key={c}
+                                                        onClick={() => toggleClientSelection(c)}
+                                                        className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer hover:bg-accent"
+                                                    >
+                                                        <Checkbox
+                                                            checked={checked}
+                                                            onCheckedChange={() => toggleClientSelection(c)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        />
+                                                        <span className="truncate" title={c}>{c}</span>
+                                                    </div>
+                                                );
+                                            })}
+                                            {filteredClientOptions.length === 0 && (
+                                                <div className="py-4 text-center text-xs text-muted-foreground">
+                                                    No clients found
+                                                </div>
+                                            )}
+                                        </div>
+                                        {selectedClients.length > 0 && (
+                                            <div className="p-2 border-t border-border flex items-center justify-between text-xs bg-muted/30">
+                                                <span className="text-muted-foreground">
+                                                    {selectedClients.length} selected
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-2 text-xs"
+                                                    onClick={() => setSelectedClients([])}
+                                                >
+                                                    Clear
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </PopoverContent>
+                                </Popover>
                             </div>
                             <div className="space-y-2">
                                 <Label>Product</Label>
@@ -565,7 +663,7 @@ const Reports = () => {
                                                         className="mt-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400 leading-tight"
                                                         title={`Freight: ${inr(r.freight)}`}
                                                     >
-                                                        Freight Add ({inr(r.freight)})
+                                                        Include Freight ({inr(r.freight)})
                                                     </div>
                                                 )}
                                                 {Number(r.credit_note_amount || 0) > 0 && (
@@ -594,7 +692,7 @@ const Reports = () => {
                                                 <div>{inr(salesTotals.grandTotal)}</div>
                                                 {salesTotals.freight > 0 && (
                                                     <div className="mt-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 leading-tight">
-                                                        Freight Add ({inr(salesTotals.freight)})
+                                                        Include Freight ({inr(salesTotals.freight)})
                                                     </div>
                                                 )}
                                                 {salesTotals.creditNote > 0 && (

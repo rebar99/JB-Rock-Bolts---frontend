@@ -43,6 +43,7 @@ import {
     GripVertical,
     Save,
     RotateCcw,
+    Layers,
 } from "lucide-react";
 import {
     fetchHREmployees,
@@ -56,8 +57,13 @@ import {
     fetchHRDesignations,
     fetchHRLocations,
     fetchNextHREmployeeCode,
+    fetchHRGroups,
+    fetchHRLocationList,
     resolveFileUrl,
 } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
+import HRGroupManagement from "@/components/hr/HRGroupManagement";
+import HRLocationManagement from "@/components/hr/HRLocationManagement";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -115,6 +121,7 @@ const getColDisplayValue = (emp, key) => {
         case "name": return emp.name || "";
         case "designation": return emp.designation || "";
         case "location": return emp.location || "";
+        case "group_name": return emp.group_name || "";
         case "mobile": return emp.mobile ? `+91 ${emp.mobile}` : "";
         case "joining": return emp.date_of_joining ? new Date(emp.date_of_joining).toLocaleDateString("en-IN") : "";
         case "experience": return emp.experience || "";
@@ -180,6 +187,10 @@ const ActivityEntry = ({ label, by, at, color = "primary", remark }) => {
 
 export default function HREmployees() {
     const queryClient = useQueryClient();
+    const { user, role } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || user?.is_admin || role === "admin");
+    const [groupManageOpen, setGroupManageOpen] = useState(false);
+    const [locationManageOpen, setLocationManageOpen] = useState(false);
 
     // Resizable columns
     const HR_EMP_COL_DEFAULTS = {
@@ -189,6 +200,7 @@ export default function HREmployees() {
         name: 240,
         designation: 150,
         location: 150,
+        group_name: 150,
         mobile: 130,
         joining: 120,
         experience: 110,
@@ -209,6 +221,7 @@ export default function HREmployees() {
     const [searchTerm, setSearchTerm] = useState("");
     const [selectedDesignation, setSelectedDesignation] = useState("all");
     const [selectedLocation, setSelectedLocation] = useState("all");
+    const [selectedGroup, setSelectedGroup] = useState("all");
     const [statusFilter, setStatusFilter] = useState("all"); // "all", "active", "inactive"
 
     // Column sort & filter state
@@ -231,6 +244,7 @@ export default function HREmployees() {
     // Form fields state (21 required fields)
     const [formData, setFormData] = useState({
         employee_code: "",
+        group_name: "",
         name: "",
         designation: "",
         father_name: "",
@@ -327,12 +341,13 @@ export default function HREmployees() {
 
     // Query list of employees - Safe Array Guard
     const { data: rawEmployees = [], isLoading, error: employeesError } = useQuery({
-        queryKey: ["hr-employees", statusFilter, selectedDesignation, selectedLocation, searchTerm],
+        queryKey: ["hr-employees", statusFilter, selectedDesignation, selectedLocation, selectedGroup, searchTerm],
         queryFn: () =>
             fetchHREmployees({
                 is_active: statusFilter === "all" ? undefined : statusFilter === "active",
                 designation: selectedDesignation === "all" ? undefined : selectedDesignation,
                 location: selectedLocation === "all" ? undefined : selectedLocation,
+                group_name: selectedGroup === "all" ? undefined : selectedGroup,
                 search: searchTerm || undefined,
             }),
     });
@@ -341,7 +356,7 @@ export default function HREmployees() {
 
     // Unique values per column for Excel-like column filter dropdowns
     const columnUniqueValues = useMemo(() => {
-        const keys = ["code", "name", "designation", "location", "mobile", "joining", "experience", "salary", "status"];
+        const keys = ["code", "name", "designation", "location", "group_name", "mobile", "joining", "experience", "salary", "status"];
         const map = {};
         keys.forEach(k => {
             const set = new Set();
@@ -379,11 +394,12 @@ export default function HREmployees() {
             (searchTerm && searchTerm.trim() !== "") ||
             selectedDesignation !== "all" ||
             selectedLocation !== "all" ||
+            selectedGroup !== "all" ||
             statusFilter !== "all" ||
             sortKey !== null ||
             Object.values(colFilters).some(v => Array.isArray(v) && v.length > 0)
         );
-    }, [searchTerm, selectedDesignation, selectedLocation, statusFilter, sortKey, colFilters]);
+    }, [searchTerm, selectedDesignation, selectedLocation, selectedGroup, statusFilter, sortKey, colFilters]);
 
     // Drag and drop handlers
     const handleDragStart = (e, emp) => {
@@ -502,6 +518,18 @@ export default function HREmployees() {
     });
     const locations = useMemo(() => (Array.isArray(rawLocations) ? rawLocations : []), [rawLocations]);
 
+    const { data: rawGroups = [] } = useQuery({
+        queryKey: ["hr-groups"],
+        queryFn: fetchHRGroups,
+    });
+    const hrGroups = useMemo(() => (Array.isArray(rawGroups) ? rawGroups : []), [rawGroups]);
+
+    const { data: rawHrLocations = [] } = useQuery({
+        queryKey: ["hr-locations"],
+        queryFn: fetchHRLocationList,
+    });
+    const hrLocations = useMemo(() => (Array.isArray(rawHrLocations) ? rawHrLocations : []), [rawHrLocations]);
+
     // Open Add Modal
     const handleOpenAdd = async () => {
         setEditingEmployee(null);
@@ -512,6 +540,7 @@ export default function HREmployees() {
         } catch {}
         setFormData({
             employee_code: suggestedCode,
+            group_name: "",
             name: "",
             designation: "",
             father_name: "",
@@ -550,6 +579,7 @@ export default function HREmployees() {
             setEditingEmployee(fullEmp);
             setFormData({
                 employee_code: fullEmp.employee_code || "",
+                group_name: fullEmp.group_name || "",
                 name: fullEmp.name || "",
                 designation: fullEmp.designation || "",
                 father_name: fullEmp.father_name || "",
@@ -679,6 +709,10 @@ export default function HREmployees() {
             toast.error("Employee Code is required");
             return;
         }
+        if (!formData.group_name || !formData.group_name.trim()) {
+            toast.error("Group Name is mandatory. Please select a Group Name.");
+            return;
+        }
         if (!formData.name.trim()) {
             toast.error("Employee Name is required");
             return;
@@ -783,6 +817,28 @@ export default function HREmployees() {
                             </>
                         )}
                     </Button>
+                    {isAdmin && (
+                        <>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setGroupManageOpen(true)}
+                                className="font-semibold text-xs"
+                            >
+                                <Layers className="mr-1.5 h-4 w-4" />
+                                Manage Groups
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setLocationManageOpen(true)}
+                                className="font-semibold text-xs"
+                            >
+                                <MapPin className="mr-1.5 h-4 w-4" />
+                                Manage Locations
+                            </Button>
+                        </>
+                    )}
                     <Button
                         onClick={handleOpenAdd}
                         className="bg-[#183260] hover:bg-[#122548] text-white shadow-sm font-semibold"
@@ -794,7 +850,7 @@ export default function HREmployees() {
             </div>
 
             {/* Filter and Search Bar */}
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 bg-card p-3 rounded-xl border border-border shadow-xs">
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 bg-card p-3 rounded-xl border border-border shadow-xs">
                 {/* Search */}
                 <div className="relative">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -829,10 +885,26 @@ export default function HREmployees() {
                         onChange={(e) => setSelectedLocation(e.target.value)}
                         className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     >
-                        <option value="all">All Office Locations</option>
+                        <option value="all">All Locations</option>
                         {locations.map((loc) => (
                             <option key={loc} value={loc}>
                                 {loc}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Filter Group Name */}
+                <div>
+                    <select
+                        value={selectedGroup}
+                        onChange={(e) => setSelectedGroup(e.target.value)}
+                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                        <option value="all">All Groups</option>
+                        {hrGroups.map((g) => (
+                            <option key={g.id} value={g.name}>
+                                {g.name}
                             </option>
                         ))}
                     </select>
@@ -943,6 +1015,7 @@ export default function HREmployees() {
                             <col style={{ width: colWidths.name }} />
                             <col style={{ width: colWidths.designation }} />
                             <col style={{ width: colWidths.location }} />
+                            <col style={{ width: colWidths.group_name }} />
                             <col style={{ width: colWidths.mobile }} />
                             <col style={{ width: colWidths.joining }} />
                             <col style={{ width: colWidths.experience }} />
@@ -958,7 +1031,8 @@ export default function HREmployees() {
                                     { key: "code", label: "Emp Code", alignClass: "text-left px-3" },
                                     { key: "name", label: "Employee Name", alignClass: "text-left px-3" },
                                     { key: "designation", label: "Designation", alignClass: "text-left px-3" },
-                                    { key: "location", label: "Office Location", alignClass: "text-left px-3" },
+                                    { key: "location", label: "Location", alignClass: "text-left px-3" },
+                                    { key: "group_name", label: "Group Name", alignClass: "text-left px-3" },
                                     { key: "mobile", label: "Mobile", alignClass: "text-center px-3" },
                                     { key: "joining", label: "Joining Date", alignClass: "text-center px-3" },
                                     { key: "experience", label: "Experience", alignClass: "text-center px-3" },
@@ -1005,14 +1079,14 @@ export default function HREmployees() {
                         <tbody className="divide-y divide-border/60">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={12} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={13} className="p-8 text-center text-muted-foreground">
                                         <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                                         <p className="mt-2 text-xs">Loading employees...</p>
                                     </td>
                                 </tr>
                             ) : processedEmployees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={12} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={13} className="p-8 text-center text-muted-foreground">
                                         <Users className="mx-auto h-8 w-8 text-muted-foreground/40" />
                                         <p className="mt-2 text-sm font-semibold text-foreground">No employees found</p>
                                         <p className="text-xs text-muted-foreground">
@@ -1110,6 +1184,20 @@ export default function HREmployees() {
                                             title="Click to view profile"
                                         >
                                             {emp.location || "—"}
+                                        </td>
+                                        <td
+                                            style={{ width: colWidths.group_name, minWidth: colWidths.group_name, maxWidth: colWidths.group_name }}
+                                            className="py-3 px-3 text-left font-medium text-foreground truncate cursor-pointer hover:text-blue-700"
+                                            onClick={() => handleOpenView(emp)}
+                                            title="Click to view profile"
+                                        >
+                                            {emp.group_name ? (
+                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                                    {emp.group_name}
+                                                </span>
+                                            ) : (
+                                                <span className="text-muted-foreground">—</span>
+                                            )}
                                         </td>
                                         <td
                                             style={{ width: colWidths.mobile, minWidth: colWidths.mobile, maxWidth: colWidths.mobile }}
@@ -1332,7 +1420,34 @@ export default function HREmployees() {
                                         className="h-8 text-xs bg-background font-mono font-bold text-[#183260] uppercase"
                                     />
                                 </div>
-                                <div className="sm:col-span-2">
+                                <div>
+                                    <div className="flex items-center justify-between">
+                                        <Label className="text-xs">Group Name *</Label>
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setGroupManageOpen(true)}
+                                                className="text-[11px] font-medium text-primary hover:underline"
+                                            >
+                                                + Manage
+                                            </button>
+                                        )}
+                                    </div>
+                                    <select
+                                        required
+                                        value={formData.group_name}
+                                        onChange={(e) => setFormData({ ...formData, group_name: e.target.value })}
+                                        className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                    >
+                                        <option value="">Select Group Name</option>
+                                        {hrGroups.map((g) => (
+                                            <option key={g.id} value={g.name}>
+                                                {g.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
                                     <Label className="text-xs">Employee Name *</Label>
                                     <Input
                                         required
@@ -1537,13 +1652,30 @@ export default function HREmployees() {
                                     />
                                 </div>
                                 <div className="sm:col-span-2">
-                                    <Label className="text-xs">Office Location</Label>
-                                    <Input
-                                        placeholder="e.g. Una, Himachal Pradesh"
+                                    <div className="flex items-center justify-between">
+                                        <Label className="text-xs">Location</Label>
+                                        {isAdmin && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setLocationManageOpen(true)}
+                                                className="text-[11px] font-medium text-primary hover:underline"
+                                            >
+                                                + Manage
+                                            </button>
+                                        )}
+                                    </div>
+                                    <select
                                         value={formData.location}
                                         onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                        className="h-8 text-xs bg-background"
-                                    />
+                                        className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                    >
+                                        <option value="">Select Location</option>
+                                        {hrLocations.map((loc) => (
+                                            <option key={loc.id} value={loc.name}>
+                                                {loc.name}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                                 <div className="sm:col-span-3">
                                     <Label className="text-xs">Starting Salary (₹)</Label>
@@ -1777,6 +1909,10 @@ export default function HREmployees() {
                                         <span className="inline-flex items-center gap-1">
                                             <MapPin className="h-3.5 w-3.5 text-slate-400" />
                                             <span>{viewingEmployee.location || "—"}</span>
+                                        </span>
+                                        <span className="inline-flex items-center gap-1">
+                                            <Layers className="h-3.5 w-3.5 text-slate-400" />
+                                            <span>Group: <b>{viewingEmployee.group_name || "—"}</b></span>
                                         </span>
                                         <span className="inline-flex items-center gap-1">
                                             <Clock className="h-3.5 w-3.5 text-slate-400" />
@@ -2133,6 +2269,34 @@ export default function HREmployees() {
                                 {deactivating ? "Deactivating..." : "Confirm Deactivate"}
                             </Button>
                         </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {isAdmin && (
+                <Dialog open={groupManageOpen} onOpenChange={setGroupManageOpen}>
+                    <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2">
+                                <Layers className="h-5 w-5 text-primary" />
+                                Group Name Management
+                            </DialogTitle>
+                        </DialogHeader>
+                        <HRGroupManagement />
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {isAdmin && (
+                <Dialog open={locationManageOpen} onOpenChange={setLocationManageOpen}>
+                    <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2">
+                                <MapPin className="h-5 w-5 text-primary" />
+                                Location Management
+                            </DialogTitle>
+                        </DialogHeader>
+                        <HRLocationManagement />
                     </DialogContent>
                 </Dialog>
             )}

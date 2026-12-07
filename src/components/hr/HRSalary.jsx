@@ -26,9 +26,12 @@ import {
     ShieldAlert,
     PauseCircle,
     RefreshCw,
+    ChevronDown,
+    Layers,
 } from "lucide-react";
 import {
     fetchHRSalaries,
+    exportHRSalaryExcel,
     fetchHRSalary,
     generateHRSalary,
     updateHRSalary,
@@ -40,6 +43,7 @@ import {
     fetchHRSalarySlip,
     uploadHRSalaryProof,
     fetchHREmployees,
+    fetchHRGroups,
     fetchHRAttendanceCloseStatus,
     fetchHRSalaryConfig,
     updateHRSalaryConfig,
@@ -56,6 +60,12 @@ import {
     DialogFooter,
     DialogDescription,
 } from "@/components/ui/dialog";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
@@ -118,6 +128,7 @@ const handleResizeStart = useCallback((colKey, e) => {
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [statusFilter, setStatusFilter] = useState("all");
+    const [selectedGroup, setSelectedGroup] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
 
     // Generate Dialog state
@@ -165,14 +176,21 @@ const handleResizeStart = useCallback((colKey, e) => {
     });
     const activeEmployees = useMemo(() => (Array.isArray(rawActiveEmployees) ? rawActiveEmployees : []), [rawActiveEmployees]);
 
+    const { data: rawGroups = [] } = useQuery({
+        queryKey: ["hr-groups"],
+        queryFn: fetchHRGroups,
+    });
+    const hrGroups = useMemo(() => (Array.isArray(rawGroups) ? rawGroups : []), [rawGroups]);
+
     // Query salary records - Safe Array
     const { data: rawSalaryList = [], isLoading } = useQuery({
-        queryKey: ["hr-salaries", selectedMonth, selectedYear, statusFilter],
+        queryKey: ["hr-salaries", selectedMonth, selectedYear, statusFilter, selectedGroup],
         queryFn: () =>
             fetchHRSalaries({
                 month: selectedMonth,
                 year: selectedYear,
                 status: statusFilter === "all" ? undefined : statusFilter,
+                group_name: selectedGroup === "all" ? undefined : selectedGroup,
             }),
     });
     const salaryList = useMemo(() => (Array.isArray(rawSalaryList) ? rawSalaryList : []), [rawSalaryList]);
@@ -341,98 +359,31 @@ const handleResizeStart = useCallback((colKey, e) => {
         };
     }, [processedSalaries]);
 
-    const handleExportExcel = () => {
+    const handleExportExcel = async (mode = "proper") => {
         if (!processedSalaries.length) {
-            toast.error("Export karne ke liye koi salary record nahi hai.");
+            toast.error("No salary records found to export.");
             return;
         }
-
-        const headers = [
-            "SR No",
-            "Employee Code",
-            "Account No.",
-            "IFSC Code",
-            "Name",
-            "Designation",
-            "Salary",
-            "Total Days",
-            "Basic salary",
-            "HRA",
-            "CONV",
-            "Med. Allow.",
-            "Gross Earned",
-            "OT / TA",
-            "PF",
-            "ESI",
-            "Adv.",
-            "TDS",
-            "Total Deductions",
-            "Net Payable",
-            "Status",
-        ];
-
-        const rows = processedSalaries.map((sal, idx) => {
-            const ot_ta = (Number(sal.overtime_amount) || 0) + (Number(sal.travel_allowance) || 0);
-            return [
-                idx + 1,
-                `"${sal.employee_code || ""}"`,
-                `"${sal.bank_account_number || ""}"\t`,
-                `"${sal.bank_ifsc || ""}"`,
-                `"${sal.employee_name || ""}"`,
-                `"${sal.designation || ""}"`,
-                Number(sal.present_salary || 0),
-                Number(getSalaryPaidDays(sal)),
-                Number(sal.basic_salary || 0),
-                Number(sal.hra || 0),
-                Number(sal.conveyance || 0),
-                Number(sal.medical_allowance || 0),
-                Number(sal.gross_salary || 0),
-                ot_ta,
-                Number(sal.pf_deduction || 0),
-                Number(sal.esi_deduction || 0),
-                Number(sal.advance_deduction || 0),
-                Number(sal.tds_deduction || 0),
-                Number(sal.total_deductions || 0),
-                Number(sal.net_salary || 0),
-                `"${sal.payment_status || ""}"`,
-            ];
-        });
-
-        const totalRow = [
-            "TOTAL",
-            '""',
-            '""',
-            '""',
-            '""',
-            '""',
-            salaryTotals.present_salary,
-            '""',
-            salaryTotals.basic_salary,
-            salaryTotals.hra,
-            salaryTotals.conveyance,
-            salaryTotals.medical_allowance,
-            salaryTotals.gross_salary,
-            salaryTotals.ot_ta,
-            salaryTotals.pf_deduction,
-            salaryTotals.esi_deduction,
-            salaryTotals.advance_deduction,
-            salaryTotals.tds_deduction,
-            salaryTotals.total_deductions,
-            salaryTotals.net_salary,
-            '""',
-        ];
-
-        const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(",")), totalRow.join(",")].join("\r\n");
-        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `Salary_Sheet_${MONTH_NAMES[selectedMonth - 1]}_${selectedYear}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        toast.success("Excel salary sheet successfully downloaded!");
+        try {
+            await exportHRSalaryExcel(
+                {
+                    month: selectedMonth,
+                    year: selectedYear,
+                    status: statusFilter === "all" ? undefined : statusFilter,
+                    group_name: selectedGroup === "all" ? undefined : selectedGroup,
+                    mode,
+                },
+                MONTH_NAMES[selectedMonth - 1]
+            );
+            toast.success(
+                mode === "group_wise"
+                    ? "Group-wise Excel sheet downloaded!"
+                    : "Proper Excel sheet downloaded!"
+            );
+        } catch (err) {
+            if (err?.name === "AbortError") return;
+            toast.error(err.message || "Excel export failed");
+        }
     };
 
     const handleOpenGenerate = () => {
@@ -734,14 +685,14 @@ const handleResizeStart = useCallback((colKey, e) => {
                         </div>
                     )}
 
-                    {/* Filter controls: Month, Year, Status, Search */}
-                    <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 bg-card p-3 rounded-xl border border-border shadow-xs text-xs">
-                        <div>
+                    {/* Filter controls: Month, Year, Status, Group Name, Search (compact) */}
+                    <div className="flex flex-wrap items-end gap-2.5 bg-card p-3 rounded-xl border border-border shadow-xs text-xs">
+                        <div className="w-36">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Salary Month</label>
                             <select
                                 value={selectedMonth}
                                 onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                                className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
+                                className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                             >
                                 {MONTH_NAMES.map((name, idx) => (
                                     <option key={name} value={idx + 1}>
@@ -751,14 +702,14 @@ const handleResizeStart = useCallback((colKey, e) => {
                             </select>
                         </div>
 
-                        <div>
+                        <div className="w-24">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Salary Year</label>
                             <select
                                 value={selectedYear}
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                                className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
+                                className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                             >
-                                {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                                {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
                                     <option key={y} value={y}>
                                         {y}
                                     </option>
@@ -766,12 +717,12 @@ const handleResizeStart = useCallback((colKey, e) => {
                             </select>
                         </div>
 
-                        <div>
+                        <div className="w-36">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Payment Status</label>
                             <select
                                 value={statusFilter}
                                 onChange={(e) => setStatusFilter(e.target.value)}
-                                className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
+                                className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:ring-1 focus:ring-primary"
                             >
                                 <option value="all">All Statuses</option>
                                 <option value="Pending">Pending</option>
@@ -781,7 +732,23 @@ const handleResizeStart = useCallback((colKey, e) => {
                             </select>
                         </div>
 
-                        <div>
+                        <div className="w-40">
+                            <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Group Name</label>
+                            <select
+                                value={selectedGroup}
+                                onChange={(e) => setSelectedGroup(e.target.value)}
+                                className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:ring-1 focus:ring-primary"
+                            >
+                                <option value="all">All Groups</option>
+                                {hrGroups.map((g) => (
+                                    <option key={g.id} value={g.name}>
+                                        {g.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="w-52">
                             <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Search Employee</label>
                             <div className="relative">
                                 <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -810,15 +777,35 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 {recalculatingAll ? "Syncing..." : "Sync Unpaid Salaries"}
                             </Button>
                         )}
-                        <Button
-                            onClick={handleExportExcel}
-                            variant="outline"
-                            size="sm"
-                            className="gap-2 text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-700 dark:hover:bg-emerald-950"
-                        >
-                            <FileSpreadsheet className="h-4 w-4" />
-                            Export Excel
-                        </Button>
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-2 text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-700 dark:hover:bg-emerald-950"
+                                >
+                                    <FileSpreadsheet className="h-4 w-4" />
+                                    Export Excel
+                                    <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-56">
+                                <DropdownMenuItem onClick={() => handleExportExcel("proper")} className="cursor-pointer gap-2">
+                                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                                    <div>
+                                        <div className="font-medium text-xs">Proper Sheet Export</div>
+                                        <div className="text-[11px] text-muted-foreground">All employees in single sheet</div>
+                                    </div>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => handleExportExcel("group_wise")} className="cursor-pointer gap-2">
+                                    <Layers className="h-4 w-4 text-blue-600" />
+                                    <div>
+                                        <div className="font-medium text-xs">Group-Wise Sheet Export</div>
+                                        <div className="text-[11px] text-muted-foreground">Separate sheet per Group Name</div>
+                                    </div>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     </div>
 
                     {/* Payroll Table - Full width */}
@@ -1394,7 +1381,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                                 className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                             >
-                                {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                                {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
                                     <option key={y} value={y}>
                                         {y}
                                     </option>
@@ -1409,6 +1396,18 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 <option value="Paid">Paid Only</option>
                                 <option value="Pending">Pending</option>
                                 <option value="On Hold">On Hold</option>
+                            </select>
+                            <select
+                                value={selectedGroup}
+                                onChange={(e) => setSelectedGroup(e.target.value)}
+                                className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+                            >
+                                <option value="all">All Groups</option>
+                                {hrGroups.map((g) => (
+                                    <option key={g.id} value={g.name}>
+                                        {g.name}
+                                    </option>
+                                ))}
                             </select>
                         </div>
 

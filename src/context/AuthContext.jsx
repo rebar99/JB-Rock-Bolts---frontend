@@ -215,12 +215,12 @@ export const AuthProvider = ({ children }) => {
     // Super Admin always gets "admin" for all apps regardless of access rows.
     const applicationRole = (code) => {
         if (user?.is_super_admin) return "admin";
-        if (user?.is_admin && (code === "hr" || code === "marketing" || code === "store_purchase")) return "admin";
         const role = user?.application_access?.[code];
         if (role === "admin") return "admin";
-        // Default to admin for HR if user is authenticated and not explicitly blocked
-        if (code === "hr" && role !== "none") return "admin";
-        if (!role || role === "none") return "none";
+        if (!role || role === "none") {
+            if (user?.is_admin && !role && (code === "marketing" || code === "store_purchase")) return "admin";
+            return "none";
+        }
         return "user";
     };
 

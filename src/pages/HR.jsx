@@ -5,13 +5,18 @@ import HRDashboard from "@/components/hr/HRDashboard";
 import HREmployees from "@/components/hr/HREmployees";
 import HRAttendance from "@/components/hr/HRAttendance";
 import HRSalary from "@/components/hr/HRSalary";
+import HRGroupManagement from "@/components/hr/HRGroupManagement";
+import HRLocationManagement from "@/components/hr/HRLocationManagement";
 import SystemBackup from "@/pages/SystemBackup";
 import { Topbar } from "@/components/layout/Topbar";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
+import { useAuth } from "@/context/AuthContext";
 
 export default function HR() {
     const [mobileOpen, setMobileOpen] = useState(false);
     const location = useLocation();
+    const { user, applicationRole } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
 
     const path = location.pathname.split("/")[2] || "";
     let title = "HR Department Dashboard";
@@ -26,6 +31,12 @@ export default function HR() {
     } else if (path === "salary") {
         title = "Salary Management";
         subtitle = "Payroll calculation, payment records & salary slips";
+    } else if (path === "groups") {
+        title = "Group Name Management";
+        subtitle = "Admin management for employee Group Names";
+    } else if (path === "locations") {
+        title = "Location Management";
+        subtitle = "Admin management for employee Locations";
     } else if (path === "system-backup") {
         title = "HR Department Backup & Restore";
         subtitle = "Export, merge or restore HR data safely";
@@ -50,10 +61,12 @@ export default function HR() {
                         <Routes>
                             <Route index element={<HRDashboard />} />
                             <Route path="dashboard" element={<HRDashboard />} />
-                            <Route path="employees" element={<HREmployees />} />
+                            <Route path="employees" element={isAdmin ? <HREmployees /> : <Navigate to="/hr" replace />} />
                             <Route path="attendance" element={<HRAttendance />} />
-                            <Route path="salary" element={<HRSalary />} />
-                            <Route path="system-backup" element={<SystemBackup workspace="HR" />} />
+                            <Route path="salary" element={isAdmin ? <HRSalary /> : <Navigate to="/hr" replace />} />
+                            <Route path="groups" element={isAdmin ? <HRGroupManagement /> : <Navigate to="/hr" replace />} />
+                            <Route path="locations" element={isAdmin ? <HRLocationManagement /> : <Navigate to="/hr" replace />} />
+                            <Route path="system-backup" element={isAdmin ? <SystemBackup workspace="HR" /> : <Navigate to="/hr" replace />} />
                             <Route path="*" element={<Navigate to="" replace />} />
                         </Routes>
                     </ErrorBoundary>

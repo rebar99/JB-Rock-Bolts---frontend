@@ -520,7 +520,7 @@ const WorkOrderReport = () => {
                                                         className="mt-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400 leading-tight"
                                                         title={`Freight: ${inr(r.freight)}`}
                                                     >
-                                                        Freight Add ({inr(r.freight)})
+                                                        Include Freight ({inr(r.freight)})
                                                     </div>
                                                 )}
                                                 {Number(r.credit_note_amount || 0) > 0 && (
@@ -549,7 +549,7 @@ const WorkOrderReport = () => {
                                                 <div>{inr(salesTotals.grandTotal)}</div>
                                                 {salesTotals.freight > 0 && (
                                                     <div className="mt-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 leading-tight">
-                                                        Freight Add ({inr(salesTotals.freight)})
+                                                        Include Freight ({inr(salesTotals.freight)})
                                                     </div>
                                                 )}
                                                 {salesTotals.creditNote > 0 && (

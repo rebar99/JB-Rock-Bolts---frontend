@@ -11,6 +11,7 @@ import {
     FileText,
     Plus,
     Save,
+    Search,
     Trash2,
     Upload,
     UserCheck,
@@ -19,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
     createStoreCashPurchase,
+    fetchItemMasterList,
     fetchStoreInventory,
     fetchStoreVendors,
     resolveFileUrl,
@@ -87,39 +89,67 @@ const emptyLine = () => ({
 function GroupItemPicker({ disabled, groupedInventory = [], selectedId, selectedGroup, fallbackText, onSelect }) {
     const [open, setOpen] = useState(false);
     const [activeGroup, setActiveGroup] = useState(selectedGroup || "");
+    const [searchQuery, setSearchQuery] = useState("");
     const [pos, setPos] = useState({ top: 0, left: 0 });
     const btnRef = useRef(null);
 
+    const filteredGroups = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return groupedInventory;
+        return groupedInventory
+            .map((g) => {
+                const groupMatches = g.groupName.toLowerCase().includes(q);
+                const matchingItems = groupMatches
+                    ? g.items
+                    : g.items.filter((it) => it.itemName.toLowerCase().includes(q));
+                if (!groupMatches && matchingItems.length === 0) return null;
+                return { ...g, items: matchingItems };
+            })
+            .filter(Boolean);
+    }, [groupedInventory, searchQuery]);
+
     useEffect(() => {
         if (open) {
-            setActiveGroup(selectedGroup || "");
+            setSearchQuery("");
+            const initialGroup = selectedGroup || groupedInventory[0]?.groupName || "";
+            setActiveGroup(initialGroup);
             if (btnRef.current) {
                 const rect = btnRef.current.getBoundingClientRect();
                 setPos({
-                    top: Math.min(rect.bottom + 4, window.innerHeight - 310),
+                    top: Math.min(rect.bottom + 4, window.innerHeight - 360),
                     left: Math.min(rect.left, window.innerWidth - 520),
                 });
             }
         }
-    }, [open, selectedGroup]);
+    }, [open, selectedGroup, groupedInventory]);
+
+    useEffect(() => {
+        if (filteredGroups.length > 0 && !filteredGroups.some((g) => g.groupName === activeGroup)) {
+            setActiveGroup(filteredGroups[0].groupName);
+        }
+    }, [filteredGroups, activeGroup]);
 
     const selectedItem = useMemo(() => {
-        if (!selectedId) return null;
+        if (!selectedId && !fallbackText) return null;
         for (const g of groupedInventory) {
-            const found = g.items.find((it) => String(it.id) === String(selectedId));
+            const found = g.items.find((it) =>
+                selectedId ? String(it.id) === String(selectedId) : it.label === fallbackText
+            );
             if (found) return found;
         }
         return null;
-    }, [groupedInventory, selectedId]);
+    }, [groupedInventory, selectedId, fallbackText]);
 
     const activeGroupObj = useMemo(
-        () => groupedInventory.find((g) => g.groupName === activeGroup) || null,
-        [groupedInventory, activeGroup]
+        () => filteredGroups.find((g) => g.groupName === activeGroup) || filteredGroups[0] || null,
+        [filteredGroups, activeGroup]
     );
 
     const displayLabel = selectedItem
-        ? `${selectedItem.groupName} — ${selectedItem.itemName}`
-        : fallbackText || "Select Group & Item";
+        ? selectedItem.itemName
+        : fallbackText
+            ? fallbackText.split(" — ").slice(-1)[0]
+            : "Select Group & Item";
 
     return (
         <div className="relative">
@@ -143,68 +173,92 @@ function GroupItemPicker({ disabled, groupedInventory = [], selectedId, selected
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
                     <div
                         style={{ top: `${Math.max(8, pos.top)}px`, left: `${Math.max(8, pos.left)}px` }}
-                        className="fixed z-50 flex overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+                        className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
                     >
-                        {/* Left panel: Groups only */}
-                        <div className="max-h-72 w-56 overflow-y-auto bg-white p-1.5">
-                            <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                Groups ({groupedInventory.length})
-                            </div>
-                            {groupedInventory.length ? (
-                                groupedInventory.map((g) => {
-                                    const isActive = g.groupName === activeGroup;
-                                    return (
-                                        <button
-                                            key={g.groupName}
-                                            type="button"
-                                            onClick={() => setActiveGroup(g.groupName)}
-                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
-                                                isActive
-                                                    ? "bg-cyan-600 text-white"
-                                                    : "text-slate-700 hover:bg-slate-100"
-                                            }`}
-                                        >
-                                            <span className="truncate">{g.groupName}</span>
-                                            <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`} />
-                                        </button>
-                                    );
-                                })
-                            ) : (
-                                <p className="px-2.5 py-4 text-xs text-muted-foreground">No groups found for this vendor.</p>
+                        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+                            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Search group or item..."
+                                className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
+                                autoFocus
+                            />
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery("")}
+                                    className="text-slate-400 hover:text-slate-600"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
                             )}
                         </div>
-
-                        {/* Right panel: Items of the clicked group */}
-                        {activeGroupObj && (
-                            <div className="max-h-72 w-64 overflow-y-auto border-l border-slate-200 bg-slate-50/60 p-1.5">
-                                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-700 truncate">
-                                    {activeGroupObj.groupName} ({activeGroupObj.items.length})
+                        <div className="flex">
+                            {/* Left panel: Groups only */}
+                            <div className="max-h-72 w-56 overflow-y-auto bg-white p-1.5">
+                                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    Groups ({filteredGroups.length})
                                 </div>
-                                {activeGroupObj.items.map((opt) => {
-                                    const isSelected = String(opt.id) === String(selectedId);
-                                    return (
-                                        <button
-                                            key={opt.id}
-                                            type="button"
-                                            onClick={() => {
-                                                onSelect(activeGroupObj.groupName, opt);
-                                                setOpen(false);
-                                            }}
-                                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                                                isSelected
-                                                    ? "bg-cyan-100 font-bold text-cyan-900"
-                                                    : "text-slate-800 hover:bg-white hover:shadow-2xs"
-                                            }`}
-                                        >
-                                            <span className="truncate">{opt.itemName}</span>
-                                            <span className="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                                                {opt.uom}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
+                                {filteredGroups.length ? (
+                                    filteredGroups.map((g) => {
+                                        const isActive = g.groupName === (activeGroupObj?.groupName || activeGroup);
+                                        return (
+                                            <button
+                                                key={g.groupName}
+                                                type="button"
+                                                onClick={() => setActiveGroup(g.groupName)}
+                                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition ${
+                                                    isActive
+                                                        ? "bg-cyan-600 text-white"
+                                                        : "text-slate-700 hover:bg-slate-100"
+                                                }`}
+                                            >
+                                                <span className="truncate">{g.groupName}</span>
+                                                <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`} />
+                                            </button>
+                                        );
+                                    })
+                                ) : (
+                                    <p className="px-2.5 py-4 text-xs text-muted-foreground">No groups or items found.</p>
+                                )}
                             </div>
-                        )}
+
+                            {/* Right panel: Items of the clicked group */}
+                            {activeGroupObj && (
+                                <div className="max-h-72 w-64 overflow-y-auto border-l border-slate-200 bg-slate-50/60 p-1.5">
+                                    <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-cyan-700 truncate">
+                                        {activeGroupObj.groupName} ({activeGroupObj.items.length})
+                                    </div>
+                                    {activeGroupObj.items.map((opt) => {
+                                        const isSelected = selectedId
+                                            ? String(opt.id) === String(selectedId)
+                                            : Boolean(fallbackText && opt.label === fallbackText);
+                                        return (
+                                            <button
+                                                key={opt.key || `${activeGroupObj.groupName}::${opt.itemName}`}
+                                                type="button"
+                                                onClick={() => {
+                                                    onSelect(activeGroupObj.groupName, opt);
+                                                    setOpen(false);
+                                                }}
+                                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                                                    isSelected
+                                                        ? "bg-cyan-100 font-bold text-cyan-900"
+                                                        : "text-slate-800 hover:bg-white hover:shadow-2xs"
+                                                }`}
+                                            >
+                                                <span className="truncate">{opt.itemName}</span>
+                                                <span className="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                                    {opt.uom}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </>
             )}
@@ -229,6 +283,11 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
         queryFn: fetchStoreInventory,
     });
 
+    const { data: itemMasterList = [] } = useQuery({
+        queryKey: ["item-master", "STORE"],
+        queryFn: () => fetchItemMasterList("STORE"),
+    });
+
     const [vendorName, setVendorName] = useState("");
     const [vendorGst, setVendorGst] = useState("");
     const [challanNumber, setChallanNumber] = useState("");
@@ -250,33 +309,68 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                 ? new Set(selectedVendor.items_supplied.map((g) => String(g || "").trim().toLowerCase()).filter(Boolean))
                 : null;
 
-        const groupsMap = new Map();
+        // Index existing inventory items by (groupName.lower, itemName.lower)
+        const invByKey = new Map();
         (inventory || []).forEach((it) => {
-            const groupName = (it.name || "").trim() || "Uncategorized";
+            const gName = (it.name || "").trim() || "Uncategorized";
+            const iName = (it.stock_item || "").trim() || gName;
+            invByKey.set(`${gName.toLowerCase()}::${iName.toLowerCase()}`, it);
+        });
+
+        const groupsMap = new Map();
+        const seenItemKeys = new Set();
+
+        const addEntry = (groupName, itemName, uom, invItem) => {
             if (allowedGroups && !allowedGroups.has(groupName.toLowerCase())) {
                 return;
             }
-            const itemName = (it.stock_item || "").trim() || groupName;
+            const dedupeKey = `${groupName.toLowerCase()}::${itemName.toLowerCase()}`;
+            if (seenItemKeys.has(dedupeKey)) return;
+            seenItemKeys.add(dedupeKey);
+
             const entry = {
-                id: it.id,
+                key: dedupeKey,
+                id: invItem ? invItem.id : "",
                 groupName,
                 itemName,
-                label: it.stock_item ? `${groupName} — ${itemName}` : groupName,
-                uom: it.uom || "Nos",
-                available: Number(it.available_quantity ?? it.quantity ?? 0),
+                label: itemName && itemName !== groupName ? `${groupName} — ${itemName}` : groupName,
+                uom: uom || (invItem ? invItem.uom : null) || "Nos",
+                available: invItem ? Number(invItem.available_quantity ?? invItem.quantity ?? 0) : 0,
             };
             if (!groupsMap.has(groupName)) {
                 groupsMap.set(groupName, []);
             }
             groupsMap.get(groupName).push(entry);
+        };
+
+        // 1. Add all items from Store Item Master (ensures ALL items of the group appear)
+        (itemMasterList || []).forEach((grp) => {
+            const groupName = (grp.name || "").trim();
+            if (!groupName) return;
+            const sizes = Array.isArray(grp.sizes) ? grp.sizes : [];
+            sizes.forEach((sz) => {
+                const itemName = (typeof sz === "string" ? sz : sz?.size || "").trim();
+                if (!itemName) return;
+                const uom = (typeof sz === "object" && sz?.uom) ? sz.uom : "Nos";
+                const invMatch = invByKey.get(`${groupName.toLowerCase()}::${itemName.toLowerCase()}`);
+                addEntry(groupName, itemName, uom, invMatch);
+            });
         });
+
+        // 2. Also include any inventory items not in Item Master
+        (inventory || []).forEach((it) => {
+            const groupName = (it.name || "").trim() || "Uncategorized";
+            const itemName = (it.stock_item || "").trim() || groupName;
+            addEntry(groupName, itemName, it.uom || "Nos", it);
+        });
+
         return Array.from(groupsMap.entries())
             .sort((a, b) => a[0].localeCompare(b[0]))
             .map(([groupName, items]) => ({
                 groupName,
                 items: items.sort((a, b) => a.itemName.localeCompare(b.itemName)),
             }));
-    }, [inventory, selectedVendor]);
+    }, [inventory, itemMasterList, selectedVendor]);
 
     const inventoryOptions = useMemo(
         () => groupedInventory.flatMap((g) => g.items),
@@ -880,7 +974,7 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                                                                 ? {
                                                                       ...l,
                                                                       group_name: groupName,
-                                                                      inventory_item_id: String(opt.id),
+                                                                      inventory_item_id: opt.id ? String(opt.id) : "",
                                                                       item_description: opt.label,
                                                                       uom: opt.uom || "Nos",
                                                                   }

@@ -799,6 +799,14 @@ export const reorderHREmployees = (employee_ids) => put("/api/hr/employees/reord
 export const fetchHRDesignations = () => get("/api/hr/employees/meta/designations");
 export const fetchHRLocations = () => get("/api/hr/employees/meta/locations");
 export const fetchNextHREmployeeCode = () => get("/api/hr/employees/meta/next-code");
+export const fetchHRGroups = () => get("/api/hr/groups");
+export const createHRGroup = (body) => post("/api/hr/groups", body);
+export const updateHRGroup = (id, body) => put(`/api/hr/groups/${id}`, body);
+export const deleteHRGroup = (id, force = false) => del(`/api/hr/groups/${id}`, force ? { force: true } : undefined);
+export const fetchHRLocationList = () => get("/api/hr/locations");
+export const createHRLocation = (body) => post("/api/hr/locations", body);
+export const updateHRLocation = (id, body) => put(`/api/hr/locations/${id}`, body);
+export const deleteHRLocation = (id, force = false) => del(`/api/hr/locations/${id}`, force ? { force: true } : undefined);
 
 export const uploadHREmployeeDoc = async (empId, docType, file) => {
     const token = getToken();
@@ -862,6 +870,51 @@ export const updateHRSalaryConfig = (body) => put("/api/hr/salary/config", body)
 export const previewHRSalary = (body) => post("/api/hr/salary/preview", body);
 export const generateHRSalary = (body) => post("/api/hr/salary/generate", body);
 export const fetchHRSalaries = (params = {}) => get("/api/hr/salary", params);
+export const exportHRSalaryExcel = async (params = {}, monthLabel = "") => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false)
+        )
+    );
+    const res = await fetch(`${BASE}/api/hr/salary/export?${qp.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const modeTag = params.mode === "group_wise" ? "GroupWise_" : "";
+    const suffix = monthLabel ? `${monthLabel}_` : "";
+    const filename = `Salary_Sheet_${modeTag}${suffix}${params.year || new Date().getFullYear()}.xlsx`;
+
+    if (typeof window !== "undefined" && typeof window.showSaveFilePicker === "function") {
+        const handle = await window.showSaveFilePicker({
+            suggestedName: filename,
+            types: [
+                {
+                    description: "Excel Workbook",
+                    accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] },
+                },
+            ],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return true;
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+};
 export const fetchHRSalary = (id) => get(`/api/hr/salary/${id}`);
 export const updateHRSalary = (id, body) => put(`/api/hr/salary/${id}`, body);
 export const recalculateHRSalary = (id) => post(`/api/hr/salary/${id}/recalculate`);

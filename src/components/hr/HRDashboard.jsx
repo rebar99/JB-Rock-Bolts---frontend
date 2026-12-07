@@ -14,9 +14,18 @@ import {
     Calendar,
     Lock,
     History,
+    Search,
 } from "lucide-react";
 import { fetchHRDashboard } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const MONTH_NAMES = [
@@ -24,8 +33,14 @@ const MONTH_NAMES = [
     "July", "August", "September", "October", "November", "December"
 ];
 
-const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-blue-700", iconBg = "bg-blue-100" }) => (
-    <div className="rounded-xl border border-border/70 bg-card p-5 shadow-sm transition-all hover:shadow-md">
+const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-blue-700", iconBg = "bg-blue-100", onClick }) => (
+    <div
+        onClick={onClick}
+        className={cn(
+            "rounded-xl border border-border/70 bg-card p-5 shadow-sm transition-all hover:shadow-md",
+            onClick && "cursor-pointer hover:border-primary/50"
+        )}
+    >
         <div className="flex items-start justify-between gap-3">
             <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
@@ -41,9 +56,13 @@ const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-
 
 export default function HRDashboard() {
     const navigate = useNavigate();
+    const { user, applicationRole } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const today = new Date();
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
+    const [detailType, setDetailType] = useState(null); // null | "present" | "leave"
+    const [detailSearch, setDetailSearch] = useState("");
 
     const { data: stats, isLoading } = useQuery({
         queryKey: ["hr-dashboard", selectedMonth, selectedYear],
@@ -73,14 +92,16 @@ export default function HRDashboard() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        onClick={() => navigate("/hr/employees")}
-                        variant="secondary"
-                        className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow font-semibold text-xs"
-                    >
-                        <UserPlus className="mr-1.5 h-4 w-4" />
-                        Manage Employees
-                    </Button>
+                    {isAdmin && (
+                        <Button
+                            onClick={() => navigate("/hr/employees")}
+                            variant="secondary"
+                            className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow font-semibold text-xs"
+                        >
+                            <UserPlus className="mr-1.5 h-4 w-4" />
+                            Manage Employees
+                        </Button>
+                    )}
                     <Button
                         onClick={() => navigate("/hr/attendance")}
                         variant="outline"
@@ -117,7 +138,7 @@ export default function HRDashboard() {
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
                         className="h-8.5 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground focus:ring-1 focus:ring-primary"
                     >
-                        {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                        {Array.from({ length: today.getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
                             <option key={y} value={y}>
                                 {y}
                             </option>
@@ -177,23 +198,26 @@ export default function HRDashboard() {
                 />
                 <StatCard
                     icon={CalendarCheck}
-                    label={isCurrentMonth ? "Employees Present Today" : `Employees Present in ${monthName}`}
+                    label={isCurrentMonth ? "Present Today" : `Present in ${monthName}`}
                     value={isLoading ? "—" : (isCurrentMonth ? (stats?.present_today ?? 0) : (stats?.employees_present_in_month ?? 0))}
-                    detail={isCurrentMonth ? "Marked 'P'/'TR' today" : `Total employees attended in ${monthName}`}
+                    detail={isCurrentMonth ? "Staff present today (Click for details)" : `Staff present in ${monthName} (Click for details)`}
                     iconBg="bg-teal-50"
                     accent="text-teal-700"
+                    onClick={() => { setDetailSearch(""); setDetailType("present"); }}
                 />
                 <StatCard
                     icon={CalendarX}
-                    label={isCurrentMonth ? "Employees on Leave Today" : `Employees on Leave in ${monthName}`}
+                    label={isCurrentMonth ? "Leave / Absent Today" : `Leave / Absent in ${monthName}`}
                     value={isLoading ? "—" : (isCurrentMonth ? (stats?.on_leave_today ?? 0) : (stats?.employees_on_leave_in_month ?? 0))}
-                    detail={isCurrentMonth ? "Leave or Absent today" : `Total employees on leave in ${monthName}`}
+                    detail={isCurrentMonth ? "Staff on leave or absent today (Click for details)" : `Staff on leave or absent in ${monthName} (Click for details)`}
                     iconBg="bg-amber-50"
                     accent="text-amber-700"
+                    onClick={() => { setDetailSearch(""); setDetailType("leave"); }}
                 />
             </section>
 
-            {/* Salary KPI Cards (Dynamic for Selected Month) */}
+            {/* Salary KPI Cards (Admin Only) */}
+            {isAdmin && (
             <section className="grid gap-4 sm:grid-cols-3">
                 <StatCard
                     icon={IndianRupee}
@@ -220,6 +244,7 @@ export default function HRDashboard() {
                     accent="text-amber-700"
                 />
             </section>
+            )}
 
             {/* ─── Monthly Records & History ─── */}
             <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
@@ -318,6 +343,150 @@ export default function HRDashboard() {
                     </table>
                 </div>
             </div>
+
+            {/* Attendance Details Dialog */}
+            <Dialog open={!!detailType} onOpenChange={(open) => !open && setDetailType(null)}>
+                <DialogContent className="max-w-5xl max-h-[85vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            {detailType === "present" ? (
+                                <>
+                                    <CalendarCheck className="h-5 w-5 text-teal-600" />
+                                    {isCurrentMonth ? "Present Today" : `Present in ${monthName} ${selectedYear}`}
+                                </>
+                            ) : (
+                                <>
+                                    <CalendarX className="h-5 w-5 text-amber-600" />
+                                    {isCurrentMonth ? "Leave / Absent Today" : `Leave / Absent in ${monthName} ${selectedYear}`}
+                                </>
+                            )}
+                        </DialogTitle>
+                    </DialogHeader>
+
+                    {(() => {
+                        const rawList = detailType === "present" ? (stats?.present_details || []) : (stats?.leave_details || []);
+                        const q = detailSearch.trim().toLowerCase();
+                        const filtered = q
+                            ? rawList.filter((r) =>
+                                (r.name || "").toLowerCase().includes(q) ||
+                                (r.employee_code || "").toLowerCase().includes(q) ||
+                                (r.group_name || "").toLowerCase().includes(q) ||
+                                (r.location || "").toLowerCase().includes(q)
+                            )
+                            : rawList;
+
+                        return (
+                            <div className="space-y-3 flex-1 min-h-0 flex flex-col">
+                                {detailType === "present" && stats?.month_summary && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+                                            <div className="text-[10px] uppercase font-semibold text-muted-foreground">Total Days ({monthName})</div>
+                                            <div className="text-lg font-bold text-foreground">{stats.month_summary.days_in_month}</div>
+                                        </div>
+                                        <div className="rounded-lg border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 px-3 py-2">
+                                            <div className="text-[10px] uppercase font-semibold text-teal-700 dark:text-teal-300">Expected Present Days</div>
+                                            <div className="text-lg font-bold text-teal-800 dark:text-teal-200">{stats.month_summary.expected_working_days}</div>
+                                        </div>
+                                        <div className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+                                            <div className="text-[10px] uppercase font-semibold text-muted-foreground">Week Offs (Sundays)</div>
+                                            <div className="text-lg font-bold text-foreground">{stats.month_summary.week_offs}</div>
+                                        </div>
+                                        <div className="rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 px-3 py-2">
+                                            <div className="text-[10px] uppercase font-semibold text-indigo-700 dark:text-indigo-300">Holidays in {monthName}</div>
+                                            <div className="text-lg font-bold text-indigo-800 dark:text-indigo-200">{stats.month_summary.holidays}</div>
+                                        </div>
+                                    </div>
+                                )}
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="relative flex-1 max-w-xs">
+                                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                                        <Input
+                                            value={detailSearch}
+                                            onChange={(e) => setDetailSearch(e.target.value)}
+                                            placeholder="Search name, code, group..."
+                                            className="pl-8 h-8 text-xs"
+                                        />
+                                    </div>
+                                    <span className="text-xs text-muted-foreground font-medium">
+                                        Showing {filtered.length} of {rawList.length} employee(s)
+                                    </span>
+                                </div>
+
+                                <div className="overflow-y-auto border border-border rounded-lg flex-1">
+                                    <table className="w-full text-xs text-left border-collapse">
+                                        <thead className="bg-muted/60 sticky top-0 border-b border-border text-[11px] uppercase text-muted-foreground">
+                                            <tr>
+                                                <th className="p-2.5">S.No</th>
+                                                <th className="p-2.5">Code</th>
+                                                <th className="p-2.5">Name</th>
+                                                <th className="p-2.5">Group Name</th>
+                                                <th className="p-2.5">Location</th>
+                                                <th className="p-2.5">Designation</th>
+                                                {isCurrentMonth ? (
+                                                    <th className="p-2.5 text-center">Status</th>
+                                                ) : detailType === "present" ? (
+                                                    <>
+                                                        <th className="p-2.5 text-center">Present</th>
+                                                        <th className="p-2.5 text-center">Week Off</th>
+                                                        <th className="p-2.5 text-center">Holidays</th>
+                                                        <th className="p-2.5 text-center">Comp. Leave</th>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <th className="p-2.5 text-center">Absent</th>
+                                                        <th className="p-2.5 text-center">Half Day (Ded.)</th>
+                                                        <th className="p-2.5 text-center">Half Day (No Ded.)</th>
+                                                        <th className="p-2.5 text-center">Paid Leave</th>
+                                                        <th className="p-2.5 text-center">Unpaid Leave</th>
+                                                    </>
+                                                )}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border">
+                                            {filtered.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={11} className="p-6 text-center text-muted-foreground">
+                                                        No records found
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filtered.map((emp, idx) => (
+                                                    <tr key={emp.employee_id} className="hover:bg-muted/30">
+                                                        <td className="p-2.5 text-muted-foreground">{idx + 1}</td>
+                                                        <td className="p-2.5 font-mono font-semibold text-primary">{emp.employee_code}</td>
+                                                        <td className="p-2.5 font-medium">{emp.name}</td>
+                                                        <td className="p-2.5">{emp.group_name}</td>
+                                                        <td className="p-2.5 text-muted-foreground">{emp.location}</td>
+                                                        <td className="p-2.5 text-muted-foreground">{emp.designation}</td>
+                                                        {isCurrentMonth ? (
+                                                            <td className="p-2.5 text-center font-semibold">{emp.status}</td>
+                                                        ) : detailType === "present" ? (
+                                                            <>
+                                                                <td className="p-2.5 text-center font-bold text-teal-700">{emp.present_days ?? emp.days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-slate-700 dark:text-slate-300">{emp.wo_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-indigo-700 dark:text-indigo-400">{emp.hol_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-cyan-700 dark:text-cyan-400">{emp.cl_days ?? 0}</td>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <td className="p-2.5 text-center font-bold text-red-600">{emp.absent_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-amber-700">{emp.half_ded_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-lime-700 dark:text-lime-400">{emp.half_noded_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-blue-700 dark:text-blue-400">{emp.pl_days ?? 0}</td>
+                                                                <td className="p-2.5 text-center font-semibold text-orange-700 dark:text-orange-400">{emp.ul_days ?? 0}</td>
+                                                            </>
+                                                        )}
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

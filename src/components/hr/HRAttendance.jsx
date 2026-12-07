@@ -33,6 +33,7 @@ import {
     reopenHRAttendance,
     fetchHRDesignations,
     fetchHRLocations,
+    fetchHRGroups,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,6 +132,7 @@ const DEFAULT_ATTENDANCE_WIDTHS = {
     code: 90,
     designation: 140,
     location: 110,
+    group_name: 120,
     day: 32,
     p: 38,
     tr: 38,
@@ -192,6 +194,7 @@ export default function HRAttendance() {
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [selectedDesignation, setSelectedDesignation] = useState("all");
     const [selectedLocation, setSelectedLocation] = useState("all");
+    const [selectedGroup, setSelectedGroup] = useState("all");
     const [searchTerm, setSearchTerm] = useState("");
 
     const [selectedCell, setSelectedCell] = useState(null);
@@ -218,13 +221,14 @@ export default function HRAttendance() {
     const [savingOT, setSavingOT] = useState(false);
 
     const { data: attendanceData, isLoading } = useQuery({
-        queryKey: ["hr-attendance", selectedMonth, selectedYear, selectedDesignation, selectedLocation, searchTerm],
+        queryKey: ["hr-attendance", selectedMonth, selectedYear, selectedDesignation, selectedLocation, selectedGroup, searchTerm],
         queryFn: () =>
             fetchHRAttendance({
                 month: selectedMonth,
                 year: selectedYear,
                 designation: selectedDesignation === "all" ? undefined : selectedDesignation,
                 location: selectedLocation === "all" ? undefined : selectedLocation,
+                group_name: selectedGroup === "all" ? undefined : selectedGroup,
                 search: searchTerm || undefined,
             }),
     });
@@ -240,6 +244,12 @@ export default function HRAttendance() {
         queryFn: fetchHRLocations,
     });
     const locations = useMemo(() => (Array.isArray(rawLocations) ? rawLocations : []), [rawLocations]);
+
+    const { data: rawGroups = [] } = useQuery({
+        queryKey: ["hr-groups"],
+        queryFn: fetchHRGroups,
+    });
+    const hrGroups = useMemo(() => (Array.isArray(rawGroups) ? rawGroups : []), [rawGroups]);
 
     const daysInMonth = attendanceData?.days_in_month || new Date(selectedYear, selectedMonth, 0).getDate();
     const isClosed = Boolean(attendanceData?.is_closed);
@@ -262,6 +272,7 @@ export default function HRAttendance() {
             case "code": return emp.employee_code || "";
             case "designation": return emp.designation || "";
             case "location": return emp.location || "";
+            case "group_name": return emp.group_name || "";
             case "present_days": {
                 return String(calculatePresentDays(s));
             }
@@ -273,7 +284,7 @@ export default function HRAttendance() {
     }, [daysInMonth]);
 
     const columnUniqueValues = useMemo(() => {
-        const keys = ["name", "code", "designation", "location", "present_days", "attendance_pct"];
+        const keys = ["name", "code", "designation", "location", "group_name", "present_days", "attendance_pct"];
         const map = {};
         keys.forEach((k) => {
             const set = new Set();
@@ -330,6 +341,7 @@ export default function HRAttendance() {
             (widths.code || 90) +
             (widths.designation || 140) +
             (widths.location || 110) +
+            (widths.group_name || 120) +
             daysInMonth * (widths.day || 32) +
             (widths.p || 38) +
             (widths.tr || 38) +
@@ -582,6 +594,7 @@ export default function HRAttendance() {
             "Employee Name",
             "Designation",
             "Location",
+            "Group Name",
             ...Array.from({ length: daysInMonth }, (_, i) => `Day ${i + 1}`),
             "Present (P)",
             "Travel (TR)",
@@ -608,6 +621,7 @@ export default function HRAttendance() {
                 `"${emp.name}"`,
                 `"${emp.designation || ""}"`,
                 `"${emp.location || ""}"`,
+                `"${emp.group_name || ""}"`,
                 ...daysValues,
                 s.P || 0,
                 s.TR || 0,
@@ -740,8 +754,8 @@ export default function HRAttendance() {
                 </div>
             </div>
 
-            {/* Filter Controls: Month, Year, Designation, Location, Search */}
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-5 bg-card p-3 rounded-xl border border-border shadow-xs text-xs">
+            {/* Filter Controls: Month, Year, Designation, Location, Group Name, Search */}
+            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-6 bg-card p-3 rounded-xl border border-border shadow-xs text-xs">
                 <div>
                     <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Month</label>
                     <select
@@ -764,7 +778,7 @@ export default function HRAttendance() {
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
                         className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                     >
-                        {[2024, 2025, 2026, 2027, 2028, 2029, 2030].map((y) => (
+                        {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
                             <option key={y} value={y}>
                                 {y}
                             </option>
@@ -799,6 +813,22 @@ export default function HRAttendance() {
                         {locations.map((loc) => (
                             <option key={loc} value={loc}>
                                 {loc}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                <div>
+                    <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">Group Name</label>
+                    <select
+                        value={selectedGroup}
+                        onChange={(e) => setSelectedGroup(e.target.value)}
+                        className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
+                    >
+                        <option value="all">All Groups</option>
+                        {hrGroups.map((g) => (
+                            <option key={g.id} value={g.name}>
+                                {g.name}
                             </option>
                         ))}
                     </select>
@@ -915,15 +945,34 @@ export default function HRAttendance() {
                                 </ResizableHeader>
 
                                 <ResizableHeader
-                                    label="Office Location"
+                                    label="Location"
                                     width={widths.location}
                                     onResizeStart={startResize("location", 70, 250)}
                                     className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700"
                                 >
                                     <ColumnFilterDropdown
-                                        label="Office Location"
+                                        label="Location"
                                         colKey="location"
                                         allValues={columnUniqueValues.location || []}
+                                        activeFilters={colFilters}
+                                        setActiveFilters={setColFilters}
+                                        sortKey={sortKey}
+                                        sortDir={sortDir}
+                                        onSort={handleColSort}
+                                        align="left"
+                                    />
+                                </ResizableHeader>
+
+                                <ResizableHeader
+                                    label="Group Name"
+                                    width={widths.group_name}
+                                    onResizeStart={startResize("group_name", 70, 250)}
+                                    className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 border-r border-slate-200 dark:border-slate-700"
+                                >
+                                    <ColumnFilterDropdown
+                                        label="Group Name"
+                                        colKey="group_name"
+                                        allValues={columnUniqueValues.group_name || []}
                                         activeFilters={colFilters}
                                         setActiveFilters={setColFilters}
                                         sortKey={sortKey}
@@ -1105,14 +1154,14 @@ export default function HRAttendance() {
                         <tbody className="divide-y divide-border/60">
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 19} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 20} className="p-8 text-center text-muted-foreground">
                                         <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
                                         <p className="mt-2 text-xs">Loading attendance register...</p>
                                     </td>
                                 </tr>
                             ) : processedEmployees.length === 0 ? (
                                 <tr>
-                                    <td colSpan={daysInMonth + 19} className="p-8 text-center text-muted-foreground">
+                                    <td colSpan={daysInMonth + 20} className="p-8 text-center text-muted-foreground">
                                         <CalendarCheck className="mx-auto h-8 w-8 text-muted-foreground/40" />
                                         <p className="mt-2 text-sm font-semibold text-foreground">No active employees found</p>
                                         <p className="text-xs text-muted-foreground">
@@ -1225,6 +1274,22 @@ export default function HRAttendance() {
                                                 )}
                                             >
                                                 {emp.location || "—"}
+                                            </td>
+
+                                            <td
+                                                style={{
+                                                    width: widths.group_name,
+                                                    minWidth: widths.group_name,
+                                                    maxWidth: widths.group_name,
+                                                }}
+                                                className={cn(
+                                                    "p-2 truncate font-medium",
+                                                    isInactive
+                                                        ? "bg-red-50/90 text-red-900/80 dark:bg-red-950/60 dark:text-red-200/80"
+                                                        : "text-foreground"
+                                                )}
+                                            >
+                                                {emp.group_name || "—"}
                                             </td>
 
                                             {Array.from({ length: daysInMonth }, (_, i) => {

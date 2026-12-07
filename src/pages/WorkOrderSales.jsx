@@ -206,7 +206,8 @@ const WorkOrderSales = () => {
     const [manualInvoiceNumber, setManualInvoiceNumber] = useState("");
     const [invoiceDate, setInvoiceDate] = useState("");
     const [invoiceSuffix, setInvoiceSuffix] = useState(() => localStorage.getItem("woInvoiceSuffix") || "/26");
-    const [dispatchedThrough, setDispatchedThrough] = useState("");
+    const [billPeriodFrom, setBillPeriodFrom] = useState("");
+    const [billPeriodTo, setBillPeriodTo] = useState("");
     const [buyersOrderNo, setBuyersOrderNo] = useState("");
     const [paymentTerms, setPaymentTerms] = useState("");
     const [hsnCode, setHsnCode] = useState("");
@@ -227,7 +228,8 @@ const WorkOrderSales = () => {
     const [editInvoiceNumber, setEditInvoiceNumber] = useState("");
     const [editInvoiceDate, setEditInvoiceDate] = useState("");
     const [editInvoiceSuffix, setEditInvoiceSuffix] = useState("");
-    const [editDispatchedThrough, setEditDispatchedThrough] = useState("");
+    const [editBillPeriodFrom, setEditBillPeriodFrom] = useState("");
+    const [editBillPeriodTo, setEditBillPeriodTo] = useState("");
     const [editBuyersOrderNo, setEditBuyersOrderNo] = useState("");
     const [editDispatchFrom, setEditDispatchFrom] = useState("");
     const [editShipTo, setEditShipTo] = useState("");
@@ -378,7 +380,8 @@ const WorkOrderSales = () => {
         setBillTo(""); // Leave empty as requested (don't fill name here)
         setManualInvoiceNumber("");
         setInvoiceDate("");
-        setDispatchedThrough("");
+        setBillPeriodFrom("");
+        setBillPeriodTo("");
         setBuyersOrderNo("");
         setPaymentTerms("");
         setHsnCode("");
@@ -689,6 +692,14 @@ const WorkOrderSales = () => {
             toast.error("Invoice Number is mandatory. Please enter Invoice Number.");
             return;
         }
+        if (!billPeriodFrom || !billPeriodTo) {
+            toast.error("Bill Period (From and To dates) is mandatory.");
+            return;
+        }
+        if (billPeriodFrom > billPeriodTo) {
+            toast.error("Bill Period 'From' date cannot be after 'To' date.");
+            return;
+        }
 
         const subtotal = dispatchItems.reduce((acc, item) => acc + item.subtotal, 0);
         let gst_amount = dispatchItems.reduce((acc, item) => acc + item.gst_amount, 0);
@@ -719,7 +730,8 @@ const WorkOrderSales = () => {
                 dispatch_from: dispatchFrom || null,
                 ship_to: shipTo || null,
                 bill_to: billTo || null,
-                dispatched_through: dispatchedThrough || null,
+                bill_period_from: billPeriodFrom || null,
+                bill_period_to: billPeriodTo || null,
                 buyers_order_no: buyersOrderNo || null,
                 payment_terms: paymentTerms || null,
                 hsn_code: hsnCode || null,
@@ -886,7 +898,8 @@ const WorkOrderSales = () => {
                     dispatch_from: dispatchFrom || null,
                     ship_to: woData.site_location || null,
                     bill_to: null,
-                    dispatched_through: null,
+                    bill_period_from: null,
+                    bill_period_to: null,
                     buyers_order_no: null,
                     payment_terms: null,
                     hsn_code: null,
@@ -940,7 +953,8 @@ const WorkOrderSales = () => {
         setEditInvoiceDate(sale.invoice_date || "");
         setEditInvoiceSuffix(parsed.suffix);
         setEditBuyersOrderNo(sale.buyers_order_no || "");
-        setEditDispatchedThrough(sale.dispatched_through || "");
+        setEditBillPeriodFrom(sale.bill_period_from ? String(sale.bill_period_from).slice(0, 10) : "");
+        setEditBillPeriodTo(sale.bill_period_to ? String(sale.bill_period_to).slice(0, 10) : "");
         setEditDispatchFrom(sale.dispatch_from || "");
         setEditShipTo(sale.ship_to || "");
         setEditBillTo(sale.bill_to || "");
@@ -1021,6 +1035,14 @@ const WorkOrderSales = () => {
             toast.error("Invoice Number is mandatory. Please enter Invoice Number.");
             return;
         }
+        if (!editBillPeriodFrom || !editBillPeriodTo) {
+            toast.error("Bill Period (From and To dates) is mandatory.");
+            return;
+        }
+        if (editBillPeriodFrom > editBillPeriodTo) {
+            toast.error("Bill Period 'From' date cannot be after 'To' date.");
+            return;
+        }
 
         try {
             await updateMutation.mutateAsync({
@@ -1061,7 +1083,8 @@ const WorkOrderSales = () => {
                     })(),
                     invoice_number: buildInvoiceStr(editInvoiceNumber, editInvoiceSuffix, "JbenggJW-") || null,
                     invoice_date: editInvoiceDate || null,
-                    dispatched_through: editDispatchedThrough || null,
+                    bill_period_from: editBillPeriodFrom || null,
+                    bill_period_to: editBillPeriodTo || null,
                     buyers_order_no: editBuyersOrderNo || null,
                     dispatch_from: editDispatchFrom || null,
                     ship_to: editShipTo || null,
@@ -1363,15 +1386,28 @@ const WorkOrderSales = () => {
                                     </div>
                                 </div>
 
-                                {/* 4. Dispatched Through */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border">
-                                    <div className="space-y-1">
-                                        <Label>Dispatched Through (Manual)</Label>
-                                        <Input
-                                            placeholder="Enter courier/transport name"
-                                            value={dispatchedThrough}
-                                            onChange={(e) => setDispatchedThrough(e.target.value)}
-                                        />
+                                {/* 4. Bill Period */}
+                                <div className="space-y-2 pt-2 border-t border-border">
+                                    <Label>Bill Period <span className="text-red-500">*</span></Label>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="space-y-1">
+                                            <Label className="text-xs text-muted-foreground">From <span className="text-red-500">*</span></Label>
+                                            <Input
+                                                type="date"
+                                                required
+                                                value={billPeriodFrom}
+                                                onChange={(e) => setBillPeriodFrom(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <Label className="text-xs text-muted-foreground">To <span className="text-red-500">*</span></Label>
+                                            <Input
+                                                type="date"
+                                                required
+                                                value={billPeriodTo}
+                                                onChange={(e) => setBillPeriodTo(e.target.value)}
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 
@@ -1749,11 +1785,26 @@ const WorkOrderSales = () => {
                                 </div>
                             </div>
 
-                            {/* 4. Dispatched Through */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border">
-                                <div className="space-y-1">
-                                    <Label>Dispatched Through</Label>
-                                    <Input value={editDispatchedThrough} onChange={(e) => setEditDispatchedThrough(e.target.value)} />
+                            {/* 4. Bill Period */}
+                            <div className="space-y-2 pt-2 border-t border-border">
+                                <Label>Bill Period <span className="text-red-500">*</span></Label>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="space-y-1">
+                                        <Label className="text-xs text-muted-foreground">From <span className="text-red-500">*</span></Label>
+                                        <Input
+                                            type="date"
+                                            value={editBillPeriodFrom}
+                                            onChange={(e) => setEditBillPeriodFrom(e.target.value)}
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-xs text-muted-foreground">To <span className="text-red-500">*</span></Label>
+                                        <Input
+                                            type="date"
+                                            value={editBillPeriodTo}
+                                            onChange={(e) => setEditBillPeriodTo(e.target.value)}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
@@ -1988,7 +2039,19 @@ const WorkOrderSales = () => {
                                 <Field label="Dispatch From" value={viewSale.dispatch_from} full />
                                 <Field label="Ship To" value={viewSale.ship_to} full />
                                 <Field label="Bill To" value={viewSale.bill_to} full />
-                                <Field label="Dispatched Through" value={viewSale.dispatched_through} full />
+                                <Field
+                                    label="Bill Period"
+                                    value={
+                                        viewSale.bill_period_from && viewSale.bill_period_to
+                                            ? `${fmtDate(viewSale.bill_period_from)} - ${fmtDate(viewSale.bill_period_to)}`
+                                            : viewSale.bill_period_from
+                                                ? `From ${fmtDate(viewSale.bill_period_from)}`
+                                                : viewSale.bill_period_to
+                                                    ? `To ${fmtDate(viewSale.bill_period_to)}`
+                                                    : "—"
+                                    }
+                                    full
+                                />
                             </div>
                             <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-4">
                                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Item Details</p>
@@ -2295,7 +2358,18 @@ const WorkOrderSales = () => {
                                     <Field label="Subtotal" value={inr(sale.subtotal)} />
                                     <Field label="Total GST" value={inr(sale.gst_amount)} />
                                     <Field label="Freight" value={inr(sale.freight)} />
-                                    <Field label="Dispatched Through" value={sale.dispatched_through} />
+                                    <Field
+                                        label="Bill Period"
+                                        value={
+                                            sale.bill_period_from && sale.bill_period_to
+                                                ? `${fmtDate(sale.bill_period_from)} - ${fmtDate(sale.bill_period_to)}`
+                                                : sale.bill_period_from
+                                                    ? `From ${fmtDate(sale.bill_period_from)}`
+                                                    : sale.bill_period_to
+                                                        ? `To ${fmtDate(sale.bill_period_to)}`
+                                                        : "—"
+                                        }
+                                    />
                                     <Field label="HSN/SAC" value={sale.hsn_code} />
 
                                 </div>

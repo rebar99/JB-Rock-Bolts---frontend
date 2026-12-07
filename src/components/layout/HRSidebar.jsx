@@ -51,7 +51,7 @@ function SidebarContent({ slug, navigate, isAdmin, onClose }) {
             {/* Navigation Menu */}
             <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-1">
                 <p className="px-3 pb-2 text-[10px] uppercase tracking-widest text-sidebar-foreground/50">Main Menu</p>
-                {menu.map(([label, target, Icon]) => {
+                {(isAdmin ? menu : menu.filter(([, target]) => target === "" || target === "attendance")).map(([label, target, Icon]) => {
                     const isActive = target === "" ? (!slug || slug === "dashboard") : slug === target;
                     return (
                         <button
@@ -117,7 +117,7 @@ export default function HRSidebar() {
     const pathParts = location.pathname.split("/");
     const slug = pathParts[2] || "";
     const role = applicationRole("hr");
-    const isAdmin = user?.is_super_admin || user?.is_admin || role === "admin";
+    const isAdmin = Boolean(user?.is_super_admin || role === "admin");
     const [mobileOpen, setMobileOpen] = useState(false);
 
     return (
