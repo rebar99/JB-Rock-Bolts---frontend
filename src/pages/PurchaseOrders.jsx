@@ -22,7 +22,7 @@ import {
     deletePurchaseOrder, bulkDeletePurchaseOrders, fetchPurchaseOrder, openPODocument,
     createClient, createProject, fetchProjects, uploadPOFile, fetchItemMasterList,
     exportPurchaseOrders, importPurchaseOrders, shortClosePurchaseOrder, fetchPOFulfillmentSummary,
-    fetchClients, mergeClients, deleteClient, deleteProject, mergeProjects, increasePOQuantity,
+    fetchClients, updateClient, mergeClients, deleteClient, deleteProject, updateProject, mergeProjects, increasePOQuantity,
     resolveFileUrl
 } from "@/lib/api";
 import { ArrowLeft, Pencil, Plus, Search, Trash2, Eye, FileText, Package, Truck, Clock, Printer, X, UploadCloud, Download, Upload, Settings } from "lucide-react";
@@ -246,6 +246,9 @@ const PurchaseOrders = () => {
     const [mergeType, setMergeType] = useState("client"); // "client" | "project"
     const [mergeOpen, setMergeOpen] = useState(false);
     const [mergeData, setMergeData] = useState({ masterId: "", duplicateId: "" });
+    const [editTarget, setEditTarget] = useState(null); // null | "master" | "duplicate"
+    const [editName, setEditName] = useState("");
+    const [editLocation, setEditLocation] = useState("");
     
     const { data: fullProjects = [] } = useQuery({
         queryKey: ["all-projects-for-merge"],
@@ -269,8 +272,79 @@ const PurchaseOrders = () => {
             invalidate();
             qc.invalidateQueries({ queryKey: ["constants"] });
             qc.invalidateQueries({ queryKey: ["projects"] });
+            qc.invalidateQueries({ queryKey: ["all-projects-for-merge"] });
         }
     });
+
+    const updateClientMutation = useMutation({
+        mutationFn: ({ id, body }) => updateClient(id, { ...body, updated_by: getCurrentUser() }),
+        onSuccess: () => {
+            invalidate();
+            qc.invalidateQueries({ queryKey: ["constants"] });
+            qc.invalidateQueries({ queryKey: ["clients"] });
+            qc.invalidateQueries({ queryKey: ["client-stats"] });
+        }
+    });
+
+    const updateProjectMutation = useMutation({
+        mutationFn: ({ id, body }) => updateProject(id, { ...body, updated_by: getCurrentUser() }),
+        onSuccess: () => {
+            invalidate();
+            qc.invalidateQueries({ queryKey: ["constants"] });
+            qc.invalidateQueries({ queryKey: ["projects"] });
+            qc.invalidateQueries({ queryKey: ["all-projects-for-merge"] });
+        }
+    });
+
+    const startEditTarget = (target) => {
+        const targetId = target === "master" ? mergeData.masterId : mergeData.duplicateId;
+        if (!targetId) return;
+        if (mergeType === "client") {
+            const client = fullClients.find((c) => c.id.toString() === targetId);
+            if (!client) return;
+            setEditName(client.name || "");
+            setEditLocation(client.location || "");
+        } else {
+            const project = fullProjects.find((p) => p.id.toString() === targetId);
+            if (!project) return;
+            setEditName(project.name || "");
+            setEditLocation("");
+        }
+        setEditTarget(target);
+    };
+
+    const handleSaveEdit = async () => {
+        const targetId = editTarget === "master" ? mergeData.masterId : mergeData.duplicateId;
+        if (!targetId) return;
+        const trimmedName = editName.trim();
+        if (!trimmedName) {
+            toast.error(`${mergeType === "client" ? "Client" : "Project"} name cannot be empty.`);
+            return;
+        }
+        try {
+            if (mergeType === "client") {
+                const trimmedLoc = editLocation.trim();
+                if (!trimmedLoc) {
+                    toast.error("Client location cannot be empty.");
+                    return;
+                }
+                await updateClientMutation.mutateAsync({
+                    id: parseInt(targetId),
+                    body: { name: trimmedName, location: trimmedLoc },
+                });
+                toast.success("Client updated successfully");
+            } else {
+                await updateProjectMutation.mutateAsync({
+                    id: parseInt(targetId),
+                    body: { name: trimmedName },
+                });
+                toast.success("Project updated successfully");
+            }
+            setEditTarget(null);
+        } catch (e) {
+            toast.error(e.message || `Failed to update ${mergeType}`);
+        }
+    };
 
     const handleMerge = async () => {
         if (!mergeData.masterId || !mergeData.duplicateId) return;
@@ -1708,13 +1782,13 @@ const PurchaseOrders = () => {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={mergeOpen} onOpenChange={setMergeOpen}>
+            <Dialog open={mergeOpen} onOpenChange={(open) => { setMergeOpen(open); if (!open) setEditTarget(null); }}>
                 <DialogContent className="max-w-sm">
                     <DialogHeader><DialogTitle>Merge Duplicates</DialogTitle></DialogHeader>
                     <div className="space-y-4 py-2">
                         <div className="space-y-1">
                             <Label>Merge Type</Label>
-                            <Select value={mergeType} onValueChange={(v) => { setMergeType(v); setMergeData({ masterId: "", duplicateId: "" }); }}>
+                            <Select value={mergeType} onValueChange={(v) => { setMergeType(v); setMergeData({ masterId: "", duplicateId: "" }); setEditTarget(null); }}>
                                 <SelectTrigger><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="client">Clients</SelectItem>
@@ -1724,8 +1798,15 @@ const PurchaseOrders = () => {
                         </div>
                         <p className="text-sm text-muted-foreground">Select the correct {mergeType} to keep, and the duplicate one to merge and delete.</p>
                         <div className="space-y-1">
-                            <Label>Master {mergeType === 'client' ? 'Client' : 'Project'} (Keep)</Label>
-                            <Select value={mergeData.masterId} onValueChange={(v) => setMergeData({ ...mergeData, masterId: v })}>
+                            <div className="flex items-center justify-between">
+                                <Label>Master {mergeType === 'client' ? 'Client' : 'Project'} (Keep)</Label>
+                                {mergeData.masterId && (
+                                    <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary" onClick={() => startEditTarget("master")}>
+                                        <Pencil className="h-3 w-3 mr-1" /> Edit
+                                    </Button>
+                                )}
+                            </div>
+                            <Select value={mergeData.masterId} onValueChange={(v) => { setMergeData({ ...mergeData, masterId: v }); if (editTarget === "master") setEditTarget(null); }}>
                                 <SelectTrigger><SelectValue placeholder={`Select master ${mergeType}...`} /></SelectTrigger>
                                 <SelectContent>
                                     {mergeType === 'client' 
@@ -1736,8 +1817,15 @@ const PurchaseOrders = () => {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label>Duplicate {mergeType === 'client' ? 'Client' : 'Project'} (Merge & Delete)</Label>
-                            <Select value={mergeData.duplicateId} onValueChange={(v) => setMergeData({ ...mergeData, duplicateId: v })}>
+                            <div className="flex items-center justify-between">
+                                <Label>Duplicate {mergeType === 'client' ? 'Client' : 'Project'} (Merge & Delete)</Label>
+                                {mergeData.duplicateId && (
+                                    <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary" onClick={() => startEditTarget("duplicate")}>
+                                        <Pencil className="h-3 w-3 mr-1" /> Edit
+                                    </Button>
+                                )}
+                            </div>
+                            <Select value={mergeData.duplicateId} onValueChange={(v) => { setMergeData({ ...mergeData, duplicateId: v }); if (editTarget === "duplicate") setEditTarget(null); }}>
                                 <SelectTrigger><SelectValue placeholder={`Select duplicate ${mergeType}...`} /></SelectTrigger>
                                 <SelectContent>
                                     {mergeType === 'client' 
@@ -1747,6 +1835,47 @@ const PurchaseOrders = () => {
                                 </SelectContent>
                             </Select>
                         </div>
+                        {editTarget && (
+                            <div className="rounded-md border border-border bg-muted/40 p-3 space-y-2.5">
+                                <div className="text-xs font-semibold text-foreground">
+                                    Edit {editTarget === "master" ? "Master" : "Duplicate"} {mergeType === "client" ? "Client" : "Project"}
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-xs">{mergeType === "client" ? "Client Name" : "Project Name"}</Label>
+                                    <Input
+                                        value={editName}
+                                        onChange={(e) => setEditName(e.target.value)}
+                                        placeholder={`Enter ${mergeType} name...`}
+                                        className="h-8 text-sm"
+                                    />
+                                </div>
+                                {mergeType === "client" && (
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Location</Label>
+                                        <Input
+                                            value={editLocation}
+                                            onChange={(e) => setEditLocation(e.target.value)}
+                                            placeholder="Enter location..."
+                                            className="h-8 text-sm"
+                                        />
+                                    </div>
+                                )}
+                                <div className="flex justify-end gap-2 pt-1">
+                                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setEditTarget(null)}>
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        className="h-7 text-xs"
+                                        onClick={handleSaveEdit}
+                                        disabled={updateClientMutation.isPending || updateProjectMutation.isPending}
+                                    >
+                                        {(updateClientMutation.isPending || updateProjectMutation.isPending) ? "Saving..." : "Save"}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
                     </div>
                     <DialogFooter className="flex items-center sm:justify-between w-full">
                         <Button variant="destructive" onClick={handleDelete} className="mr-auto">Delete Only</Button>

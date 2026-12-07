@@ -414,6 +414,7 @@ export const deleteProduct = (id) => del(`/api/inventory/${id}`);
 export const fetchClients = (params) => get("/api/clients", { limit: 10000, ...params });
 export const fetchClientStats = () => get("/api/clients/stats");
 export const createClient = (body) => post("/api/clients", body);
+export const updateClient = (id, body) => put(`/api/clients/${id}`, body);
 export const mergeClients = (body) => post("/api/clients/merge", body);
 export const deleteClient = (id, deletedBy) => del(`/api/clients/${id}`, deletedBy ? { deleted_by: deletedBy } : undefined);
 export const fetchProjects = (params) => get("/api/projects", { limit: 10000, ...params });
@@ -722,6 +723,7 @@ export const deleteCompanyAddress = (id) => del(`/api/company-addresses/${id}`);
 export const setCompanyAddressDefault = (id) => post(`/api/company-addresses/${id}/set-default`);
 
 export const deleteProject = (id, deletedBy) => del(`/api/projects/${id}`, deletedBy ? { deleted_by: deletedBy } : undefined);
+export const updateProject = (id, body) => put(`/api/projects/${id}`, body);
 export const mergeProjects = (body) => post("/api/projects/merge", body);
 
 export const increasePOQuantity = async (id, data) => {
