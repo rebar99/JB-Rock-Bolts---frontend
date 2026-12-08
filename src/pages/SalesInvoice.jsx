@@ -434,8 +434,8 @@ const SalesInvoice = () => {
         setPaymentNote("");
         setInvoiceUrl("");
         setEWayBillUrl("");
-        setShipTo(po?.location || "");
-        setBillTo(""); // Leave empty as requested (don't fill name here)
+        setShipTo(po?.ship_to || po?.location || "");
+        setBillTo(po?.bill_to || "");
         setManualInvoiceNumber("");
         setInvoiceDate(new Date().toISOString().split('T')[0]);
         setDispatchedThrough("");
@@ -1033,8 +1033,8 @@ const SalesInvoice = () => {
                     e_way_bill_url: grand_total >= 50000 ? (eWayBillUrl || null) : null,
                     invoice_number: buildInvoiceStr(manualInvoiceNumber, invoiceSuffix, "Jbengg-") || null,
                     dispatch_from: dispatchFrom || null,
-                    ship_to: poData.location || null,
-                    bill_to: null,
+                    ship_to: poData.ship_to || poData.location || null,
+                    bill_to: poData.bill_to || null,
                     dispatched_through: null,
                     e_way_bill_no: grand_total >= 50000 ? (eWayBillNo || null) : null,
                     buyers_order_no: null,

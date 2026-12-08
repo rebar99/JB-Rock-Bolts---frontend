@@ -376,8 +376,8 @@ const WorkOrderSales = () => {
         setPaymentStatus("Pending");
         setPaymentNote("");
         setInvoiceUrl("");
-        setShipTo(wo?.site_location || "");
-        setBillTo(""); // Leave empty as requested (don't fill name here)
+        setShipTo(wo?.ship_to || wo?.site_location || "");
+        setBillTo(wo?.bill_to || "");
         setManualInvoiceNumber("");
         setInvoiceDate("");
         setBillPeriodFrom("");
@@ -896,8 +896,8 @@ const WorkOrderSales = () => {
                     invoice_number: buildInvoiceStr(manualInvoiceNumber, invoiceSuffix, "JbenggJW-") || null,
                     invoice_date: invoiceDate || null,
                     dispatch_from: dispatchFrom || null,
-                    ship_to: woData.site_location || null,
-                    bill_to: null,
+                    ship_to: woData.ship_to || woData.site_location || null,
+                    bill_to: woData.bill_to || null,
                     bill_period_from: null,
                     bill_period_to: null,
                     buyers_order_no: null,
@@ -2391,34 +2391,6 @@ const WorkOrderSales = () => {
                                     <Button size="xs" variant="outline" className="border-slate-900 text-slate-900 hover:bg-slate-50" onClick={() => downloadWOInvoiceDocument(sale.id)}>
                                         <Download className="h-3 w-3 mr-1" /> Download Invoice
                                     </Button>
-                                    {(() => {
-                                        const hasValidChallan = (url) => {
-                                            if (!url) return false;
-                                            return url.split(";").filter(u => u && u.trim() !== "").length > 0;
-                                        };
-
-                                        const currentSaleHasChallan = hasValidChallan(sale.delivery_challan_url);
-
-                                        let finalBtnClass = "bg-red-600 border-red-600 text-white hover:bg-red-700"; // Default: Red (No challan)
-
-                                        if (currentSaleHasChallan) {
-                                            finalBtnClass = "bg-green-600 border-green-600 text-white hover:bg-green-700"; // Green: Challan uploaded
-                                        }
-
-                                        return (
-                                            <Button
-                                                size="xs"
-                                                className={finalBtnClass}
-                                                onClick={() => {
-                                                    setMarkDeliveredTarget(sale);
-                                                    setDeliveryChallanUrl(sale.delivery_challan_url || "");
-                                                    setMarkDeliveredOpen(true);
-                                                }}
-                                            >
-                                                <CheckCircle className="h-3 w-3 mr-1" /> Mark Delivered
-                                            </Button>
-                                        );
-                                    })()}
                                     {PAYMENT_STATUS.filter((s) => s !== sale.payment_status).map((s) => (
                                         <Button key={s} size="xs" variant="outline" className="border-slate-900 text-slate-900 hover:bg-slate-50" onClick={() => handlePaymentUpdate(sale.id, s)}>
                                             <CreditCard className="h-3 w-3 mr-1" /> Mark {s}

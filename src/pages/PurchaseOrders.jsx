@@ -48,6 +48,8 @@ const empty = () => ({
     poNumber: "",
     poDate: new Date().toISOString().slice(0, 10),
     validityDate: new Date().toISOString().slice(0, 10),
+    shipTo: "",
+    billTo: "",
     gst: "18", freight: 0,
     freight_gst_type: "Without GST",
     project: "",
@@ -552,6 +554,8 @@ const PurchaseOrders = () => {
             project: o.project || "",
             paymentTerms: o.payment_terms || "",
             validityDate: isoToDateInput(o.validity_date),
+            shipTo: o.ship_to || "",
+            billTo: o.bill_to || "",
             fileUrl: o.file_url || "",
             remark: o.remark || "",
             lineItems: li,
@@ -756,6 +760,8 @@ const PurchaseOrders = () => {
             freight_gst_type: form.freight_gst_type || "Without GST",
             payment_terms: form.paymentTerms || null,
             validity_date: form.validityDate ? new Date(form.validityDate).toISOString() : null,
+            ship_to: form.shipTo || null,
+            bill_to: form.billTo || null,
             file_url: form.fileUrl || null,
             remark: form.remark || null,
             created_by: getCurrentUser(),
@@ -966,6 +972,26 @@ const PurchaseOrders = () => {
                             <div className="space-y-2">
                                 <Label>PO Validity Date</Label>
                                 <Input type="date" value={form.validityDate} onChange={(e) => set("validityDate", e.target.value)} />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Ship To (Delivery Address)</Label>
+                                <Textarea
+                                    rows={2}
+                                    value={form.shipTo}
+                                    onChange={(e) => set("shipTo", e.target.value)}
+                                    placeholder="Enter delivery address"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Bill To (Billing Address)</Label>
+                                <Textarea
+                                    rows={2}
+                                    value={form.billTo}
+                                    onChange={(e) => set("billTo", e.target.value)}
+                                    placeholder="Enter billing address"
+                                />
                             </div>
 
                             <div className="space-y-3 sm:col-span-2">
@@ -1396,6 +1422,16 @@ const PurchaseOrders = () => {
                             <div className="space-y-2">
                                 <Label>PO Validity Date</Label>
                                 <Input type="date" value={viewing.validity_date ? isoToDateInput(viewing.validity_date) : ""} disabled className="opacity-100" />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Ship To (Delivery Address)</Label>
+                                <Textarea value={viewing.ship_to || ""} disabled rows={2} placeholder="—" className="opacity-100" />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>Bill To (Billing Address)</Label>
+                                <Textarea value={viewing.bill_to || ""} disabled rows={2} placeholder="—" className="opacity-100" />
                             </div>
 
                             {/* Items */}
