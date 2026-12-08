@@ -77,6 +77,9 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                     issued: 0,
                     available: 0,
                     totalValue: 0,
+                    inStockCount: 0,
+                    lowStockCount: 0,
+                    outOfStockCount: 0,
                     hasOutOfStock: false,
                     hasLowStock: false,
                 });
@@ -88,8 +91,15 @@ export default function StoreReports({ inventory = [], orders = [] }) {
             g.issued += Number(item.issued_quantity || 0);
             g.available += Number(item.available_quantity || 0);
             g.totalValue += Number(item.remaining_stock_amount || 0);
-            if (item.status === "Out of Stock") g.hasOutOfStock = true;
-            if (item.status === "Low Stock") g.hasLowStock = true;
+            if (item.status === "Out of Stock") {
+                g.hasOutOfStock = true;
+                g.outOfStockCount += 1;
+            } else if (item.status === "Low Stock") {
+                g.hasLowStock = true;
+                g.lowStockCount += 1;
+            } else {
+                g.inStockCount += 1;
+            }
         });
 
         return Array.from(map.values()).map(g => ({
@@ -273,7 +283,7 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Issued</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Available</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Available Value</th>
-                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Overall Status</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center min-w-[230px]">Overall Status</th>
                                             <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">Actions</th>
                                         </tr>
                                     </thead>
@@ -308,7 +318,20 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                                         <td className="px-4 py-3.5 text-right font-bold text-emerald-700">{qty(group.available)}</td>
                                                         <td className="px-4 py-3.5 text-right font-bold text-slate-900">{money(group.totalValue)}</td>
                                                         <td className="px-4 py-3.5 text-center">
-                                                            <Status value={group.status} />
+                                                            <div className="flex flex-col items-center gap-1">
+                                                                <Status value={group.status} />
+                                                                <div className="flex flex-wrap items-center justify-center gap-1 text-[9.5px] font-medium leading-tight">
+                                                                    <span className="whitespace-nowrap rounded border border-emerald-200/80 bg-emerald-50 px-1 py-0.5 text-emerald-700">
+                                                                        In Stock: {group.inStockCount}
+                                                                    </span>
+                                                                    <span className="whitespace-nowrap rounded border border-amber-200/80 bg-amber-50 px-1 py-0.5 text-amber-700">
+                                                                        Low Stock: {group.lowStockCount}
+                                                                    </span>
+                                                                    <span className="whitespace-nowrap rounded border border-rose-200/80 bg-rose-50 px-1 py-0.5 text-rose-700">
+                                                                        Out of Stock: {group.outOfStockCount}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
                                                         </td>
                                                         <td className="px-4 py-3 text-center" onClick={e => e.stopPropagation()}>
                                                             <Button

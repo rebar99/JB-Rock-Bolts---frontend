@@ -844,7 +844,7 @@ const WorkOrderReport = () => {
                                                                 <div className="font-medium text-foreground">{cn.reason || "—"}</div>
                                                                 {Array.isArray(cn.items) && cn.items.length > 0 && (
                                                                     <div className="text-[11px] text-muted-foreground mt-0.5">
-                                                                        {cn.items.map((it) => `${it.item} (${it.quantity} ${it.uom || "Nos"})`).join(", ")}
+                                                                        {cn.items.map((it) => `${it.item} (Credited: ${it.credit_qty ?? it.quantity ?? 0} ${it.uom || "Nos"}, Rem: ${Math.max(0, Number(it.original_qty || 0) - Number(it.credit_qty ?? it.quantity ?? 0))} ${it.uom || "Nos"})`).join(", ")}
                                                                     </div>
                                                                 )}
                                                             </td>

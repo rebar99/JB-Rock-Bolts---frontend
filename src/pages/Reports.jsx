@@ -669,7 +669,7 @@ const Reports = () => {
                                                 {Number(r.credit_note_amount || 0) > 0 && (
                                                     <div
                                                         className="mt-0.5 text-[10px] font-medium text-red-500 leading-tight"
-                                                        title={`Credit Note Deducted: -${inr(r.credit_note_amount)}`}
+                                                        title={`Credit Note Deducted: -${inr(r.credit_note_amount)}${r.credit_note_numbers ? ` (${r.credit_note_numbers})` : ""}`}
                                                     >
                                                         Credit Note (-{inr(r.credit_note_amount)})
                                                     </div>
@@ -1055,7 +1055,7 @@ const Reports = () => {
                                                                 <div className="font-medium text-foreground">{cn.reason || "—"}</div>
                                                                 {Array.isArray(cn.items) && cn.items.length > 0 && (
                                                                     <div className="text-[11px] text-muted-foreground mt-0.5">
-                                                                        {cn.items.map((it) => `${it.item} (${it.quantity} ${it.uom || "Nos"})`).join(", ")}
+                                                                        {cn.items.map((it) => `${it.item} (Credited: ${it.credit_qty ?? it.quantity ?? 0} ${it.uom || "Nos"}, Rem: ${Math.max(0, Number(it.original_qty || 0) - Number(it.credit_qty ?? it.quantity ?? 0))} ${it.uom || "Nos"})`).join(", ")}
                                                                     </div>
                                                                 )}
                                                             </td>

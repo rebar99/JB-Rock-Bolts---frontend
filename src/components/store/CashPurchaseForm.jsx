@@ -23,6 +23,7 @@ import {
     fetchItemMasterList,
     fetchStoreInventory,
     fetchStoreVendors,
+    fetchUomOptions,
     resolveFileUrl,
     updateStoreCashPurchase,
     uploadStoreMaterialReceiptBill,
@@ -86,12 +87,19 @@ const emptyLine = () => ({
     freight_amount: "0",
 });
 
-function GroupItemPicker({ disabled, groupedInventory = [], selectedId, selectedGroup, fallbackText, onSelect }) {
+function GroupItemPicker({ disabled, vendorSelected = true, groupedInventory = [], selectedId, selectedGroup, fallbackText, onSelect }) {
     const [open, setOpen] = useState(false);
     const [activeGroup, setActiveGroup] = useState(selectedGroup || "");
     const [searchQuery, setSearchQuery] = useState("");
     const [pos, setPos] = useState({ top: 0, left: 0 });
     const btnRef = useRef(null);
+    const isDisabled = disabled || !vendorSelected;
+
+    useEffect(() => {
+        if (!vendorSelected && open) {
+            setOpen(false);
+        }
+    }, [vendorSelected, open]);
 
     const filteredGroups = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -149,17 +157,19 @@ function GroupItemPicker({ disabled, groupedInventory = [], selectedId, selected
         ? selectedItem.itemName
         : fallbackText
             ? fallbackText.split(" — ").slice(-1)[0]
-            : "Select Group & Item";
+            : vendorSelected
+                ? "Select Group & Item"
+                : "Select Vendor Name first";
 
     return (
         <div className="relative">
             <button
                 ref={btnRef}
                 type="button"
-                disabled={disabled}
-                onClick={() => !disabled && setOpen((prev) => !prev)}
+                disabled={isDisabled}
+                onClick={() => !isDisabled && setOpen((prev) => !prev)}
                 className={`flex h-9 w-full items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2.5 text-left text-sm outline-none transition focus:border-cyan-500 ${
-                    disabled ? "cursor-not-allowed opacity-60" : "hover:border-slate-300"
+                    isDisabled ? "cursor-not-allowed opacity-60" : "hover:border-slate-300"
                 }`}
             >
                 <span className={`truncate ${selectedItem || fallbackText ? "font-medium text-slate-900" : "text-slate-400"}`}>
@@ -168,7 +178,7 @@ function GroupItemPicker({ disabled, groupedInventory = [], selectedId, selected
                 <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
             </button>
 
-            {open && (
+            {open && vendorSelected && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
                     <div
@@ -288,6 +298,16 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
         queryFn: () => fetchItemMasterList("STORE"),
     });
 
+    const { data: uomOptions = [] } = useQuery({
+        queryKey: ["uom", "STORE"],
+        queryFn: () => fetchUomOptions("STORE"),
+    });
+
+    const uomList = useMemo(() => {
+        const names = (uomOptions || []).map((u) => u.name).filter(Boolean);
+        return names.length > 0 ? names : ["Nos", "Kg", "Mtr", "Pcs", "Set", "Ltr", "Box", "Roll", "Pair"];
+    }, [uomOptions]);
+
     const [vendorName, setVendorName] = useState("");
     const [vendorGst, setVendorGst] = useState("");
     const [challanNumber, setChallanNumber] = useState("");
@@ -304,6 +324,8 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
     }, [vendors, vendorName]);
 
     const groupedInventory = useMemo(() => {
+        if (!vendorName.trim()) return [];
+
         const allowedGroups =
             selectedVendor && Array.isArray(selectedVendor.items_supplied) && selectedVendor.items_supplied.length > 0
                 ? new Set(selectedVendor.items_supplied.map((g) => String(g || "").trim().toLowerCase()).filter(Boolean))
@@ -370,7 +392,7 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                 groupName,
                 items: items.sort((a, b) => a.itemName.localeCompare(b.itemName)),
             }));
-    }, [inventory, itemMasterList, selectedVendor]);
+    }, [inventory, itemMasterList, selectedVendor, vendorName]);
 
     const inventoryOptions = useMemo(
         () => groupedInventory.flatMap((g) => g.items),
@@ -455,9 +477,7 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
         const match = (vendors || []).find(
             (v) => (v.vendor_name || "").trim().toLowerCase() === val.trim().toLowerCase()
         );
-        if (match && match.vendor_gst) {
-            setVendorGst(match.vendor_gst);
-        }
+        setVendorGst(match?.vendor_gst || "");
     };
 
     const handleBillChange = (e) => {
@@ -701,11 +721,11 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
 
                         <Field label="GST No.">
                             <input
-                                disabled={!admin}
+                                disabled
+                                readOnly
                                 value={vendorGst}
-                                onChange={(e) => setVendorGst(e.target.value.toUpperCase())}
-                                placeholder="Vendor GSTIN (optional)"
-                                className={inputCls}
+                                placeholder="Auto-filled from vendor"
+                                className={`${inputCls} cursor-not-allowed bg-slate-100 text-slate-600`}
                             />
                         </Field>
 
@@ -963,6 +983,7 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                                         <td className="px-3 py-2">
                                             <GroupItemPicker
                                                 disabled={!admin}
+                                                vendorSelected={Boolean(vendorName.trim())}
                                                 groupedInventory={groupedInventory}
                                                 selectedId={row.inventory_item_id}
                                                 selectedGroup={row.group_name}
@@ -985,11 +1006,21 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                                             />
                                         </td>
                                         <td className="px-3 py-2 text-center">
-                                            <input
-                                                readOnly
+                                            <select
+                                                disabled={!admin}
                                                 value={row.uom}
-                                                className="h-9 w-full rounded border border-slate-200 bg-slate-50 px-2 text-center text-xs font-semibold text-slate-700"
-                                            />
+                                                onChange={(e) => updateLineField(idx, "uom", e.target.value)}
+                                                className="h-9 w-full rounded border border-slate-200 bg-white px-2 text-center text-xs font-semibold text-slate-700 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60"
+                                            >
+                                                {row.uom && !uomList.includes(row.uom) && (
+                                                    <option value={row.uom}>{row.uom}</option>
+                                                )}
+                                                {uomList.map((u) => (
+                                                    <option key={u} value={u}>
+                                                        {u}
+                                                    </option>
+                                                ))}
+                                            </select>
                                         </td>
                                         <td className="px-3 py-2">
                                             <input

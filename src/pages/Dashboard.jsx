@@ -427,7 +427,13 @@ const Dashboard = () => {
                                         {r.invoice_number || "—"}
                                     </td>
                                     <td className="px-5 py-3 text-right font-semibold whitespace-nowrap text-foreground">{inr(r.price)}</td>
-                                    <td className="px-5 py-3"><StatusBadge status={r.delivery_status} /></td>
+                                    <td className="px-5 py-3">
+                                        {r.sale_type === "WO" && r.delivery_status !== "Delivered" ? (
+                                            <span className="text-xs text-muted-foreground">—</span>
+                                        ) : (
+                                            <StatusBadge status={r.delivery_status} />
+                                        )}
+                                    </td>
                                 </tr>
                             ))}
                             {recent.length === 0 && (
@@ -500,12 +506,14 @@ const Dashboard = () => {
                                         {saleDetails?.payment_status || selectedRecentSale.payment_status}
                                     </span>
                                 </div>
-                                <div>
-                                    <span className="text-muted-foreground block text-[10px] uppercase font-medium">Delivery Status</span>
-                                    <div className="mt-0.5">
-                                        <StatusBadge status={saleDetails?.delivery_status || selectedRecentSale.delivery_status} />
+                                {selectedRecentSale.sale_type !== "WO" && (
+                                    <div>
+                                        <span className="text-muted-foreground block text-[10px] uppercase font-medium">Delivery Status</span>
+                                        <div className="mt-0.5">
+                                            <StatusBadge status={saleDetails?.delivery_status || selectedRecentSale.delivery_status} />
+                                        </div>
                                     </div>
-                                </div>
+                                )}
                                 {saleDetails?.e_way_bill_no && (
                                     <div>
                                         <span className="text-muted-foreground block text-[10px] uppercase font-medium">e-Way Bill No.</span>

@@ -2035,7 +2035,9 @@ const WorkOrderSales = () => {
                                 <Field label="Dispatched Qty" value={`${viewSale.dispatched_qty} ${viewSale.uom || "Nos"}`} />
                                 <Field label="Grand Total" value={inr(viewSale.grand_total)} />
                                 <Field label="Payment Status" value={viewSale.payment_status} />
-                                <Field label="Delivery Status" value={viewSale.delivery_status} />
+                                {viewSale.delivery_status === "Delivered" && (
+                                    <Field label="Delivery Status" value={viewSale.delivery_status} />
+                                )}
                                 <Field label="Dispatch From" value={viewSale.dispatch_from} full />
                                 <Field label="Ship To" value={viewSale.ship_to} full />
                                 <Field label="Bill To" value={viewSale.bill_to} full />
@@ -2247,10 +2249,6 @@ const WorkOrderSales = () => {
                                         <StatusBadge
                                             status={sale.payment_status === "Paid" ? "Delivered" : sale.payment_status === "Partial" ? "Partial" : "Pending"}
                                             label={sale.payment_status}
-                                        />
-                                        <StatusBadge
-                                            status={sale.delivery_status === "Delivered" ? "Delivered" : "Not Delivered"}
-                                            label={sale.delivery_status}
                                         />
                                         {wo?.status && (
                                             <StatusBadge status={wo.status} label={`WO: ${wo.status}`} />

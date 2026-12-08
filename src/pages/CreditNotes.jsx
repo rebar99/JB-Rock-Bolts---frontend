@@ -191,9 +191,21 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
     });
     const creditedMap = useMemo(() => {
         const m = {};
-        alreadyCredited.forEach(x => { m[x.item] = x.already_credited_qty; });
+        alreadyCredited.forEach(x => {
+            const k = (x.item || "").trim().toLowerCase();
+            m[k] = (m[k] || 0) + Number(x.already_credited_qty || 0);
+        });
         return m;
     }, [alreadyCredited]);
+
+    const allItemsFullyCredited = useMemo(() => {
+        if (editing || manualEntry || !selectedSale || items.length === 0) return false;
+        return items.every(it => {
+            const k = (it.source_item || it.item || "").trim().toLowerCase();
+            const remaining = Math.max(0, Number(it.original_qty || 0) - (creditedMap[k] || 0));
+            return remaining <= 0;
+        });
+    }, [editing, manualEntry, selectedSale, items, creditedMap]);
 
     const handleSaleSelect = (id) => {
         const numId = parseInt(id);
@@ -242,8 +254,14 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
         onSuccess: (cn) => {
             qc.invalidateQueries({ queryKey: ["credit-notes"] });
             qc.invalidateQueries({ queryKey: ["credit-notes-by-sale"] });
+            qc.invalidateQueries({ queryKey: ["already-credited"] });
             qc.invalidateQueries({ queryKey: ["dashboard-stats"] });
             qc.invalidateQueries({ queryKey: ["report"] });
+            qc.invalidateQueries({ queryKey: ["fulfillment-report"] });
+            qc.invalidateQueries({ queryKey: ["pending-pos"] });
+            qc.invalidateQueries({ queryKey: ["po-fulfillment"] });
+            qc.invalidateQueries({ queryKey: ["purchase-orders"] });
+            qc.invalidateQueries({ queryKey: ["work-orders"] });
             qc.invalidateQueries({ queryKey: ["workOrderSalesReport"] });
             qc.invalidateQueries({ queryKey: ["sales"] });
             qc.invalidateQueries({ queryKey: ["work-order-sales"] });
@@ -259,12 +277,30 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
         if (!manualEntry && !selectedSaleId && !editing?.invoice_number) return toast.error("Please select an invoice");
         if (manualEntry && (!manualInvoice.invoice_number.trim() || !manualInvoice.client_name.trim())) return toast.error("Manual invoice number and client name are required");
         if (!reason) return toast.error("Please select a reason");
+        if (!editing && !manualEntry && allItemsFullyCredited) {
+            return toast.error("This invoice is already fully credited (Remaining Qty: 0). Duplicate Credit Note is not allowed.");
+        }
         const activeItems = cfg.showItems
             ? items
                 .filter(it => it.credit_qty !== 0 && it.credit_qty !== undefined)
                 .map(({ source_item, original_unit_price, original_gst_rate, id, credit_note_id, ...item }) => item)
             : [];
         if (cfg.showItems && activeItems.length === 0) return toast.error("At least one item must have a non-zero Credit Qty");
+
+        if (!editing && !manualEntry && cfg.showItems) {
+            for (const it of items) {
+                const reqQty = Math.abs(parseFloat(it.credit_qty || 0));
+                if (reqQty <= 0) continue;
+                const k = (it.source_item || it.item || "").trim().toLowerCase();
+                const remaining = Math.max(0, Number(it.original_qty || 0) - (creditedMap[k] || 0));
+                if (remaining <= 0) {
+                    return toast.error(`Item '${it.item}' is already fully credited (Remaining Qty: 0).`);
+                }
+                if (reqQty > remaining + 1e-6) {
+                    return toast.error(`Credit Qty (${reqQty}) for '${it.item}' exceeds Remaining Qty (${remaining}).`);
+                }
+            }
+        }
 
         const effectiveClientName = manualEntry
             ? manualInvoice.client_name
@@ -467,8 +503,10 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
                                 </thead>
                                 <tbody>
                                     {items.map((it, idx) => {
-                                        const alrCredited = creditedMap[it.source_item || it.item] || 0;
-                                        const remaining = Math.max(0, it.original_qty - alrCredited);
+                                        const itemKey = (it.source_item || it.item || "").trim().toLowerCase();
+                                        const alrCredited = creditedMap[itemKey] || 0;
+                                        const remaining = Math.max(0, Number(it.original_qty || 0) - alrCredited);
+                                        const isFullyCredited = !editing && !manualEntry && remaining <= 0;
                                         const rawQty = parseFloat(it.credit_qty || 0);
                                         const adjustmentQty = Math.abs(rawQty);
                                         const taxable = adjustmentQty * parseFloat(it.unit_price || 0);
@@ -498,9 +536,18 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
                                                     <td className="px-3 py-2 text-xs text-center text-blue-600 font-semibold">{remaining}</td>
                                                 </>}
                                                 <td className="px-3 py-2">
-                                                    <Input type="number" value={it.credit_qty || ""}
-                                                        onChange={e => updateItem(idx, "credit_qty", e.target.value)}
-                                                        className="w-20 h-7 text-xs" />
+                                                    {isFullyCredited ? (
+                                                        <span className="inline-block rounded bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                                                            Fully Credited
+                                                        </span>
+                                                    ) : (
+                                                        <Input type="number"
+                                                            min={0}
+                                                            max={!editing && !manualEntry ? remaining : undefined}
+                                                            value={it.credit_qty || ""}
+                                                            onChange={e => updateItem(idx, "credit_qty", e.target.value)}
+                                                            className="w-20 h-7 text-xs" />
+                                                    )}
                                                 </td>
                                                 {manualEntry ? (
                                                     <td className="px-3 py-2"><Input type="number" min={0} value={it.unit_price || ""} onChange={e => updateItem(idx, "unit_price", e.target.value)} className="w-24 h-7 text-xs" /></td>
@@ -573,9 +620,15 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
                 </div>
             )}
 
+            {allItemsFullyCredited && (
+                <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-xs font-semibold text-red-700">
+                    All items on this invoice have already been fully credited (Remaining Qty: 0). Duplicate Credit Note is not allowed.
+                </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-2 border-t border-border">
                 <Button variant="outline" onClick={onClose}>Cancel</Button>
-                <Button onClick={handleSubmit} disabled={isPending}>
+                <Button onClick={handleSubmit} disabled={isPending || (!editing && !manualEntry && allItemsFullyCredited)}>
                     {isPending ? "Saving..." : editing ? "Update Credit Note" : "Create Credit Note"}
                 </Button>
             </div>
