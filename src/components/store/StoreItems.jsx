@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Boxes, Check, CircleDollarSign, Eye, Filter, History, Package, Pencil, Plus, Search, Send, ShieldCheck, ShoppingCart, Trash2, Warehouse, Building2, Settings, ChevronDown, ChevronRight, ChevronUp, ExternalLink, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { createStoreItem, deleteStoreItem, fetchStoreItemHistory, fetchStoreItemPONumbers, issueStoreItem, updateStoreItem, fetchStoreVendors, fetchItemMasterList, fetchUomOptions, fetchAllStoreTransactions } from "@/lib/api";
+import { createStoreItem, deleteStoreItem, deleteStoreIssueTransaction, fetchStoreItemHistory, fetchStoreItemPONumbers, issueStoreItem, updateStoreItem, fetchStoreVendors, fetchItemMasterList, fetchUomOptions, fetchAllStoreTransactions } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import ItemMasterManageDialog from "@/components/ItemMasterManageDialog";
 import { UomManageDialog } from "@/components/UomManageDialog";
@@ -73,7 +73,7 @@ function Field({ label, children, className = "" }) {
     );
 }
 
-function HistoryDialog({ item, onClose }) {
+function HistoryDialog({ item, admin = false, onDeleteIssue, isDeletingIssue = false, onClose }) {
     const { data: history = [], isLoading } = useQuery({ queryKey: ["store-item-history", item?.id], queryFn: () => fetchStoreItemHistory(item.id), enabled: !!item });
     return (
         <Dialog open={!!item} onOpenChange={open => !open && onClose()}>
@@ -96,6 +96,7 @@ function HistoryDialog({ item, onClose }) {
                                 <th className="px-4 py-3 text-right">Received Rate</th>
                                 <th className="px-4 py-3 text-right">Average Rate</th>
                                 <th className="px-4 py-3 text-right">Amount</th>
+                                {admin && <th className="px-4 py-3 text-center">Action</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -161,6 +162,23 @@ function HistoryDialog({ item, onClose }) {
                                                         : 0)
                                             )}
                                         </td>
+                                        {admin && (
+                                            <td className="px-4 py-3 text-center">
+                                                {row.type === "ISSUE" && row.id && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        disabled={isDeletingIssue}
+                                                        className="h-7 w-7 text-destructive hover:bg-rose-50 hover:text-destructive"
+                                                        title="Delete issue and restore quantity to inventory"
+                                                        onClick={() => onDeleteIssue?.(row.id, row.quantity, row.issued_to || row.required_for)}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))
                             ) : (
@@ -362,7 +380,7 @@ function VendorPODialog({ data, onClose, onNavigate }) {
 }
 
 
-function AllIssueHistoryDialog({ open, onClose }) {
+function AllIssueHistoryDialog({ open, admin = false, onDeleteIssue, isDeletingIssue = false, onClose }) {
     const [search, setSearch] = useState("");
     const { data: allTx = [], isLoading } = useQuery({
         queryKey: ["store-all-transactions"],
@@ -450,6 +468,7 @@ function AllIssueHistoryDialog({ open, onClose }) {
                                 <th className="px-3 py-2.5 text-left">Required For</th>
                                 <th className="px-3 py-2.5 text-left">Location</th>
                                 <th className="px-3 py-2.5 text-left">Remarks</th>
+                                {admin && <th className="px-3 py-2.5 text-center w-16">Action</th>}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -481,6 +500,23 @@ function AllIssueHistoryDialog({ open, onClose }) {
                                         <td className="px-3 py-2 text-slate-600">{tx.required_for || "—"}</td>
                                         <td className="px-3 py-2 text-slate-600">{tx.location || "—"}</td>
                                         <td className="px-3 py-2 text-slate-500">{tx.remarks || "—"}</td>
+                                        {admin && (
+                                            <td className="px-3 py-2 text-center">
+                                                {tx.type === "ISSUE" && tx.id && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        disabled={isDeletingIssue}
+                                                        className="h-7 w-7 text-destructive hover:bg-rose-50 hover:text-destructive"
+                                                        title="Delete issue and restore quantity to inventory"
+                                                        onClick={() => onDeleteIssue?.(tx.id, tx.quantity, tx.issued_to || tx.required_for)}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        )}
                                     </tr>
                                 ))
                             ) : (
@@ -953,6 +989,25 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         onError: error => toast.error(error.message),
     });
     const doIssue = useMutation({ mutationFn: data => issueStoreItem(issuing.id, data), onSuccess: () => { refresh(); client.invalidateQueries({ queryKey: ["store-item-history", issuing.id] }); setIssuing(null); toast.success("Material issued and available stock updated."); }, onError: error => toast.error(error.message) });
+    const deleteIssue = useMutation({
+        mutationFn: txId => deleteStoreIssueTransaction(txId),
+        onSuccess: (res) => {
+            refresh();
+            client.invalidateQueries({ queryKey: ["store-item-history"] });
+            client.invalidateQueries({ queryKey: ["store-all-transactions"] });
+            client.invalidateQueries({ queryKey: ["store-stock-status"] });
+            toast.success(res?.detail || "Issue deleted and quantity restored to inventory.");
+        },
+        onError: error => toast.error(error.message),
+    });
+    const handleDeleteIssue = (txId, issueQty, issuedTo) => {
+        if (!txId || txId === "legacy-issue") return;
+        const label = issuedTo ? ` (${issuedTo})` : "";
+        if (!window.confirm(`Delete issue of ${qty(issueQty)} units${label} and add this quantity back to inventory?`)) {
+            return;
+        }
+        deleteIssue.mutate(txId);
+    };
     const remove = useMutation({ mutationFn: deleteStoreItem, onSuccess: () => { refresh(); toast.success("Material deleted successfully."); }, onError: error => toast.error(error.message) });
     const openCreate = () => {
         setFormMode("item");
@@ -1775,7 +1830,21 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                             <td className="px-3 py-2.5 text-right text-sm font-bold text-amber-800 whitespace-nowrap">
                                                 -{money(iss.amount)}
                                             </td>
-                                            <td />
+                                            <td className="px-2 py-2 text-center">
+                                                {admin && iss.id && iss.id !== "legacy-issue" && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        disabled={deleteIssue.isPending}
+                                                        className="h-7 w-7 text-destructive hover:bg-rose-50 hover:text-destructive"
+                                                        title="Delete issue and restore quantity to inventory"
+                                                        onClick={() => handleDeleteIssue(iss.id, iss.quantity, iss.issuedTo)}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                            </td>
                                         </tr>
                                     ))}
                                     {issueEntries.length > 0 && (
@@ -1807,8 +1876,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                         </div>
                     </section>
                     <DialogFooter><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancel</Button>{admin && <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : editing ? "Save Changes" : formMode === "stock" ? "Receive New Stock" : "Save Material"}</Button>}</DialogFooter></form></DialogContent></Dialog>
-        <Dialog open={!!issuing} onOpenChange={open => !open && setIssuing(null)}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Issue Material</DialogTitle><DialogDescription>Material information is auto-filled. Only enter the issue transaction details.</DialogDescription></DialogHeader>{issuing && <form noValidate onSubmit={e => { e.preventDefault(); const requested = Number(issue.quantity); if (!requested || requested <= 0) return toast.error("Enter a valid issue quantity."); if (requested > Number(issuing.available_quantity)) return toast.error(`Insufficient stock. Only ${qty(issuing.available_quantity)} units are available.`); if (!issue.issued_to?.trim() && !issue.location?.trim()) return toast.error("Select department/person or enter location."); doIssue.mutate({ ...issue, quantity: requested }); }} className="space-y-5"><div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-muted-foreground">Groups Name</span><p className="font-semibold">{issuing.name}</p></div><div><span className="text-xs text-muted-foreground">Items Name / U/M</span><p>{issuing.stock_item || "—"} · {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-cyan-700">{qty(issuing.available_quantity)} {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Current Average Rate</span><p className="font-bold text-slate-800">{money(issuing.average_rate ?? issuing.rate)}</p></div><div><span className="text-xs text-muted-foreground">Calculated Issue Amount</span><p className="font-bold text-amber-700">{money((Number(issue.quantity) || 0) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Remaining Stock After Issue</span><p className="font-bold text-emerald-700">{qty(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)))} · {money(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Location</span><p>{issuing.location || "—"}</p></div></div><div className="grid gap-4 md:grid-cols-2"><Field label="Issue Quantity *"><input required autoFocus type="number" min="0.01" step="0.01" value={issue.quantity} onChange={e => setIssue({ ...issue, quantity: e.target.value })} className={input} /></Field><Field label="Required For"><input value={issue.required_for} onChange={e => setIssue({ ...issue, required_for: e.target.value })} className={input} /></Field><Field label="Issued To / Department / Person"><select value={issue.issued_to} onChange={e => setIssue({ ...issue, issued_to: e.target.value })} className={input}><option value="">Select department / person</option><option value="Production Department">Production Department</option><option value="Engineering Workshop">Engineering Workshop</option><option value="Electrical Engineering">Electrical Engineering</option><option value="Administration">Administration</option><option value="Construction / Building">Construction / Building</option><option value="Sites">Sites</option></select></Field><Field label="Location"><input type="text" list="storeitems-dest-locations" placeholder="Enter destination location" value={issue.location || ""} onChange={e => setIssue({ ...issue, location: e.target.value })} className={input} /><datalist id="storeitems-dest-locations">{[...new Set(inventory.map(i => i.location).filter(Boolean))].map(loc => <option key={loc} value={loc} />)}</datalist></Field><Field label="Issue Date"><input type="date" value={issue.issue_date} onChange={e => setIssue({ ...issue, issue_date: e.target.value })} className={input} /></Field></div><Field label="Remarks / Purpose"><textarea value={issue.remarks} onChange={e => setIssue({ ...issue, remarks: e.target.value })} className="mt-1.5 min-h-20 w-full rounded-md border p-3 text-sm" /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setIssuing(null)}>Cancel</Button><Button type="submit" disabled={doIssue.isPending}>{doIssue.isPending ? "Issuing…" : "Save Issue"}</Button></DialogFooter></form>}</DialogContent></Dialog><HistoryDialog item={viewing} onClose={() => setViewing(null)} /><StockItemsDialog item={stockItemDetails} onClose={() => setStockItemDetails(null)} /><ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" /><UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
-        <StoreStockStatusDialog open={stockStatusOpen} onOpenChange={setStockStatusOpen} fallbackItems={inventory} /><AllIssueHistoryDialog open={allHistoryOpen} onClose={() => setAllHistoryOpen(false)} />
+        <Dialog open={!!issuing} onOpenChange={open => !open && setIssuing(null)}><DialogContent className="max-w-3xl"><DialogHeader><DialogTitle>Issue Material</DialogTitle><DialogDescription>Material information is auto-filled. Only enter the issue transaction details.</DialogDescription></DialogHeader>{issuing && <form noValidate onSubmit={e => { e.preventDefault(); const requested = Number(issue.quantity); if (!requested || requested <= 0) return toast.error("Enter a valid issue quantity."); if (requested > Number(issuing.available_quantity)) return toast.error(`Insufficient stock. Only ${qty(issuing.available_quantity)} units are available.`); if (!issue.issued_to?.trim() && !issue.location?.trim()) return toast.error("Select department/person or enter location."); doIssue.mutate({ ...issue, quantity: requested }); }} className="space-y-5"><div className="grid gap-3 rounded-xl border bg-slate-50 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4"><div><span className="text-xs text-muted-foreground">Groups Name</span><p className="font-semibold">{issuing.name}</p></div><div><span className="text-xs text-muted-foreground">Items Name / U/M</span><p>{issuing.stock_item || "—"} · {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Available Quantity</span><p className="font-bold text-cyan-700">{qty(issuing.available_quantity)} {issuing.uom}</p></div><div><span className="text-xs text-muted-foreground">Current Average Rate</span><p className="font-bold text-slate-800">{money(issuing.average_rate ?? issuing.rate)}</p></div><div><span className="text-xs text-muted-foreground">Calculated Issue Amount</span><p className="font-bold text-amber-700">{money((Number(issue.quantity) || 0) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Remaining Stock After Issue</span><p className="font-bold text-emerald-700">{qty(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)))} · {money(Math.max(0, Number(issuing.available_quantity) - (Number(issue.quantity) || 0)) * Number((issuing.average_rate ?? issuing.rate) || 0))}</p></div><div><span className="text-xs text-muted-foreground">Location</span><p>{issuing.location || "—"}</p></div></div><div className="grid gap-4 md:grid-cols-2"><Field label="Issue Quantity *"><input required autoFocus type="number" min="0.01" step="0.01" value={issue.quantity} onChange={e => setIssue({ ...issue, quantity: e.target.value })} className={input} /></Field><Field label="Required For"><input value={issue.required_for} onChange={e => setIssue({ ...issue, required_for: e.target.value })} className={input} /></Field><Field label="Issued To / Department / Person"><select value={issue.issued_to} onChange={e => setIssue({ ...issue, issued_to: e.target.value })} className={input}><option value="">Select department / person</option><option value="Production Department">Production Department</option><option value="Engineering Workshop">Engineering Workshop</option><option value="Electrical Engineering">Electrical Engineering</option><option value="Administration">Administration</option><option value="Construction / Building">Construction / Building</option><option value="Sites">Sites</option></select></Field><Field label="Location"><input type="text" list="storeitems-dest-locations" placeholder="Enter destination location" value={issue.location || ""} onChange={e => setIssue({ ...issue, location: e.target.value })} className={input} /><datalist id="storeitems-dest-locations">{[...new Set(inventory.map(i => i.location).filter(Boolean))].map(loc => <option key={loc} value={loc} />)}</datalist></Field><Field label="Issue Date"><input type="date" value={issue.issue_date} onChange={e => setIssue({ ...issue, issue_date: e.target.value })} className={input} /></Field></div><Field label="Remarks / Purpose"><textarea value={issue.remarks} onChange={e => setIssue({ ...issue, remarks: e.target.value })} className="mt-1.5 min-h-20 w-full rounded-md border p-3 text-sm" /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setIssuing(null)}>Cancel</Button><Button type="submit" disabled={doIssue.isPending}>{doIssue.isPending ? "Issuing…" : "Save Issue"}</Button></DialogFooter></form>}</DialogContent></Dialog><HistoryDialog item={viewing} admin={admin} onDeleteIssue={handleDeleteIssue} isDeletingIssue={deleteIssue.isPending} onClose={() => setViewing(null)} /><StockItemsDialog item={stockItemDetails} onClose={() => setStockItemDetails(null)} /><ItemMasterManageDialog open={manageItemsOpen} onOpenChange={setManageItemsOpen} type="STORE" /><UomManageDialog open={manageUomOpen} onOpenChange={setManageUomOpen} type="STORE" />
+        <StoreStockStatusDialog open={stockStatusOpen} onOpenChange={setStockStatusOpen} fallbackItems={inventory} /><AllIssueHistoryDialog open={allHistoryOpen} admin={admin} onDeleteIssue={handleDeleteIssue} isDeletingIssue={deleteIssue.isPending} onClose={() => setAllHistoryOpen(false)} />
         <VendorPODialog
             data={vendorPOsModal}
             onClose={() => setVendorPOsModal(null)}

@@ -39,6 +39,7 @@ const csv = (filename, rows) => {
 export default function StoreReports({ inventory = [], orders = [] }) {
     const [tab, setTab] = useState("stock");
     const [search, setSearch] = useState("");
+    const [poStatusFilter, setPoStatusFilter] = useState("all");
     const [expandedRows, setExpandedRows] = useState({}); // track which vendor+po rows are expanded
     const [expandedStockGroups, setExpandedStockGroups] = useState(new Set()); // track expanded stock valuation groups
 
@@ -171,6 +172,51 @@ export default function StoreReports({ inventory = [], orders = [] }) {
     // supplierPoRows not needed anymore (table is unified)
     // const supplierPoRows = supplierPurchaseRows;
 
+    const poStatusRows = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return (orders || []).map((o) => {
+            const items = Array.isArray(o.items) ? o.items : [];
+            const poQty = items.length > 0
+                ? items.reduce((sum, it) => sum + Number(it.quantity || 0), 0)
+                : Number(o.quantity || 0);
+            const receivedQty = Number(o.received_quantity || 0);
+            const isShortClosed = Boolean(o.short_closed || o.status === "Short Closed");
+            const isCompleted = !isShortClosed && (o.status === "Completed" || (poQty > 0 && receivedQty >= poQty));
+            const category = isShortClosed ? "short_closed" : isCompleted ? "completed" : "pending";
+            const categoryLabel = isShortClosed ? "Short Closed PO" : isCompleted ? "Complete PO" : "Pending PO";
+            const pendingQty = isShortClosed ? 0 : Math.max(0, poQty - receivedQty);
+            const itemSummary = items.length > 0
+                ? items.map((it) => it.item_description || it.item_name || it.name).filter(Boolean).join(", ")
+                : (o.item_name || "—");
+            return {
+                ...o,
+                poQty,
+                receivedQty,
+                pendingQty,
+                category,
+                categoryLabel,
+                itemSummary,
+            };
+        }).filter((row) => {
+            if (!q) return true;
+            return `${row.order_number || ""} ${row.supplier || ""} ${row.company || ""} ${row.itemSummary || ""} ${row.status || ""} ${row.short_closed_reason || ""}`
+                .toLowerCase()
+                .includes(q);
+        });
+    }, [orders, search]);
+
+    const poStatusCounts = useMemo(() => ({
+        all: poStatusRows.length,
+        completed: poStatusRows.filter((r) => r.category === "completed").length,
+        pending: poStatusRows.filter((r) => r.category === "pending").length,
+        short_closed: poStatusRows.filter((r) => r.category === "short_closed").length,
+    }), [poStatusRows]);
+
+    const filteredPoStatusRows = useMemo(() => {
+        if (poStatusFilter === "all") return poStatusRows;
+        return poStatusRows.filter((r) => r.category === poStatusFilter);
+    }, [poStatusRows, poStatusFilter]);
+
     const exportCurrent = () => {
         if (tab === "stock") {
             csv("total-stock-report.csv", [
@@ -187,12 +233,32 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                 ["S.No.", "Vendor Name", "PO No.", "Company", "Items", "Value", "Total PO Qty", "Materials Received Qty", "Amount Paid", "Payment Outstanding", "Status"],
                 ...supplierPurchaseRows.map((x, i) => [i + 1, x.vendor, x.po_number, (x.company || "").toLowerCase().includes("jbec") ? "JBEC" : "RE-Bar", x.items.map(it => it.name).join("; "), x.value, x.po_qty, x.received_qty, x.amount_paid, x.amount_pending, x.payment_status])
             ]);
+        } else if (tab === "po-status") {
+            csv("po-status-report.csv", [
+                ["S.No.", "PO No.", "Company", "Vendor", "PO Date", "Items", "PO Qty", "Received Qty", "Pending Qty", "Grand Total", "PO Status", "Approval / Workflow Status", "Short Close Reason"],
+                ...filteredPoStatusRows.map((r, i) => [
+                    i + 1,
+                    r.order_number,
+                    (r.company || "").toLowerCase().includes("jbec") ? "JBEC" : "RE-Bar",
+                    r.supplier,
+                    r.po_date || r.created_at || "",
+                    r.itemSummary,
+                    r.poQty,
+                    r.receivedQty,
+                    r.pendingQty,
+                    r.grand_total || 0,
+                    r.categoryLabel,
+                    r.status,
+                    r.short_closed_reason || "",
+                ])
+            ]);
         }
     };
 
     const tabs = [
         { id: "stock", label: "Total Stock" },
-        { id: "suppliers", label: "Supplier Purchases" }
+        { id: "suppliers", label: "Supplier Purchases" },
+        { id: "po-status", label: "View PO Status" },
     ];
 
     return (
@@ -528,6 +594,120 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                                             <tr>
                                                 <td colSpan="10" className="p-12 text-center text-muted-foreground">
                                                     No materials received from suppliers yet.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {tab === "po-status" && (
+                        <div className="p-4 sm:p-5 space-y-4">
+                            {/* Summary Filter Buttons */}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {[
+                                    { id: "all", label: "All POs", count: poStatusCounts.all, activeCls: "border-slate-900 bg-slate-900 text-white", idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" },
+                                    { id: "completed", label: "Complete PO", count: poStatusCounts.completed, activeCls: "border-emerald-600 bg-emerald-600 text-white", idleCls: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
+                                    { id: "pending", label: "Pending PO", count: poStatusCounts.pending, activeCls: "border-blue-600 bg-blue-600 text-white", idleCls: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" },
+                                    { id: "short_closed", label: "Short Closed PO", count: poStatusCounts.short_closed, activeCls: "border-amber-600 bg-amber-600 text-white", idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" },
+                                ].map((f) => {
+                                    const active = poStatusFilter === f.id;
+                                    return (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setPoStatusFilter(f.id)}
+                                            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${active ? f.activeCls : f.idleCls}`}
+                                        >
+                                            <span>{f.label}</span>
+                                            <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : "bg-white text-slate-800"}`}>
+                                                {f.count}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {/* PO Status Table */}
+                            <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-18rem)] rounded-lg border border-slate-200">
+                                <table className="w-full min-w-[1050px] text-sm">
+                                    <thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]">
+                                        <tr>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-3 py-3 w-12 text-center">S.No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">PO No.</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">Vendor Name</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3">PO Date</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 min-w-[220px]">Items</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">PO Qty</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Received Qty</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Pending Qty</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-right">Grand Total</th>
+                                            <th className="sticky top-0 z-20 border-b bg-slate-50 px-4 py-3 text-center">PO Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {filteredPoStatusRows.length > 0 ? filteredPoStatusRows.map((row, idx) => (
+                                            <tr key={row.id || idx} className="hover:bg-slate-50">
+                                                <td className="px-3 py-3.5 text-center text-muted-foreground">{idx + 1}</td>
+                                                <td className="px-4 py-3.5">
+                                                    <div className="flex flex-col items-start gap-1">
+                                                        <span className="font-semibold text-cyan-700">{row.order_number}</span>
+                                                        {row.company && (
+                                                            <span
+                                                                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide border ${
+                                                                    row.company.toLowerCase().includes("jbec")
+                                                                        ? "bg-red-50 text-red-700 border-red-200"
+                                                                        : "bg-blue-50 text-blue-700 border-blue-200"
+                                                                }`}
+                                                            >
+                                                                {row.company.toLowerCase().includes("jbec") ? "JBEC" : "RE-Bar"}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="px-4 py-3.5 font-semibold text-slate-900">{row.supplier || "—"}</td>
+                                                <td className="px-4 py-3.5 whitespace-nowrap text-xs text-slate-600">
+                                                    {(row.po_date || row.created_at)
+                                                        ? new Date(row.po_date || row.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                                                        : "—"}
+                                                </td>
+                                                <td className="px-4 py-3.5 text-xs text-slate-700 max-w-[260px] truncate" title={row.itemSummary}>
+                                                    {row.itemSummary}
+                                                </td>
+                                                <td className="px-4 py-3.5 text-right font-semibold text-slate-700">{qty(row.poQty)}</td>
+                                                <td className="px-4 py-3.5 text-right font-bold text-emerald-700">{qty(row.receivedQty)}</td>
+                                                <td className="px-4 py-3.5 text-right font-bold text-amber-700">{qty(row.pendingQty)}</td>
+                                                <td className="px-4 py-3.5 text-right font-bold text-slate-900 whitespace-nowrap">{money(row.grand_total)}</td>
+                                                <td className="px-4 py-3.5 text-center">
+                                                    <div className="flex flex-col items-center gap-1">
+                                                        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                                            row.category === "completed"
+                                                                ? "bg-emerald-100 text-emerald-800"
+                                                                : row.category === "short_closed"
+                                                                    ? "bg-amber-100 text-amber-800"
+                                                                    : "bg-blue-100 text-blue-800"
+                                                        }`}>
+                                                            {row.categoryLabel}
+                                                        </span>
+                                                        {row.category === "short_closed" && row.short_closed_reason && (
+                                                            <span className="max-w-[180px] truncate text-[10px] text-amber-700" title={row.short_closed_reason}>
+                                                                Reason: {row.short_closed_reason}
+                                                            </span>
+                                                        )}
+                                                        {row.category === "pending" && row.status && (
+                                                            <span className="text-[10px] text-slate-500">
+                                                                {row.status}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )) : (
+                                            <tr>
+                                                <td colSpan="10" className="p-12 text-center text-muted-foreground">
+                                                    No Purchase Orders found for this status.
                                                 </td>
                                             </tr>
                                         )}

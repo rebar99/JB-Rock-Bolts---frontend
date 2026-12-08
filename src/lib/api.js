@@ -581,6 +581,7 @@ export const createStoreItem = (body) => post("/api/store-purchase/inventory", b
 export const updateStoreItem = (id, body) => put(`/api/store-purchase/inventory/${id}`, body);
 export const deleteStoreItem = (id) => del(`/api/store-purchase/inventory/${id}`);
 export const issueStoreItem = (id, body) => post(`/api/store-purchase/inventory/${id}/issue`, body);
+export const deleteStoreIssueTransaction = (txId) => del(`/api/store-purchase/inventory/transactions/${txId}`);
 export const transferStoreItem = (id, body) => post(`/api/store-purchase/inventory/${id}/transfer`, body);
 export const fetchStoreItemHistory = (id) => get(`/api/store-purchase/inventory/${id}/history`);
 export const fetchStoreItemPONumbers = (id) => get(`/api/store-purchase/inventory/${id}/po-numbers`);
@@ -588,6 +589,7 @@ export const fetchAllStoreTransactions = () => get(`/api/store-purchase/inventor
 export const createStoreOrder = (body) => post("/api/store-purchase/purchase-orders", body);
 export const updateStoreOrder = (id, body) => put(`/api/store-purchase/purchase-orders/${id}`, body);
 export const completeStoreOrder = (id) => post(`/api/store-purchase/purchase-orders/${id}/complete`, {});
+export const shortCloseStoreOrder = (id, reason) => post(`/api/store-purchase/purchase-orders/${id}/short-close`, { reason });
 export const deleteStoreOrder = (id) => del(`/api/store-purchase/purchase-orders/${id}`);
 export const fetchPOApprovalSettings = () => get("/api/store-purchase/approval-settings");
 export const createPOApprovalLevel = (body) => post("/api/store-purchase/approval-settings/levels", body);

@@ -2349,12 +2349,39 @@ const WorkOrderSales = () => {
                                             </div>
                                         );
                                     })()}
-                                    <Field label="Dispatched Qty" value={`${sale.dispatched_qty} ${sale.uom || "Nos"}`} />
-                                    <Field label="Project" value={sale.project} />
-                                    <Field label="Total Docs" value={`${(sale.invoice_url?.split(";")?.filter(Boolean)?.length || 0) + (sale.delivery_challan_url?.split(";")?.filter(Boolean)?.length || 0)} File(s)`} />
-                                    <Field label="Invoice Total" value={inr(sale.grand_total)} />
-                                    <Field label="Subtotal" value={inr(sale.subtotal)} />
-                                    <Field label="Total GST" value={inr(sale.gst_amount)} />
+                                    {(() => {
+                                        const activeCNs = getMatchingCreditNotes(sale).filter((cn) => cn.status !== "Cancelled" && !cn.is_deleted);
+                                        const cnTotal = activeCNs.reduce((s, cn) => s + Number(cn.total_amount || 0), 0);
+                                        const cnTaxable = activeCNs.reduce((s, cn) => s + Number(cn.taxable_amount || 0), 0);
+                                        const cnGst = activeCNs.reduce((s, cn) => s + Number(cn.gst_amount || 0), 0);
+                                        const cnQty = activeCNs.reduce((s, cn) => s + (cn.items || []).reduce((qs, it) => qs + Math.abs(Number(it.credit_qty || 0)), 0), 0);
+                                        const netQty = Math.max(0, Number(sale.dispatched_qty || 0) - cnQty);
+                                        const netTotal = Math.max(0, Number(sale.grand_total || 0) - cnTotal);
+                                        const netSubtotal = Math.max(0, Number(sale.subtotal || 0) - cnTaxable);
+                                        const netGst = Math.max(0, Number(sale.gst_amount || 0) - cnGst);
+                                        return (
+                                            <>
+                                                <Field label="Dispatched Qty" value={`${netQty} ${sale.uom || "Nos"}`} />
+                                                <Field label="Project" value={sale.project} />
+                                                <Field label="Total Docs" value={`${(sale.invoice_url?.split(";")?.filter(Boolean)?.length || 0) + (sale.delivery_challan_url?.split(";")?.filter(Boolean)?.length || 0)} File(s)`} />
+                                                <Field
+                                                    label="Invoice Total"
+                                                    value={
+                                                        activeCNs.length > 0 ? (
+                                                            <div>
+                                                                <div>{inr(netTotal)}</div>
+                                                                <div className="text-[10px] font-medium text-red-500 leading-tight">
+                                                                    Credit Note (-{inr(cnTotal)})
+                                                                </div>
+                                                            </div>
+                                                        ) : inr(sale.grand_total)
+                                                    }
+                                                />
+                                                <Field label="Subtotal" value={inr(netSubtotal)} />
+                                                <Field label="Total GST" value={inr(netGst)} />
+                                            </>
+                                        );
+                                    })()}
                                     <Field label="Freight" value={inr(sale.freight)} />
                                     <Field
                                         label="Bill Period"
