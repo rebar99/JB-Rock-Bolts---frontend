@@ -490,56 +490,67 @@ export default function HRAttendance() {
         }
     };
 
-    const handleMarkSundayWO = async () => {
+    const WEEKDAY_INDEX_MAP = {
+        sunday: 0,
+        monday: 1,
+        tuesday: 2,
+        wednesday: 3,
+        thursday: 4,
+        friday: 5,
+        saturday: 6,
+    };
+
+    const getWeekdayIndex = (dayName) => {
+        if (!dayName) return 0;
+        const key = String(dayName).trim().toLowerCase();
+        return key in WEEKDAY_INDEX_MAP ? WEEKDAY_INDEX_MAP[key] : 0;
+    };
+
+    const handleMarkWeeklyOff = async () => {
         if (isClosed) {
             toast.error("Attendance is locked. Please reopen attendance first.");
             setReopenModalOpen(true);
             return;
         }
-        const sundays = [];
-        for (let d = 1; d <= daysInMonth; d++) {
-            const dt = new Date(selectedYear, selectedMonth - 1, d);
-            if (dt.getDay() === 0) {
-                if (!isFutureDate(selectedYear, selectedMonth, d)) {
-                    sundays.push(d);
-                }
-            }
-        }
-
-        if (!sundays.length) {
-            toast.info("Is month mein aaj tak koi Sunday nahi hai jise mark kiya ja sake.");
-            return;
-        }
-
         if (!employees.length) {
             toast.error("No employees to mark");
             return;
         }
 
-        if (!window.confirm(`Auto-mark past/today Sundays (${sundays.join(", ")}) as Weekly Off (WO) for all active employees?`)) return;
-
         const records = [];
         const monthStr = String(selectedMonth).padStart(2, "0");
         employees.forEach((emp) => {
             if (!emp.is_active) return;
-            sundays.forEach((day) => {
-                if (isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, day)) return;
-                const dayStr = String(day).padStart(2, "0");
-                records.push({
-                    employee_id: emp.employee_id,
-                    attendance_date: `${selectedYear}-${monthStr}-${dayStr}`,
-                    status: "WO",
-                });
-            });
+            const woDayIndex = getWeekdayIndex(emp.weekly_off_day);
+            for (let d = 1; d <= daysInMonth; d++) {
+                if (isFutureDate(selectedYear, selectedMonth, d)) continue;
+                if (isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, d)) continue;
+                const dt = new Date(selectedYear, selectedMonth - 1, d);
+                if (dt.getDay() === woDayIndex) {
+                    const dayStr = String(d).padStart(2, "0");
+                    records.push({
+                        employee_id: emp.employee_id,
+                        attendance_date: `${selectedYear}-${monthStr}-${dayStr}`,
+                        status: "WO",
+                    });
+                }
+            }
         });
+
+        if (!records.length) {
+            toast.info("Is month mein aaj tak kisi bhi active employee ka Weekly Off day nahi aaya hai.");
+            return;
+        }
+
+        if (!window.confirm(`Auto-mark past/today Weekly Off days as WO for all active employees (${records.length} entries) based on each employee's Weekly Off Day?`)) return;
 
         try {
             await bulkMarkHRAttendance({ records });
-            toast.success(`Marked Sundays as Weekly Off for all employees!`);
+            toast.success("Marked Weekly Off (WO) for all active employees as per their Weekly Off Day!");
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
             queryClient.invalidateQueries({ queryKey: ["hr-attendance-performance"] });
         } catch (err) {
-            toast.error(err.message || "Failed to mark Sundays");
+            toast.error(err.message || "Failed to mark Weekly Off");
         }
     };
 
@@ -701,11 +712,11 @@ export default function HRAttendance() {
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={handleMarkSundayWO}
+                            onClick={handleMarkWeeklyOff}
                             className="text-xs"
-                            title="Auto mark all Sundays as Weekly Off"
+                            title="Auto mark each employee's configured Weekly Off day as WO"
                         >
-                            Mark Sunday WO
+                            Mark Weekly Off
                         </Button>
                     )}
 
@@ -1297,7 +1308,7 @@ export default function HRAttendance() {
                                                 const status = emp.attendance?.[dayNum];
                                                 const config = getStatusConfig(status);
                                                 const d = new Date(selectedYear, selectedMonth - 1, dayNum);
-                                                const isSun = d.getDay() === 0;
+                                                const isEmpWeeklyOff = d.getDay() === getWeekdayIndex(emp.weekly_off_day);
                                                 const isBeforeJoining = isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, dayNum);
                                                 const isFuture = isFutureDate(selectedYear, selectedMonth, dayNum);
                                                 const isToday = !isBeforeJoining && !isFuture && d.toDateString() === today.toDateString();
@@ -1336,7 +1347,7 @@ export default function HRAttendance() {
                                                                 ? "cursor-not-allowed"
                                                                 : "cursor-pointer hover:ring-1 hover:ring-primary",
                                                             !isInactive && !isBeforeJoining && isToday && !status && "bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-300",
-                                                            !isInactive && !isBeforeJoining && isSun && !status && "bg-red-50/30 dark:bg-red-950/20"
+                                                            !isInactive && !isBeforeJoining && isEmpWeeklyOff && !status && "bg-red-50/30 dark:bg-red-950/20"
                                                         )}
                                                         title={
                                                             isInactive

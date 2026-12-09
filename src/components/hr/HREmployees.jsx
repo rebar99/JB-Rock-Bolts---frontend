@@ -114,6 +114,8 @@ const parseDateForSort = (val) => {
     return isNaN(t) ? null : t;
 };
 
+const WEEKLY_OFF_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 // ─── Excel-style Column Filter Display Value Helper ────────────────────────
 const getColDisplayValue = (emp, key) => {
     switch (key) {
@@ -126,6 +128,7 @@ const getColDisplayValue = (emp, key) => {
         case "joining": return emp.date_of_joining ? new Date(emp.date_of_joining).toLocaleDateString("en-IN") : "";
         case "experience": return emp.experience || "";
         case "salary": return emp.present_salary !== undefined && emp.present_salary !== null ? `₹${Number(emp.present_salary).toLocaleString("en-IN")}` : "₹0";
+        case "weekly_off_day": return emp.weekly_off_day || "Sunday";
         case "status": return emp.is_active ? "Active" : "Inactive";
         default: return "";
     }
@@ -205,6 +208,7 @@ export default function HREmployees() {
         joining: 120,
         experience: 110,
         salary: 130,
+        weekly_off_day: 115,
         status: 120,
         actions: 165,
     };
@@ -255,6 +259,7 @@ export default function HREmployees() {
         starting_salary: "",
         present_salary: "",
         location: "",
+        weekly_off_day: "Sunday",
         qualification: "",
         aadhaar_number: "",
         pan_number: "",
@@ -356,7 +361,7 @@ export default function HREmployees() {
 
     // Unique values per column for Excel-like column filter dropdowns
     const columnUniqueValues = useMemo(() => {
-        const keys = ["code", "name", "designation", "location", "group_name", "mobile", "joining", "experience", "salary", "status"];
+        const keys = ["code", "name", "designation", "location", "group_name", "mobile", "joining", "experience", "salary", "weekly_off_day", "status"];
         const map = {};
         keys.forEach(k => {
             const set = new Set();
@@ -551,6 +556,7 @@ export default function HREmployees() {
             starting_salary: "",
             present_salary: "",
             location: "",
+            weekly_off_day: "Sunday",
             qualification: "",
             gender: "",
             marital_status: "",
@@ -590,6 +596,7 @@ export default function HREmployees() {
                 starting_salary: fullEmp.starting_salary || "",
                 present_salary: fullEmp.present_salary || "",
                 location: fullEmp.location || "",
+                weekly_off_day: fullEmp.weekly_off_day || "Sunday",
                 qualification: fullEmp.qualification || "",
                 gender: fullEmp.gender || "",
                 marital_status: fullEmp.marital_status || "",
@@ -1020,6 +1027,7 @@ export default function HREmployees() {
                             <col style={{ width: colWidths.joining }} />
                             <col style={{ width: colWidths.experience }} />
                             <col style={{ width: colWidths.salary }} />
+                            <col style={{ width: colWidths.weekly_off_day }} />
                             <col style={{ width: colWidths.status }} />
                             <col style={{ width: colWidths.actions }} />
                         </colgroup>
@@ -1037,6 +1045,7 @@ export default function HREmployees() {
                                     { key: "joining", label: "Joining Date", alignClass: "text-center px-3" },
                                     { key: "experience", label: "Experience", alignClass: "text-center px-3" },
                                     { key: "salary", label: "Present Salary", alignClass: "text-right px-3 pr-4" },
+                                    { key: "weekly_off_day", label: "Weekly Off", alignClass: "text-center px-3" },
                                     { key: "status", label: "Status", alignClass: "text-center px-3" },
                                     { key: "actions", label: "Actions", alignClass: "text-center px-3 pr-4" },
                                 ].map(({ key, label, alignClass }) => (
@@ -1230,6 +1239,16 @@ export default function HREmployees() {
                                             title="Click to view profile"
                                         >
                                             ₹{Number(emp.present_salary || 0).toLocaleString("en-IN")}
+                                        </td>
+                                        <td
+                                            style={{ width: colWidths.weekly_off_day, minWidth: colWidths.weekly_off_day, maxWidth: colWidths.weekly_off_day }}
+                                            className="py-3 px-3 text-center truncate cursor-pointer hover:text-blue-700"
+                                            onClick={() => handleOpenView(emp)}
+                                            title="Click to view profile"
+                                        >
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                                {emp.weekly_off_day || "Sunday"}
+                                            </span>
                                         </td>
                                         <td
                                             style={{ width: colWidths.status, minWidth: colWidths.status, maxWidth: colWidths.status }}
@@ -1677,7 +1696,7 @@ export default function HREmployees() {
                                         ))}
                                     </select>
                                 </div>
-                                <div className="sm:col-span-3">
+                                <div className="sm:col-span-2">
                                     <Label className="text-xs">Starting Salary (₹)</Label>
                                     <Input
                                         type="number"
@@ -1688,7 +1707,7 @@ export default function HREmployees() {
                                         className="h-8 text-xs bg-background"
                                     />
                                 </div>
-                                <div className="sm:col-span-3">
+                                <div className="sm:col-span-2">
                                     <Label className="text-xs">Present Salary (₹) *</Label>
                                     <Input
                                         type="number"
@@ -1699,6 +1718,20 @@ export default function HREmployees() {
                                         onChange={(e) => setFormData({ ...formData, present_salary: e.target.value })}
                                         className="h-8 text-xs bg-background font-semibold text-emerald-700 dark:text-emerald-400"
                                     />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <Label className="text-xs">Weekly Off Day</Label>
+                                    <select
+                                        value={formData.weekly_off_day || "Sunday"}
+                                        onChange={(e) => setFormData({ ...formData, weekly_off_day: e.target.value })}
+                                        className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                    >
+                                        {WEEKLY_OFF_DAYS.map((day) => (
+                                            <option key={day} value={day}>
+                                                {day}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -1975,6 +2008,10 @@ export default function HREmployees() {
                                 <div>
                                     <p className="text-[10px] text-muted-foreground uppercase font-semibold">Present Salary</p>
                                     <p className="font-bold text-emerald-700 dark:text-emerald-400">₹{Number(viewingEmployee.present_salary || 0).toLocaleString("en-IN")}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[10px] text-muted-foreground uppercase font-semibold">Weekly Off Day</p>
+                                    <p className="font-medium text-foreground">{viewingEmployee.weekly_off_day || "Sunday"}</p>
                                 </div>
                                 <div className="col-span-2">
                                     <p className="text-[10px] text-muted-foreground uppercase font-semibold">Address</p>

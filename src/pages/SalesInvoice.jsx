@@ -22,7 +22,7 @@ import {
     fetchCreditNotesBySale, fetchCreditNotes,
 } from "@/lib/api";
 import { toast } from "sonner";
-import { CreditNoteView } from "./CreditNotes";
+import { CreditNoteView, CreditNoteForm } from "./CreditNotes";
 import { Plus, Truck, Clock, CreditCard, Eye, Package, User, Trash2, Search, Download, UploadCloud, FileText, X, Pencil, Receipt, CheckCircle, Printer, FileDown, Upload, ChevronDown, ChevronUp } from "lucide-react";
 
 const PAYMENT_STATUS = ["Pending", "Paid"];
@@ -73,6 +73,7 @@ const SalesInvoice = () => {
         queryKey: ["purchase-orders"],
         queryFn: () => fetchPurchaseOrders(),
     });
+    const [creditNoteTargetSale, setCreditNoteTargetSale] = useState(null);
 
     const { data: sales = [], isLoading } = useQuery({
         queryKey: ["sales"],
@@ -2755,6 +2756,16 @@ const SalesInvoice = () => {
                                             <CreditCard className="h-3 w-3 mr-1" /> Mark {s}
                                         </Button>
                                     ))}
+                                    {!isReadOnly && (
+                                        <Button
+                                            size="xs"
+                                            variant="outline"
+                                            className="border-slate-900 text-slate-900 hover:bg-slate-50"
+                                            onClick={() => setCreditNoteTargetSale(sale)}
+                                        >
+                                            <FileText className="h-3 w-3 mr-1" /> Credit Note
+                                        </Button>
+                                    )}
                                     {(() => {
                                         const matchingCNs = getMatchingCreditNotes(sale);
                                         if (matchingCNs.length === 0) return null;
@@ -2986,6 +2997,20 @@ const SalesInvoice = () => {
                             {salesImporting ? "Importing…" : "Import"}
                         </Button>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!creditNoteTargetSale} onOpenChange={(o) => !o && setCreditNoteTargetSale(null)}>
+                <DialogContent className="max-w-5xl max-h-[92vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>New Purchase Order Credit Note</DialogTitle>
+                    </DialogHeader>
+                    {creditNoteTargetSale && (
+                        <CreditNoteForm
+                            saleType="PO"
+                            initialSaleId={creditNoteTargetSale.id}
+                            onClose={() => setCreditNoteTargetSale(null)}
+                        />
+                    )}
                 </DialogContent>
             </Dialog>
         </div>

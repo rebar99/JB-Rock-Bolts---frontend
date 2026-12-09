@@ -959,19 +959,21 @@ const PurchaseOrders = () => {
                                 {effectiveProject && <p className="text-xs text-muted-foreground">Using: <span className="font-medium text-foreground">{effectiveProject}</span></p>}
                             </div>
 
-                            <div className="space-y-2">
-                                <Label>Purchase Order No. *</Label>
-                                <Input value={form.poNumber} onChange={(e) => set("poNumber", e.target.value)} placeholder="PO-2025-XXXX" />
-                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:col-span-2">
+                                <div className="space-y-2">
+                                    <Label>Purchase Order No. *</Label>
+                                    <Input value={form.poNumber} onChange={(e) => set("poNumber", e.target.value)} placeholder="PO-2025-XXXX" />
+                                </div>
 
-                            <div className="space-y-2">
-                                <Label>PO Date</Label>
-                                <Input type="date" value={form.poDate} onChange={(e) => set("poDate", e.target.value)} />
-                            </div>
+                                <div className="space-y-2">
+                                    <Label>PO Date</Label>
+                                    <Input type="date" value={form.poDate} onChange={(e) => set("poDate", e.target.value)} />
+                                </div>
 
-                            <div className="space-y-2">
-                                <Label>PO Validity Date</Label>
-                                <Input type="date" value={form.validityDate} onChange={(e) => set("validityDate", e.target.value)} />
+                                <div className="space-y-2">
+                                    <Label>PO Validity Date</Label>
+                                    <Input type="date" value={form.validityDate} onChange={(e) => set("validityDate", e.target.value)} />
+                                </div>
                             </div>
 
                             <div className="space-y-2">
@@ -1406,22 +1408,24 @@ const PurchaseOrders = () => {
                                 <Input value={viewing.project || ""} disabled placeholder="—" className="opacity-100" />
                             </div>
 
-                            {/* PO Number */}
-                            <div className="space-y-2">
-                                <Label>Purchase Order No.</Label>
-                                <Input value={viewing.po_number} disabled className="opacity-100 font-medium" />
-                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:col-span-2">
+                                {/* PO Number */}
+                                <div className="space-y-2">
+                                    <Label>Purchase Order No.</Label>
+                                    <Input value={viewing.po_number} disabled className="opacity-100 font-medium" />
+                                </div>
 
-                            {/* PO Date */}
-                            <div className="space-y-2">
-                                <Label>PO Date</Label>
-                                <Input type="date" value={viewing.po_date ? isoToDateInput(viewing.po_date) : ""} disabled className="opacity-100" />
-                            </div>
+                                {/* PO Date */}
+                                <div className="space-y-2">
+                                    <Label>PO Date</Label>
+                                    <Input type="date" value={viewing.po_date ? isoToDateInput(viewing.po_date) : ""} disabled className="opacity-100" />
+                                </div>
 
-                            {/* Validity Date */}
-                            <div className="space-y-2">
-                                <Label>PO Validity Date</Label>
-                                <Input type="date" value={viewing.validity_date ? isoToDateInput(viewing.validity_date) : ""} disabled className="opacity-100" />
+                                {/* Validity Date */}
+                                <div className="space-y-2">
+                                    <Label>PO Validity Date</Label>
+                                    <Input type="date" value={viewing.validity_date ? isoToDateInput(viewing.validity_date) : ""} disabled className="opacity-100" />
+                                </div>
                             </div>
 
                             <div className="space-y-2">

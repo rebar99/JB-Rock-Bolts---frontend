@@ -146,28 +146,64 @@ function ReasonHint({ reason }) {
     );
 }
 
+const computeNextSuggestedCN = (creditNotes = []) => {
+    const defaultPrefix = "CR-";
+    const defaultPad = 2;
+    let latestPrefix = defaultPrefix;
+    let latestPad = defaultPad;
+    for (const cn of creditNotes) {
+        const s = String(cn.cn_number || "").trim();
+        if (s.toUpperCase().startsWith(defaultPrefix.toUpperCase())) {
+            const m = s.match(/^(.*?)(\d+)$/);
+            if (m) {
+                latestPrefix = m[1];
+                latestPad = Math.max(defaultPad, m[2].length);
+                break;
+            }
+        }
+    }
+    let maxNum = 0;
+    for (const cn of creditNotes) {
+        const s = String(cn.cn_number || "").trim();
+        if (s.toUpperCase().startsWith(latestPrefix.toUpperCase())) {
+            const m = s.match(/^(.*?)(\d+)$/);
+            if (m) {
+                const num = parseInt(m[2], 10);
+                if (num > maxNum) maxNum = num;
+            }
+        }
+    }
+    return `${latestPrefix}${String(maxNum + 1).padStart(latestPad, "0")}`;
+};
+
 // ---- CN Form ----------------------------------------------------------------
-function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
+export function CreditNoteForm({ saleType, editing, suggestedCN, initialSaleId, onClose }) {
     const { user } = useAuth();
     const qc = useQueryClient();
 
     const { data: poSales = [] } = useQuery({ queryKey: ["all-sales-for-cn"], queryFn: fetchAllSalesForCN, enabled: saleType === "PO" });
     const { data: woSales = [] } = useQuery({ queryKey: ["all-wo-sales-for-cn"], queryFn: fetchAllWOSalesForCN, enabled: saleType === "WO" });
+    const { data: existingCNs = [], isFetched: cnFetched } = useQuery({
+        queryKey: ["credit-notes", saleType],
+        queryFn: () => fetchCreditNotes({ sale_type: saleType }),
+        enabled: !editing && !suggestedCN,
+    });
     const { data: itemMasterList = [] } = useQuery({
         queryKey: ["item-master", saleType],
         queryFn: () => fetchItemMasterList(saleType),
     });
     const invoiceList = saleType === "PO" ? poSales : woSales;
+    const resolvedSuggestedCN = suggestedCN || (!editing && cnFetched ? computeNextSuggestedCN(existingCNs) : "");
 
-    const [selectedSaleId, setSelectedSaleId] = useState(editing?.sale_id || editing?.wo_sale_id || null);
+    const [selectedSaleId, setSelectedSaleId] = useState(editing?.sale_id || editing?.wo_sale_id || initialSaleId || null);
     const [manualEntry, setManualEntry] = useState(Boolean(editing && !(editing.sale_id || editing.wo_sale_id)));
-    const [creditNoteNumber, setCreditNoteNumber] = useState(editing?.cn_number || suggestedCN || "");
+    const [creditNoteNumber, setCreditNoteNumber] = useState(editing?.cn_number || resolvedSuggestedCN || "");
 
     useEffect(() => {
-        if (!editing && suggestedCN && !creditNoteNumber) {
-            setCreditNoteNumber(suggestedCN);
+        if (!editing && resolvedSuggestedCN && !creditNoteNumber) {
+            setCreditNoteNumber(resolvedSuggestedCN);
         }
-    }, [editing, suggestedCN]);
+    }, [editing, resolvedSuggestedCN]);
     const [manualInvoice, setManualInvoice] = useState({
         invoice_number: editing?.invoice_number || "",
         invoice_date: editing?.invoice_date || "",
@@ -183,6 +219,29 @@ function CreditNoteForm({ saleType, editing, suggestedCN, onClose }) {
 
     const selectedSale = invoiceList.find(s => s.id === selectedSaleId);
     const cfg = REASON_CONFIG[reason] || {};
+
+    useEffect(() => {
+        if (!editing && initialSaleId && invoiceList.length > 0 && items.length === 0) {
+            const sale = invoiceList.find(s => s.id === initialSaleId);
+            if (sale) {
+                setSelectedSaleId(sale.id);
+                setItems((sale.items || []).map(it => ({
+                    item: it.item,
+                    source_item: it.item,
+                    uom: it.uom || "Nos",
+                    original_qty: it.quantity || 0,
+                    credit_qty: 0,
+                    unit_price: parseFloat(it.unit_price) || 0,
+                    original_unit_price: parseFloat(it.unit_price) || 0,
+                    gst_rate: parseFloat(it.gst_rate) || 0,
+                    original_gst_rate: parseFloat(it.gst_rate) || 0,
+                    subtotal: 0,
+                    gst_amount: 0,
+                    total_amount: 0,
+                })));
+            }
+        }
+    }, [editing, initialSaleId, invoiceList]);
 
     const { data: alreadyCredited = [] } = useQuery({
         queryKey: ["already-credited", saleType, selectedSaleId],
