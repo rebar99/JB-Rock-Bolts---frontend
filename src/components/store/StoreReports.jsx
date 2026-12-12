@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BarChart3, ChevronDown, ChevronUp, ChevronRight, Boxes, Download, PackageCheck, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fetchStoreMaterialReceipts } from "@/lib/api";
+import GroupWiseStockReport from "./GroupWiseStockReport";
 
 const qty = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -257,6 +258,7 @@ export default function StoreReports({ inventory = [], orders = [] }) {
 
     const tabs = [
         { id: "stock", label: "Total Stock" },
+        { id: "group-wise-stock", label: "Group Wise Stock Report" },
         { id: "suppliers", label: "Supplier Purchases" },
         { id: "po-status", label: "View PO Status" },
     ];
@@ -270,18 +272,22 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                         <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Store Reports</h1>
                         <p className="mt-2 text-sm text-muted-foreground">Stock, valuation, material consumption and purchase analysis.</p>
                     </div>
-                    <Button onClick={exportCurrent}>
-                        <Download className="mr-2 h-4 w-4" />
-                        Export Current Report
-                    </Button>
+                    {tab !== "group-wise-stock" && (
+                        <Button onClick={exportCurrent}>
+                            <Download className="mr-2 h-4 w-4" />
+                            Export Current Report
+                        </Button>
+                    )}
                 </div>
 
                 {/* Top KPI Cards */}
-                <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                    <Card label="Available Stock" value={qty(totals.stock)} detail="Current quantity across materials" icon={PackageCheck} color="bg-emerald-50 text-emerald-700" />
-                    <Card label="Issued Quantity" value={qty(totals.issued)} detail="Total material consumption" icon={BarChart3} color="bg-amber-50 text-amber-700" />
-                    <Card label="Stock Alerts" value={qty(totals.low)} detail="Low stock or out of stock" icon={AlertTriangle} color="bg-rose-50 text-rose-700" />
-                </div>
+                {tab !== "group-wise-stock" && (
+                    <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                        <Card label="Available Stock" value={qty(totals.stock)} detail="Current quantity across materials" icon={PackageCheck} color="bg-emerald-50 text-emerald-700" />
+                        <Card label="Issued Quantity" value={qty(totals.issued)} detail="Total material consumption" icon={BarChart3} color="bg-amber-50 text-amber-700" />
+                        <Card label="Stock Alerts" value={qty(totals.low)} detail="Low stock or out of stock" icon={AlertTriangle} color="bg-rose-50 text-rose-700" />
+                    </div>
+                )}
 
                 {/* Main Tabs Container */}
                 <section className="mt-5 rounded-xl border bg-white shadow-card">
@@ -300,16 +306,20 @@ export default function StoreReports({ inventory = [], orders = [] }) {
                             ))}
                         </div>
 
-                        <div className="relative w-full lg:w-80">
-                            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                            <input
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                placeholder="Search current report..."
-                                className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm"
-                            />
-                        </div>
+                        {tab !== "group-wise-stock" && (
+                            <div className="relative w-full lg:w-80">
+                                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                <input
+                                    value={search}
+                                    onChange={e => setSearch(e.target.value)}
+                                    placeholder="Search current report..."
+                                    className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm"
+                                />
+                            </div>
+                        )}
                     </div>
+
+                    {tab === "group-wise-stock" && <GroupWiseStockReport />}
 
                     {tab === "stock" && (
                         <div className="p-4 sm:p-5">

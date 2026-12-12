@@ -261,7 +261,37 @@ export default function StoreTableEnhancer() {
                 }
                 if (th.dataset.storeControlAttached) return;
                 const label = th.textContent.trim().toLowerCase();
-                const minimumWidths = { "s.no.": 70, "groups name": 160, "items name": 145, vendor: 140, "u/m": 90, "previous qty": 130, "current month qty": 165, "total qty": 120, "issue qty": 120, "available qty": 140, rate: 90, amount: 120, location: 120, status: 110, actions: 250 };
+                const minimumWidths = {
+                    "s.no.": 70,
+                    "sr. no.": 76,
+                    "groups name": 160,
+                    "item group name": 240,
+                    "items name": 145,
+                    "item name": 220,
+                    vendor: 140,
+                    "u/m": 90,
+                    "previous qty": 130,
+                    "current month qty": 165,
+                    "total qty": 120,
+                    "issue qty": 120,
+                    "available qty": 140,
+                    "opening quantity": 170,
+                    "inward quantity": 165,
+                    "total quantity": 155,
+                    "issue quantity": 155,
+                    "closing quantity": 165,
+                    "opening stock value": 190,
+                    "inward value": 150,
+                    "issue value": 145,
+                    "closing stock value": 190,
+                    "closing stock amount": 205,
+                    rate: 100,
+                    amount: 120,
+                    location: 135,
+                    "required for": 160,
+                    status: 110,
+                    actions: 250,
+                };
                 const minimumWidth = minimumWidths[label] || 65;
                 th.style.minWidth = `${minimumWidth}px`;
                 if (label === "status" || label === "actions") th.style.width = `${minimumWidth}px`;

@@ -18,10 +18,12 @@ import {
     Filter,
     RotateCcw,
     Clock,
+    CalendarDays,
 } from "lucide-react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
+import HRLeaveBalanceModal from "@/components/hr/HRLeaveBalanceModal";
 import {
     fetchHRAttendance,
     markHRAttendance,
@@ -34,6 +36,7 @@ import {
     fetchHRDesignations,
     fetchHRLocations,
     fetchHRGroups,
+    fetchHRLeavePopupInfo,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +60,7 @@ const STATUS_CONFIG = {
     HD: { label: "Half Day", code: "HD", bg: "bg-lime-100 text-lime-900 border-lime-400 dark:bg-lime-950 dark:text-lime-200", badgeBg: "bg-lime-600 text-white", sub: "No Deduction" },
     PL: { label: "Paid Leave", code: "PL", bg: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300", badgeBg: "bg-blue-600 text-white", sub: "No Deduction" },
     CL: { label: "Compensatory Leave", code: "CL", bg: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300", badgeBg: "bg-cyan-600 text-white", sub: "100% Paid (Comp Off)" },
+    CCL: { label: "Casual Leave", code: "CCL", bg: "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300", badgeBg: "bg-indigo-600 text-white", sub: "No Deduction (CL)" },
     UL: { label: "Unpaid Leave", code: "UL", bg: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300", badgeBg: "bg-rose-600 text-white", sub: "Salary Deducted (LWP)" },
     WO: { label: "Weekly Off", code: "WO", bg: "bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300", badgeBg: "bg-slate-600 text-white", sub: "100% Paid" },
     HOL: { label: "Holiday", code: "HOL", bg: "bg-purple-100 text-purple-800 border-purple-300 dark:bg-purple-950 dark:text-purple-300", badgeBg: "bg-purple-600 text-white", sub: "100% Paid" },
@@ -80,6 +84,7 @@ export const calculatePresentDays = (summary) => {
         (s.TR || 0) +
         (s.PL || 0) +
         (s.CL || 0) +
+        (s.CCL || 0) +
         (s.L || 0) +
         (s.HD || 0) +
         (s.HP || 0) +
@@ -219,6 +224,31 @@ export default function HRAttendance() {
         remarks: "",
     });
     const [savingOT, setSavingOT] = useState(false);
+
+    // Leave Management states (Leave Balance modal + PL/CCL Leave Details popup)
+    const [leaveBalanceModalOpen, setLeaveBalanceModalOpen] = useState(false);
+    const [leaveConfirmModal, setLeaveConfirmModal] = useState(null); // { type: "PL" | "CCL", employee, day, dateStr }
+    const [leaveDuration, setLeaveDuration] = useState(1.0);
+    const [savingLeave, setSavingLeave] = useState(false);
+
+    const { data: leavePopupInfo, isLoading: leavePopupLoading } = useQuery({
+        queryKey: [
+            "hr-leave-popup",
+            leaveConfirmModal?.employee?.employee_id || selectedCell?.employee?.employee_id,
+            selectedYear,
+            selectedMonth,
+        ],
+        queryFn: () =>
+            fetchHRLeavePopupInfo({
+                employee_id: (leaveConfirmModal?.employee || selectedCell?.employee).employee_id,
+                year: selectedYear,
+                month: selectedMonth,
+            }),
+        enabled: Boolean(
+            selectedYear >= 2027 &&
+            (leaveConfirmModal?.employee?.employee_id || selectedCell?.employee?.employee_id)
+        ),
+    });
 
     const { data: attendanceData, isLoading } = useQuery({
         queryKey: ["hr-attendance", selectedMonth, selectedYear, selectedDesignation, selectedLocation, selectedGroup, searchTerm],
@@ -375,7 +405,7 @@ export default function HRAttendance() {
             return;
         }
         if (isFutureDate(selectedYear, selectedMonth, day)) {
-            toast.error(`Future date (Day ${day}) ki attendance mark nahi ki ja sakti. Sirf aaj tak allow hai.`);
+            toast.error(`Attendance cannot be marked for future date (Day ${day}). Only up to today is allowed.`);
             return;
         }
         if (isClosed) {
@@ -470,6 +500,18 @@ export default function HRAttendance() {
         const dayStr = String(day).padStart(2, "0");
         const dateStr = `${selectedYear}-${monthStr}-${dayStr}`;
 
+        if (status === "CCL" && selectedYear < 2027) {
+            toast.info("Casual Leave (CCL) system will start from 1 January 2027.");
+            return;
+        }
+
+        if ((status === "PL" || status === "CCL") && selectedYear >= 2027) {
+            setLeaveDuration(1.0);
+            setLeaveConfirmModal({ type: status, employee, day, dateStr });
+            setSelectedCell(null);
+            return;
+        }
+
         try {
             await markHRAttendance({
                 employee_id: employee.employee_id,
@@ -484,9 +526,53 @@ export default function HRAttendance() {
             setSelectedCell(null);
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
             queryClient.invalidateQueries({ queryKey: ["hr-attendance-performance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-leave-balances"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-leave-popup"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
         } catch (err) {
             toast.error(err.message || "Failed to mark attendance");
+        }
+    };
+
+    const handleConfirmLeaveMark = async () => {
+        if (!leaveConfirmModal) return;
+        const { type, employee, day, dateStr } = leaveConfirmModal;
+        const bal =
+            type === "PL"
+                ? Number(leavePopupInfo?.paid_leave?.available_balance ?? 0)
+                : Number(leavePopupInfo?.casual_leave?.remaining_balance ?? 0);
+
+        if (bal <= 0) {
+            toast.error(type === "PL" ? "No Paid Leave Balance Available." : "No Casual Leave Balance Available.");
+            return;
+        }
+        const effectiveDuration = bal < 1 && bal >= 0.5 ? 0.5 : leaveDuration;
+        if (bal < effectiveDuration) {
+            toast.error(`Insufficient ${type === "PL" ? "Paid" : "Casual"} Leave balance.`);
+            return;
+        }
+
+        setSavingLeave(true);
+        try {
+            await markHRAttendance({
+                employee_id: employee.employee_id,
+                attendance_date: dateStr,
+                status: type,
+                leave_duration: effectiveDuration,
+            });
+            toast.success(
+                `Marked ${STATUS_CONFIG[type]?.label} (${effectiveDuration === 0.5 ? "Half Day" : "Full Day"}) for ${employee.name} on day ${day}`
+            );
+            setLeaveConfirmModal(null);
+            queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-attendance-performance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-leave-balances"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-leave-popup"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+        } catch (err) {
+            toast.error(err.message || "Failed to mark leave");
+        } finally {
+            setSavingLeave(false);
         }
     };
 
@@ -538,7 +624,7 @@ export default function HRAttendance() {
         });
 
         if (!records.length) {
-            toast.info("Is month mein aaj tak kisi bhi active employee ka Weekly Off day nahi aaya hai.");
+            toast.info("No active employee has a Weekly Off day up to today in this month.");
             return;
         }
 
@@ -719,6 +805,16 @@ export default function HRAttendance() {
                             Mark Weekly Off
                         </Button>
                     )}
+
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setLeaveBalanceModalOpen(true)}
+                        className="text-xs border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300 font-semibold"
+                    >
+                        <CalendarDays className="mr-1.5 h-3.5 w-3.5" />
+                        Leave Balance
+                    </Button>
 
                     <Button
                         variant="outline"
@@ -1332,7 +1428,7 @@ export default function HRAttendance() {
                                                                 return;
                                                             }
                                                             if (isFuture) {
-                                                                toast.error(`Future date (Day ${dayNum}) blocked hai. Sirf aaj tak attendance lag sakti hai.`);
+                                                                toast.error(`Future date (Day ${dayNum}) is blocked. Attendance can only be marked up to today.`);
                                                                 return;
                                                             }
                                                             handleCellClick(emp, dayNum);
@@ -1678,7 +1774,15 @@ export default function HRAttendance() {
                                     </span>
                                     <div className="min-w-0">
                                         <p className="text-xs font-bold truncate">{config.label}</p>
-                                        <p className="text-[10px] opacity-80 leading-tight">{config.sub || code}</p>
+                                        <p className="text-[10px] opacity-80 leading-tight">
+                                            {selectedYear >= 2027 && code === "PL" && leavePopupInfo?.paid_leave
+                                                ? `Bal: ${leavePopupInfo.paid_leave.available_balance} | Used: ${leavePopupInfo.paid_leave.total_used}`
+                                                : selectedYear >= 2027 && code === "CCL" && leavePopupInfo?.casual_leave
+                                                    ? `Bal: ${leavePopupInfo.casual_leave.remaining_balance} | Used: ${leavePopupInfo.casual_leave.total_used}`
+                                                    : code === "CCL" && selectedYear < 2027
+                                                        ? "Starts 1 Jan 2027"
+                                                        : (config.sub || code)}
+                                        </p>
                                     </div>
                                 </button>
                             ))}
@@ -1975,6 +2079,170 @@ export default function HRAttendance() {
                     month={selectedMonth}
                     year={selectedYear}
                 />
+            )}
+
+            {/* ── LEAVE BALANCE SUMMARY & DETAILS MODAL ── */}
+            {leaveBalanceModalOpen && (
+                <HRLeaveBalanceModal
+                    open={leaveBalanceModalOpen}
+                    onClose={() => setLeaveBalanceModalOpen(false)}
+                    groups={hrGroups}
+                    locations={locations}
+                    defaultYear={Math.max(2027, selectedYear)}
+                />
+            )}
+
+            {/* ── PL / CCL LEAVE DETAILS & DURATION POPUP ── */}
+            {leaveConfirmModal && (
+                <Dialog open={Boolean(leaveConfirmModal)} onOpenChange={(val) => !val && setLeaveConfirmModal(null)}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="text-base font-bold flex items-center gap-2">
+                                <CalendarDays className="h-5 w-5 text-blue-600" />
+                                {leaveConfirmModal.type === "PL"
+                                    ? "Paid Leave (PL) – Leave Details"
+                                    : "Casual Leave (CCL) – Leave Details"}
+                            </DialogTitle>
+                            <DialogDescription className="text-xs">
+                                Employee: <b>{leaveConfirmModal.employee.name}</b> ({leaveConfirmModal.employee.employee_code}) • Day{" "}
+                                {leaveConfirmModal.day} ({MONTH_NAMES[selectedMonth - 1]} {selectedYear})
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {leavePopupLoading ? (
+                            <div className="py-6 text-center text-xs text-muted-foreground">
+                                Loading leave balance...
+                            </div>
+                        ) : (() => {
+                            const isPL = leaveConfirmModal.type === "PL";
+                            const pl = leavePopupInfo?.paid_leave || {};
+                            const ccl = leavePopupInfo?.casual_leave || {};
+                            const bal = isPL ? Number(pl.available_balance ?? 0) : Number(ccl.remaining_balance ?? 0);
+                            const noBalance = bal < 0.5;
+                            const onlyHalfAllowed = bal >= 0.5 && bal < 1;
+                            const selectedDur = onlyHalfAllowed ? 0.5 : leaveDuration;
+
+                            return (
+                                <div className="space-y-3 py-2 text-xs">
+                                    {isPL ? (
+                                        <div className="grid grid-cols-2 gap-2.5 bg-blue-50/50 dark:bg-blue-950/20 p-3 rounded-xl border border-blue-200 dark:border-blue-900">
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Total Earned Paid Leave</p>
+                                                <p className="text-sm font-bold">{pl.total_earned ?? 0}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Total Used Paid Leave</p>
+                                                <p className="text-sm font-bold text-rose-600">{pl.total_used ?? 0}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Available Paid Leave Balance</p>
+                                                <p className="text-sm font-bold text-blue-700 dark:text-blue-300">{bal}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Current Month Earned Leave</p>
+                                                <p className="text-sm font-bold text-emerald-600">{pl.current_month_earned ?? 0}</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-2 gap-2.5 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900">
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Total Casual Leave Earned</p>
+                                                <p className="text-sm font-bold">{ccl.total_earned ?? 0} / {ccl.annual_cap ?? 7}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Total Casual Leave Used</p>
+                                                <p className="text-sm font-bold text-rose-600">{ccl.total_used ?? 0}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Remaining Casual Leave</p>
+                                                <p className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{bal}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Eligible Days Completed</p>
+                                                <p className="text-sm font-bold">{ccl.eligible_days_completed ?? 0}</p>
+                                            </div>
+                                            <div className="col-span-2">
+                                                <p className="text-[10px] text-muted-foreground">Next Casual Leave Credit Remaining Days</p>
+                                                <p className="text-xs font-semibold">
+                                                    {ccl.next_credit_remaining_days > 0
+                                                        ? `${ccl.next_credit_remaining_days} eligible day(s) remaining for next +1 CL`
+                                                        : "Annual maximum (7 CL) reached"}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {noBalance ? (
+                                        <div className="p-3 rounded-lg border border-red-300 bg-red-50 text-red-700 font-semibold text-center">
+                                            {isPL ? "No Paid Leave Balance Available." : "No Casual Leave Balance Available."}
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-1.5">
+                                            <label className="text-[11px] font-bold block">Leave Duration Selection</label>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={onlyHalfAllowed}
+                                                    onClick={() => setLeaveDuration(1.0)}
+                                                    className={cn(
+                                                        "p-2.5 rounded-lg border text-left transition",
+                                                        onlyHalfAllowed
+                                                            ? "opacity-50 cursor-not-allowed bg-muted"
+                                                            : selectedDur === 1.0
+                                                                ? "border-primary bg-primary/10 ring-2 ring-primary"
+                                                                : "hover:bg-muted/50"
+                                                    )}
+                                                >
+                                                    <p className="font-bold text-xs">Full Day</p>
+                                                    <p className="text-[10px] text-muted-foreground">1 {isPL ? "PL" : "CL"} deduction</p>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setLeaveDuration(0.5)}
+                                                    className={cn(
+                                                        "p-2.5 rounded-lg border text-left transition",
+                                                        selectedDur === 0.5
+                                                            ? "border-primary bg-primary/10 ring-2 ring-primary"
+                                                            : "hover:bg-muted/50"
+                                                    )}
+                                                >
+                                                    <p className="font-bold text-xs">Half Day</p>
+                                                    <p className="text-[10px] text-muted-foreground">0.5 {isPL ? "PL" : "CL"} deduction</p>
+                                                </button>
+                                            </div>
+                                            {onlyHalfAllowed && (
+                                                <p className="text-[11px] text-amber-700 font-medium">
+                                                    Balance is {bal}. Only Half Day (0.5) is allowed.
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
+
+                        <DialogFooter>
+                            <Button variant="outline" size="sm" onClick={() => setLeaveConfirmModal(null)} disabled={savingLeave}>
+                                Cancel
+                            </Button>
+                            {(() => {
+                                const isPL = leaveConfirmModal.type === "PL";
+                                const bal = isPL
+                                    ? Number(leavePopupInfo?.paid_leave?.available_balance ?? 0)
+                                    : Number(leavePopupInfo?.casual_leave?.remaining_balance ?? 0);
+                                return (
+                                    <Button
+                                        size="sm"
+                                        onClick={handleConfirmLeaveMark}
+                                        disabled={leavePopupLoading || savingLeave || bal < 0.5}
+                                    >
+                                        {savingLeave ? "Saving..." : `Confirm ${leaveConfirmModal.type}`}
+                                    </Button>
+                                );
+                            })()}
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             )}
         </div>
     );

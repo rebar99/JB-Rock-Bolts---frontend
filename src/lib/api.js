@@ -601,6 +601,60 @@ export const fetchMyPONotifications = () => get("/api/store-purchase/my-po-notif
 export const markPONotificationsRead = (ids) => post("/api/store-purchase/my-po-notifications/mark-read", { ids });
 export const actOnPOApproval = (id, body) => post(`/api/store-purchase/purchase-orders/${id}/approval`, body);
 export const fetchStoreMaterialReceipts = () => get("/api/store-purchase/materials-received");
+export const fetchStoreGroupWiseStockReport = (params = {}) => get("/api/store-purchase/reports/group-wise-stock", params);
+export const exportStoreGroupWiseStockExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false)
+        )
+    );
+    const res = await fetch(`${BASE}/api/store-purchase/reports/group-wise-stock/export/excel?${qp.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `group-wise-stock-report-${params.date_from || "all"}-to-${params.date_to || "all"}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
+
+// ── Group Wise Stock Report: Signature Configuration & Monthly Verification ──
+export const fetchStoreReportSignatories = () => get("/api/store-purchase/reports/group-wise-stock/signatories");
+export const createStoreReportSignatory = (body) => post("/api/store-purchase/reports/group-wise-stock/signatories", body);
+export const updateStoreReportSignatory = (id, body) => put(`/api/store-purchase/reports/group-wise-stock/signatories/${id}`, body);
+export const deleteStoreReportSignatory = (id) => del(`/api/store-purchase/reports/group-wise-stock/signatories/${id}`);
+export const uploadStoreReportSignatoryImage = async (id, file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const token = getToken();
+    const res = await fetch(`${BASE}/api/store-purchase/reports/group-wise-stock/signatories/${id}/signature`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Signature upload failed" }));
+        throw new Error(err.detail || "Signature upload failed");
+    }
+    return res.json();
+};
+export const fetchStoreReportVerificationConfig = () => get("/api/store-purchase/reports/group-wise-stock/verification-config");
+export const updateStoreReportVerificationConfig = (body) => put("/api/store-purchase/reports/group-wise-stock/verification-config", body);
+export const fetchStoreReportVerificationStatus = (month) =>
+    get("/api/store-purchase/reports/group-wise-stock/verification-status", month ? { month } : {});
+export const verifyStoreGroupStockReport = (month_key) =>
+    post("/api/store-purchase/reports/group-wise-stock/verify", { month_key });
+export const fetchStoreReportVerificationHistory = (month) =>
+    get("/api/store-purchase/reports/group-wise-stock/verification-history", month ? { month } : {});
 export const createStoreMaterialReceipt = (body) => post("/api/store-purchase/materials-received", body);
 export const updateStoreMaterialReceipt = (id, body) => put(`/api/store-purchase/materials-received/${id}`, body);
 export const createStoreCashPurchase = (body) => post("/api/store-purchase/cash-purchases", body);
@@ -860,6 +914,36 @@ export const exportHRAttendancePerformance = async (params = {}, monthLabel = ""
     a.href = url;
     const suffix = monthLabel ? `${monthLabel}_` : "";
     a.download = `Attendance_Performance_${suffix}${params.year || new Date().getFullYear()}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
+
+export const fetchHRLeavePopupInfo = (params = {}) => get("/api/hr/leave/popup-info", params);
+export const fetchHRLeaveBalances = (params = {}) => get("/api/hr/leave/balances", params);
+export const fetchHREmployeeLeaveDetails = (employeeId, params = {}) =>
+    get(`/api/hr/leave/employee/${employeeId}`, params);
+export const adjustHREmployeeLeave = (body) => post("/api/hr/leave/adjust", body);
+export const exportHRLeaveBalancesExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false)
+        )
+    );
+    const res = await fetch(`${BASE}/api/hr/leave/balances/export?${qp.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Leave_Balance_${params.year || 2027}.xlsx`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
