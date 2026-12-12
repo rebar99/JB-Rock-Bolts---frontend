@@ -824,28 +824,6 @@ export default function HREmployees() {
                             </>
                         )}
                     </Button>
-                    {isAdmin && (
-                        <>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setGroupManageOpen(true)}
-                                className="font-semibold text-xs"
-                            >
-                                <Layers className="mr-1.5 h-4 w-4" />
-                                Manage Groups
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => setLocationManageOpen(true)}
-                                className="font-semibold text-xs"
-                            >
-                                <MapPin className="mr-1.5 h-4 w-4" />
-                                Manage Locations
-                            </Button>
-                        </>
-                    )}
                     <Button
                         onClick={handleOpenAdd}
                         className="bg-[#183260] hover:bg-[#122548] text-white shadow-sm font-semibold"
