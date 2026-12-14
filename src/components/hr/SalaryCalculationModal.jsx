@@ -507,9 +507,9 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                     { label: "Travel (TR)", value: att?.travel ?? 0, color: "text-teal-700", bg: "bg-teal-50 dark:bg-teal-950/40", subtext: "100% Paid" },
                                     { label: "Absent (A)", value: att?.absent, color: "text-red-700", bg: "bg-red-50 dark:bg-red-950/40" },
                                     { label: "Half Day (H)", value: att?.half_day, color: "text-amber-700", bg: "bg-amber-50 dark:bg-amber-950/40", subtext: "0.5 Cut" },
-                                    { label: "Half Day (HD)", value: att?.half_day_paid ?? 0, color: "text-lime-800 dark:text-lime-300", bg: "bg-lime-50 dark:bg-lime-950/40", subtext: "100% Paid" },
                                     { label: "Paid Leave (PL)", value: att?.paid_leave, color: "text-blue-700", bg: "bg-blue-50 dark:bg-blue-950/40", subtext: "100% Paid" },
                                     { label: "Comp. Leave (CL)", value: att?.compensatory_leave ?? 0, color: "text-cyan-700", bg: "bg-cyan-50 dark:bg-cyan-950/40", subtext: "100% Paid" },
+                                    { label: "Casual Leave (CCL)", value: att?.casual_leave ?? 0, color: "text-indigo-700", bg: "bg-indigo-50 dark:bg-indigo-950/40", subtext: "100% Paid" },
                                     { label: "Unpaid Leave (UL)", value: att?.unpaid_leave ?? 0, color: "text-rose-700", bg: "bg-rose-50 dark:bg-rose-950/40", subtext: "Salary Deducted" },
                                     { label: "Weekly Off (WO)", value: att?.weekly_off, color: "text-emerald-700", bg: "bg-emerald-50/70 dark:bg-emerald-950/30", subtext: "100% Paid" },
                                     { label: "Holiday (HOL)", value: att?.holiday, color: "text-purple-700", bg: "bg-purple-50 dark:bg-purple-950/40", subtext: "100% Paid" },
@@ -757,6 +757,15 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                 </td>
                                                 <td className="py-1.5 px-3 text-right font-bold text-cyan-700">
                                                     {att?.compensatory_leave ?? 0} days &mdash; 100% Paid
+                                                </td>
+                                            </tr>
+                                            <tr className="bg-indigo-50/40 dark:bg-indigo-950/20">
+                                                <td className="py-1.5 px-3 text-muted-foreground flex items-center gap-1.5">
+                                                    <span>Casual Leave (CCL)</span>
+                                                    <span className="text-[9px] font-bold text-indigo-700 bg-indigo-100 dark:bg-indigo-950/60 px-1 rounded">PAID</span>
+                                                </td>
+                                                <td className="py-1.5 px-3 text-right font-bold text-indigo-700">
+                                                    {att?.casual_leave ?? 0} days &mdash; 100% Paid
                                                 </td>
                                             </tr>
                                             <tr className="bg-emerald-50/50 dark:bg-emerald-950/20">
@@ -1084,7 +1093,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                                     <thead>
                                         <tr style={{ background: "#f8fafc" }}>
-                                            {["Calendar Days", "Present (P)", "Travel (TR)", "Absent (A)", "Half Day (H)", "Half Day (HD)", "Paid Leave (PL)", "Unpaid Leave (UL)", "Weekly Off (Paid)", "Holiday (Paid)", "Total Paid Days"].map(h => (
+                                            {["Calendar Days", "Present (P)", "Travel (TR)", "Absent (A)", "Half Day (H)", "Paid Leave (PL)", "Casual Leave (CCL)", "Unpaid Leave (UL)", "Weekly Off (Paid)", "Holiday (Paid)", "Total Paid Days"].map(h => (
                                                 <th key={h} style={{ padding: "5px 8px", border: "1px solid #e2e8f0", fontSize: "10px", textAlign: "center", fontWeight: 700, color: "#334155" }}>{h}</th>
                                             ))}
                                         </tr>
@@ -1097,20 +1106,20 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                 (att?.travel ?? 0),
                                                 att?.absent,
                                                 att?.half_day,
-                                                (att?.half_day_paid ?? 0),
                                                 att?.paid_leave,
+                                                (att?.casual_leave ?? 0),
                                                 (att?.unpaid_leave ?? 0),
                                                 att?.weekly_off,
                                                 att?.holiday,
                                                 (att?.total_paid_days ?? att?.total_present_days)
                                             ].map((v, i) => (
-                                                <td key={i} style={{ padding: "5px 8px", border: "1px solid #e2e8f0", fontSize: "12px", textAlign: "center", fontWeight: (i === 2 || i >= 7) ? 800 : 600, color: i === 9 ? "#183260" : (i === 2 || i >= 7) ? "#166534" : "#1e293b" }}>{v ?? 0}</td>
+                                                <td key={i} style={{ padding: "5px 8px", border: "1px solid #e2e8f0", fontSize: "12px", textAlign: "center", fontWeight: (i === 2 || i >= 6) ? 800 : 600, color: i === 10 ? "#183260" : (i === 2 || i >= 6) ? "#166534" : "#1e293b" }}>{v ?? 0}</td>
                                             ))}
                                         </tr>
                                     </tbody>
                                 </table>
                                 <div style={{ fontSize: "10px", color: "#64748b", marginTop: "4px" }}>
-                                    Note: Travel (TR), Paid Leave (PL), Weekly Offs (WO), and Holidays (HOL) are 100% paid days (no salary deduction). Unpaid Leave (UL) is deducted.
+                                    Note: Travel (TR), Paid Leave (PL), Casual Leave (CCL), Weekly Offs (WO), and Holidays (HOL) are 100% paid days (no salary deduction). Unpaid Leave (UL) is deducted.
                                 </div>
                             </div>
 

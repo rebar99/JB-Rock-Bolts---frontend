@@ -925,6 +925,7 @@ export const fetchHRLeaveBalances = (params = {}) => get("/api/hr/leave/balances
 export const fetchHREmployeeLeaveDetails = (employeeId, params = {}) =>
     get(`/api/hr/leave/employee/${employeeId}`, params);
 export const adjustHREmployeeLeave = (body) => post("/api/hr/leave/adjust", body);
+export const manualEditHRLeaveBalance = (body) => post("/api/hr/leave/manual-edit", body);
 export const exportHRLeaveBalancesExcel = async (params = {}) => {
     const token = getToken();
     const qp = new URLSearchParams(

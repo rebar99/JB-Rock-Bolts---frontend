@@ -58,7 +58,7 @@ const STATUS_CONFIG = {
     A: { label: "Absent", code: "A", bg: "bg-red-100 text-red-800 border-red-300 dark:bg-red-950 dark:text-red-300", badgeBg: "bg-red-600 text-white", sub: "Salary Deducted" },
     H: { label: "Half Day", code: "H", bg: "bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950 dark:text-amber-300", badgeBg: "bg-amber-600 text-white", sub: "0.5 Day Deducted" },
     HD: { label: "Half Day", code: "HD", bg: "bg-lime-100 text-lime-900 border-lime-400 dark:bg-lime-950 dark:text-lime-200", badgeBg: "bg-lime-600 text-white", sub: "No Deduction" },
-    PL: { label: "Paid Leave", code: "PL", bg: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300", badgeBg: "bg-blue-600 text-white", sub: "No Deduction" },
+    PL: { label: "Paid Leave / Half Day", code: "PL", bg: "bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950 dark:text-blue-300", badgeBg: "bg-blue-600 text-white", sub: "No Deduction" },
     CL: { label: "Compensatory Leave", code: "CL", bg: "bg-cyan-100 text-cyan-800 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300", badgeBg: "bg-cyan-600 text-white", sub: "100% Paid (Comp Off)" },
     CCL: { label: "Casual Leave", code: "CCL", bg: "bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950 dark:text-indigo-300", badgeBg: "bg-indigo-600 text-white", sub: "No Deduction (CL)" },
     UL: { label: "Unpaid Leave", code: "UL", bg: "bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950 dark:text-rose-300", badgeBg: "bg-rose-600 text-white", sub: "Salary Deducted (LWP)" },
@@ -143,9 +143,9 @@ const DEFAULT_ATTENDANCE_WIDTHS = {
     tr: 38,
     a: 38,
     h: 38,
-    hd: 38,
     pl: 38,
     cl: 38,
+    ccl: 42,
     ul: 38,
     wo: 40,
     hol: 40,
@@ -245,7 +245,7 @@ export default function HRAttendance() {
                 month: selectedMonth,
             }),
         enabled: Boolean(
-            selectedYear >= 2027 &&
+            selectedYear >= 2026 &&
             (leaveConfirmModal?.employee?.employee_id || selectedCell?.employee?.employee_id)
         ),
     });
@@ -377,9 +377,9 @@ export default function HRAttendance() {
             (widths.tr || 38) +
             (widths.a || 38) +
             (widths.h || 38) +
-            (widths.hd || 38) +
             (widths.pl || 38) +
             (widths.cl || 38) +
+            (widths.ccl || 42) +
             (widths.ul || 38) +
             (widths.wo || 40) +
             (widths.hol || 40) +
@@ -500,12 +500,12 @@ export default function HRAttendance() {
         const dayStr = String(day).padStart(2, "0");
         const dateStr = `${selectedYear}-${monthStr}-${dayStr}`;
 
-        if (status === "CCL" && selectedYear < 2027) {
-            toast.info("Casual Leave (CCL) system will start from 1 January 2027.");
+        if (status === "CCL" && selectedYear < 2026) {
+            toast.info("Casual Leave (CCL) system will start from 1 January 2026.");
             return;
         }
 
-        if ((status === "PL" || status === "CCL") && selectedYear >= 2027) {
+        if ((status === "PL" || status === "CCL") && selectedYear >= 2026) {
             setLeaveDuration(1.0);
             setLeaveConfirmModal({ type: status, employee, day, dateStr });
             setSelectedCell(null);
@@ -697,9 +697,9 @@ export default function HRAttendance() {
             "Travel (TR)",
             "Absent (A)",
             "Half Day (H)",
-            "Half Day - No Ded (HD)",
             "Paid Leave (PL)",
             "Compensatory Leave (CL)",
+            "Casual Leave (CCL)",
             "Unpaid Leave (UL)",
             "Weekly Off (WO)",
             "Holiday (HOL)",
@@ -724,9 +724,9 @@ export default function HRAttendance() {
                 s.TR || 0,
                 s.A || 0,
                 s.H || 0,
-                (s.HD || 0) + (s.HP || 0),
                 (s.PL || 0) + (s.L || 0),
                 s.CL || 0,
+                s.CCL || 0,
                 s.UL || 0,
                 s.WO || 0,
                 s.HOL || 0,
@@ -958,7 +958,7 @@ export default function HRAttendance() {
             {/* Legend / Status Key */}
             <div className="flex flex-wrap items-center gap-3 bg-muted/40 p-2.5 rounded-lg border border-border text-xs">
                 <span className="font-semibold text-foreground text-[11px]">Legend:</span>
-                {Object.entries(STATUS_CONFIG).map(([code, config]) => (
+                {Object.entries(STATUS_CONFIG).filter(([code]) => code !== "HD").map(([code, config]) => (
                     <div key={code} className="flex items-center gap-1.5">
                         <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-bold border", config.bg)}>
                             {code}
@@ -1154,14 +1154,6 @@ export default function HRAttendance() {
                                     className="bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border-r border-slate-200 dark:border-slate-700 font-black"
                                 />
                                 <ResizableHeader
-                                    label="HD"
-                                    width={widths.hd}
-                                    onResizeStart={startResize("hd", 28, 70)}
-                                    align="center"
-                                    title="Half Day (HD) — No Deduction (100% Paid)"
-                                    className="bg-lime-50 text-lime-900 dark:bg-lime-950/50 dark:text-lime-200 border-r border-slate-200 dark:border-slate-700 font-black"
-                                />
-                                <ResizableHeader
                                     label="PL"
                                     width={widths.pl}
                                     onResizeStart={startResize("pl", 28, 70)}
@@ -1176,6 +1168,14 @@ export default function HRAttendance() {
                                     align="center"
                                     title="Compensatory Leave (CL) — 100% Paid"
                                     className="bg-cyan-50 text-cyan-800 dark:bg-cyan-950/50 dark:text-cyan-300 border-r border-slate-200 dark:border-slate-700 font-black"
+                                />
+                                <ResizableHeader
+                                    label="CCL"
+                                    width={widths.ccl}
+                                    onResizeStart={startResize("ccl", 28, 70)}
+                                    align="center"
+                                    title="Casual Leave (CCL) — 100% Paid (Full & Half Day)"
+                                    className="bg-indigo-50 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300 border-r border-slate-200 dark:border-slate-700 font-black"
                                 />
                                 <ResizableHeader
                                     label="UL"
@@ -1213,7 +1213,7 @@ export default function HRAttendance() {
                                     width={widths.present_days}
                                     onResizeStart={startResize("present_days", 80, 160)}
                                     align="center"
-                                    title="Paid / Present Days = P + TR + PL + CL + HD + WO + HOL + (H × 0.5)"
+                                    title="Paid / Present Days = P + TR + PL + CL + CCL + HD + WO + HOL + (H × 0.5)"
                                     className="bg-slate-200/80 text-slate-900 dark:bg-slate-700 dark:text-white border-l border-r border-slate-300 font-bold"
                                 >
                                     <ColumnFilterDropdown
@@ -1402,7 +1402,9 @@ export default function HRAttendance() {
                                             {Array.from({ length: daysInMonth }, (_, i) => {
                                                 const dayNum = i + 1;
                                                 const status = emp.attendance?.[dayNum];
-                                                const config = getStatusConfig(status);
+                                                const leaveDur = emp.leave_durations?.[dayNum];
+                                                const isHalfDayLeave = (status === "PL" || status === "L" || status === "CCL") && Number(leaveDur) === 0.5;
+                                                const config = isHalfDayLeave ? STATUS_CONFIG.HD : getStatusConfig(status);
                                                 const d = new Date(selectedYear, selectedMonth - 1, dayNum);
                                                 const isEmpWeeklyOff = d.getDay() === getWeekdayIndex(emp.weekly_off_day);
                                                 const isBeforeJoining = isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, dayNum);
@@ -1452,7 +1454,7 @@ export default function HRAttendance() {
                                                                 ? `Before joining date (${formatJoiningDate(emp.date_of_joining)}) — Not applicable`
                                                                 : isFuture
                                                                 ? `Day ${dayNum} (Future Date) - Blocked`
-                                                                : `${emp.name} - Day ${dayNum}: ${status ? (STATUS_CONFIG[status]?.label || status) : "Unmarked"}${emp.ot?.[dayNum] ? ` | OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}` : ""}`
+                                                                : `${emp.name} - Day ${dayNum}: ${status ? `${STATUS_CONFIG[status]?.label || status}${isHalfDayLeave ? " (Half Day - 0.5)" : ""}` : "Unmarked"}${emp.ot?.[dayNum] ? ` | OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}` : ""}`
                                                         }
                                                     >
                                                         {isBeforeJoining && !config ? null : (
@@ -1552,20 +1554,6 @@ export default function HRAttendance() {
                                             </td>
                                             <td
                                                 style={{
-                                                    width: widths.hd,
-                                                    minWidth: widths.hd,
-                                                    maxWidth: widths.hd,
-                                                }}
-                                                className={cn(
-                                                    "p-2 text-center font-bold truncate",
-                                                    isInactive ? "bg-red-100/70 text-red-950" : "text-lime-800 bg-lime-50/40"
-                                                )}
-                                                title={`${emp.name}: ${(s.HD || 0) + (s.HP || 0)} Half Days (No Deduction)`}
-                                            >
-                                                {(s.HD || 0) + (s.HP || 0)}
-                                            </td>
-                                            <td
-                                                style={{
                                                     width: widths.pl,
                                                     minWidth: widths.pl,
                                                     maxWidth: widths.pl,
@@ -1590,6 +1578,20 @@ export default function HRAttendance() {
                                                 title={`${emp.name}: ${s.CL || 0} Compensatory Leaves (100% Paid)`}
                                             >
                                                 {s.CL || 0}
+                                            </td>
+                                            <td
+                                                style={{
+                                                    width: widths.ccl,
+                                                    minWidth: widths.ccl,
+                                                    maxWidth: widths.ccl,
+                                                }}
+                                                className={cn(
+                                                    "p-2 text-center font-bold truncate",
+                                                    isInactive ? "bg-red-100/70 text-red-950" : "text-indigo-700 bg-indigo-50/40"
+                                                )}
+                                                title={`${emp.name}: ${s.CCL || 0} Casual Leaves (100% Paid)`}
+                                            >
+                                                {s.CCL || 0}
                                             </td>
                                             <td
                                                 style={{
@@ -1659,7 +1661,7 @@ export default function HRAttendance() {
                                                     "p-2 text-center font-extrabold border-l truncate",
                                                     isInactive ? "bg-red-200/80 text-red-950 border-red-300" : "text-foreground bg-muted/60 border-border"
                                                 )}
-                                                title={`${emp.name}: ${presentTotal} Paid Days (P:${s.P || 0} + TR:${s.TR || 0} + PL:${(s.PL || 0) + (s.L || 0)} + CL:${s.CL || 0} + HD:${(s.HD || 0) + (s.HP || 0)} + WO:${s.WO || 0} + HOL:${s.HOL || 0} + H:${s.H || 0}×0.5)`}
+                                                title={`${emp.name}: ${presentTotal} Paid Days (P:${s.P || 0} + TR:${s.TR || 0} + PL:${(s.PL || 0) + (s.L || 0)} + CL:${s.CL || 0} + CCL:${s.CCL || 0} + HD:${(s.HD || 0) + (s.HP || 0)} + WO:${s.WO || 0} + HOL:${s.HOL || 0} + H:${s.H || 0}×0.5)`}
                                             >
                                                 {presentTotal}
                                             </td>
@@ -1758,7 +1760,7 @@ export default function HRAttendance() {
                         </DialogHeader>
 
                         <div className="grid grid-cols-2 gap-2.5 py-3">
-                            {Object.entries(STATUS_CONFIG).filter(([code]) => code !== "L").map(([code, config]) => (
+                            {Object.entries(STATUS_CONFIG).filter(([code]) => code !== "L" && code !== "HD").map(([code, config]) => (
                                 <button
                                     key={code}
                                     type="button"
@@ -1775,12 +1777,12 @@ export default function HRAttendance() {
                                     <div className="min-w-0">
                                         <p className="text-xs font-bold truncate">{config.label}</p>
                                         <p className="text-[10px] opacity-80 leading-tight">
-                                            {selectedYear >= 2027 && code === "PL" && leavePopupInfo?.paid_leave
+                                            {selectedYear >= 2026 && code === "PL" && leavePopupInfo?.paid_leave
                                                 ? `Bal: ${leavePopupInfo.paid_leave.available_balance} | Used: ${leavePopupInfo.paid_leave.total_used}`
-                                                : selectedYear >= 2027 && code === "CCL" && leavePopupInfo?.casual_leave
+                                                : selectedYear >= 2026 && code === "CCL" && leavePopupInfo?.casual_leave
                                                     ? `Bal: ${leavePopupInfo.casual_leave.remaining_balance} | Used: ${leavePopupInfo.casual_leave.total_used}`
-                                                    : code === "CCL" && selectedYear < 2027
-                                                        ? "Starts 1 Jan 2027"
+                                                    : code === "CCL" && selectedYear < 2026
+                                                        ? "Starts 1 Jan 2026"
                                                         : (config.sub || code)}
                                         </p>
                                     </div>
@@ -2088,7 +2090,7 @@ export default function HRAttendance() {
                     onClose={() => setLeaveBalanceModalOpen(false)}
                     groups={hrGroups}
                     locations={locations}
-                    defaultYear={Math.max(2027, selectedYear)}
+                    defaultYear={Math.max(2026, selectedYear)}
                 />
             )}
 
