@@ -254,11 +254,15 @@ export default function HRLeaveBalanceModal({
                                     className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs"
                                 >
                                     <option value="">All Locations</option>
-                                    {locations.map((loc) => (
-                                        <option key={loc.id || loc.name} value={loc.name}>
-                                            {loc.name}
-                                        </option>
-                                    ))}
+                                    {locations.map((loc) => {
+                                        const val = typeof loc === "string" ? loc : loc.name || loc.label || "";
+                                        const key = typeof loc === "string" ? loc : loc.id || val;
+                                        return (
+                                            <option key={key} value={val}>
+                                                {val}
+                                            </option>
+                                        );
+                                    })}
                                 </select>
                             </div>
                             <div>
