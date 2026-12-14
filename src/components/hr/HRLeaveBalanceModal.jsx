@@ -27,6 +27,21 @@ import {
 
 const YEAR_OPTIONS = [2026, 2027, 2028, 2029, 2030];
 
+const MONTH_OPTIONS = [
+    { value: 1, label: "January" },
+    { value: 2, label: "February" },
+    { value: 3, label: "March" },
+    { value: 4, label: "April" },
+    { value: 5, label: "May" },
+    { value: 6, label: "June" },
+    { value: 7, label: "July" },
+    { value: 8, label: "August" },
+    { value: 9, label: "September" },
+    { value: 10, label: "October" },
+    { value: 11, label: "November" },
+    { value: 12, label: "December" },
+];
+
 const roundLeave = (val) => Math.round((Number(val) || 0) * 100) / 100;
 
 export default function HRLeaveBalanceModal({
@@ -38,7 +53,10 @@ export default function HRLeaveBalanceModal({
 }) {
     const queryClient = useQueryClient();
     const initialYear = Math.max(2026, Number(defaultYear) || 2026);
+    const now = new Date();
 
+    const [mode, setMode] = useState("year"); // "year" | "month"
+    const [month, setMonth] = useState(now.getMonth() + 1);
     const [year, setYear] = useState(initialYear);
     const [searchName, setSearchName] = useState("");
     const [searchCode, setSearchCode] = useState("");
@@ -55,13 +73,15 @@ export default function HRLeaveBalanceModal({
 
     const queryParams = useMemo(
         () => ({
+            mode,
             year,
+            month: mode === "month" ? month : undefined,
             search: searchName || undefined,
             employee_code: searchCode || undefined,
             group_name: groupFilter || undefined,
             location: locationFilter || undefined,
         }),
-        [year, searchName, searchCode, groupFilter, locationFilter]
+        [mode, year, month, searchName, searchCode, groupFilter, locationFilter]
     );
 
     const { data, isLoading, isFetching, refetch } = useQuery({
@@ -175,7 +195,27 @@ export default function HRLeaveBalanceModal({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={mode === "month" ? "default" : "ghost"}
+                                    onClick={() => setMode("month")}
+                                    className="h-7 px-3 text-xs"
+                                >
+                                    Month-wise
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={mode === "year" ? "default" : "ghost"}
+                                    onClick={() => setMode("year")}
+                                    className="h-7 px-3 text-xs"
+                                >
+                                    Year-wise
+                                </Button>
+                            </div>
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -201,7 +241,7 @@ export default function HRLeaveBalanceModal({
 
                 <div className="flex-1 flex flex-col overflow-hidden p-4 space-y-3">
                         {/* Filters */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 bg-muted/20 p-3 rounded-lg border border-border text-xs">
+                        <div className={`grid grid-cols-1 sm:grid-cols-2 ${mode === "month" ? "md:grid-cols-6" : "md:grid-cols-5"} gap-2.5 bg-muted/20 p-3 rounded-lg border border-border text-xs`}>
                             <div>
                                 <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
                                     Employee Name
@@ -265,6 +305,24 @@ export default function HRLeaveBalanceModal({
                                     })}
                                 </select>
                             </div>
+                            {mode === "month" && (
+                                <div>
+                                    <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
+                                        Month
+                                    </label>
+                                    <select
+                                        value={month}
+                                        onChange={(e) => setMonth(Number(e.target.value))}
+                                        className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs font-semibold"
+                                    >
+                                        {MONTH_OPTIONS.map((m) => (
+                                            <option key={m.value} value={m.value}>
+                                                {m.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
                             <div>
                                 <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
                                     Year
@@ -297,7 +355,7 @@ export default function HRLeaveBalanceModal({
                                             PL Opening
                                         </th>
                                         <th className="p-2.5 text-right font-bold whitespace-nowrap bg-blue-50/70 dark:bg-blue-950/30">
-                                            PL Current Year
+                                            {mode === "month" ? "PL Current Month" : "PL Current Year"}
                                         </th>
                                         <th className="p-2.5 text-right font-bold whitespace-nowrap bg-blue-50/70 dark:bg-blue-950/30">
                                             PL Used
@@ -306,7 +364,7 @@ export default function HRLeaveBalanceModal({
                                             PL Remaining
                                         </th>
                                         <th className="p-2.5 text-right font-bold whitespace-nowrap bg-teal-50/70 dark:bg-teal-950/30">
-                                            CL Current Year
+                                            {mode === "month" ? "CL Current Month" : "CL Current Year"}
                                         </th>
                                         <th className="p-2.5 text-right font-bold whitespace-nowrap bg-teal-50/70 dark:bg-teal-950/30">
                                             CL Used

@@ -926,6 +926,32 @@ export const fetchHREmployeeLeaveDetails = (employeeId, params = {}) =>
     get(`/api/hr/leave/employee/${employeeId}`, params);
 export const adjustHREmployeeLeave = (body) => post("/api/hr/leave/adjust", body);
 export const manualEditHRLeaveBalance = (body) => post("/api/hr/leave/manual-edit", body);
+export const fetchHRAttendanceReport = (params = {}) => get("/api/hr/attendance/report", params);
+export const exportHRAttendanceReportExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false)
+        )
+    );
+    const res = await fetch(`${BASE}/api/hr/attendance/report/export?${qp.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const label = params.mode === "year" ? `Full_Year_${params.year}` : `M${params.month}_${params.year}`;
+    a.download = `Attendance_Report_${label}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
 export const exportHRLeaveBalancesExcel = async (params = {}) => {
     const token = getToken();
     const qp = new URLSearchParams(

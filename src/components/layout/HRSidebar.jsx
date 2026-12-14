@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
     ArrowLeftRight,
+    BarChart3,
     CalendarCheck,
     Database,
     IndianRupee,
@@ -17,6 +18,7 @@ const menu = [
     ["Dashboard", "", LayoutDashboard],
     ["Employee Details", "employees", Users],
     ["Attendance", "attendance", CalendarCheck],
+    ["Attendance Report", "attendance-report", BarChart3],
     ["Salary Management", "salary", IndianRupee],
 ];
 

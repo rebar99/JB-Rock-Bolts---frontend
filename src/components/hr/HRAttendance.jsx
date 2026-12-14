@@ -19,11 +19,13 @@ import {
     RotateCcw,
     Clock,
     CalendarDays,
+    BarChart3,
 } from "lucide-react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
 import HRLeaveBalanceModal from "@/components/hr/HRLeaveBalanceModal";
+import HRAttendanceReportModal from "@/components/hr/HRAttendanceReportModal";
 import {
     fetchHRAttendance,
     markHRAttendance,
@@ -227,6 +229,7 @@ export default function HRAttendance() {
 
     // Leave Management states (Leave Balance modal + PL/CCL Leave Details popup)
     const [leaveBalanceModalOpen, setLeaveBalanceModalOpen] = useState(false);
+    const [attendanceReportModalOpen, setAttendanceReportModalOpen] = useState(false);
     const [leaveConfirmModal, setLeaveConfirmModal] = useState(null); // { type: "PL" | "CCL", employee, day, dateStr }
     const [leaveDuration, setLeaveDuration] = useState(1.0);
     const [savingLeave, setSavingLeave] = useState(false);
@@ -2094,6 +2097,18 @@ export default function HRAttendance() {
                 />
             )}
 
+            {/* ── ATTENDANCE REPORT MODAL (MONTH & FULL YEAR) ── */}
+            {attendanceReportModalOpen && (
+                <HRAttendanceReportModal
+                    open={attendanceReportModalOpen}
+                    onClose={() => setAttendanceReportModalOpen(false)}
+                    groups={hrGroups}
+                    locations={locations}
+                    defaultMonth={selectedMonth}
+                    defaultYear={selectedYear}
+                />
+            )}
+
             {/* ── PL / CCL LEAVE DETAILS & DURATION POPUP ── */}
             {leaveConfirmModal && (
                 <Dialog open={Boolean(leaveConfirmModal)} onOpenChange={(val) => !val && setLeaveConfirmModal(null)}>
@@ -2129,8 +2144,18 @@ export default function HRAttendance() {
                                     {isPL ? (
                                         <div className="grid grid-cols-2 gap-2.5 bg-blue-50/50 dark:bg-blue-950/20 p-3 rounded-xl border border-blue-200 dark:border-blue-900">
                                             <div>
+                                                <p className="text-[10px] text-muted-foreground">PL Opening Balance</p>
+                                                <p className="text-sm font-bold">{pl.opening_balance ?? 0}</p>
+                                            </div>
+                                            <div>
                                                 <p className="text-[10px] text-muted-foreground">Total Earned Paid Leave</p>
                                                 <p className="text-sm font-bold">{pl.total_earned ?? 0}</p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Total Paid Leave</p>
+                                                <p className="text-sm font-bold text-indigo-700 dark:text-indigo-300">
+                                                    {Math.round(((pl.opening_balance ?? 0) + (pl.total_earned ?? 0) + (pl.adjustments ?? 0)) * 100) / 100}
+                                                </p>
                                             </div>
                                             <div>
                                                 <p className="text-[10px] text-muted-foreground">Total Used Paid Leave</p>

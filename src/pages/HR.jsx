@@ -4,6 +4,7 @@ import HRSidebar from "@/components/layout/HRSidebar";
 import HRDashboard from "@/components/hr/HRDashboard";
 import HREmployees from "@/components/hr/HREmployees";
 import HRAttendance from "@/components/hr/HRAttendance";
+import HRAttendanceReportPage from "@/components/hr/HRAttendanceReportPage";
 import HRSalary from "@/components/hr/HRSalary";
 import HRGroupManagement from "@/components/hr/HRGroupManagement";
 import HRLocationManagement from "@/components/hr/HRLocationManagement";
@@ -28,6 +29,9 @@ export default function HR() {
     } else if (path === "attendance") {
         title = "Attendance Management";
         subtitle = "Monthly visual attendance register & verification";
+    } else if (path === "attendance-report") {
+        title = "Attendance Report";
+        subtitle = "Month-wise & full year-wise attendance summary";
     } else if (path === "salary") {
         title = "Salary Management";
         subtitle = "Payroll calculation, payment records & salary slips";
@@ -63,6 +67,7 @@ export default function HR() {
                             <Route path="dashboard" element={<HRDashboard />} />
                             <Route path="employees" element={isAdmin ? <HREmployees /> : <Navigate to="/hr" replace />} />
                             <Route path="attendance" element={<HRAttendance />} />
+                            <Route path="attendance-report" element={isAdmin ? <HRAttendanceReportPage /> : <Navigate to="/hr" replace />} />
                             <Route path="salary" element={isAdmin ? <HRSalary /> : <Navigate to="/hr" replace />} />
                             <Route path="groups" element={isAdmin ? <HRGroupManagement /> : <Navigate to="/hr" replace />} />
                             <Route path="locations" element={isAdmin ? <HRLocationManagement /> : <Navigate to="/hr" replace />} />
