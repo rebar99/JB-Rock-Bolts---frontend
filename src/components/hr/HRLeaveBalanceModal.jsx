@@ -117,7 +117,7 @@ export default function HRLeaveBalanceModal({
 
     const handleOpenEdit = (row) => {
         setEditingRow(row);
-        setEditPlOpening(String(row.pl_opening_balance ?? 0));
+        setEditPlOpening(String(row.yearly_pl_opening_balance ?? row.pl_opening_balance ?? 0));
         setEditPlAdj("");
         setEditClAdj("");
         setEditReason("");
@@ -143,8 +143,9 @@ export default function HRLeaveBalanceModal({
             return;
         }
 
+        const baseOpening = editingRow.yearly_pl_opening_balance ?? editingRow.pl_opening_balance ?? 0;
         if (
-            roundLeave(plOpeningNum) === roundLeave(editingRow.pl_opening_balance) &&
+            roundLeave(plOpeningNum) === roundLeave(baseOpening) &&
             plAdjNum === 0 &&
             clAdjNum === 0
         ) {
@@ -164,7 +165,8 @@ export default function HRLeaveBalanceModal({
 
     const previewPlRemaining = useMemo(() => {
         if (!editingRow) return 0;
-        const openingDelta = (Number(editPlOpening) || 0) - (editingRow.pl_opening_balance || 0);
+        const baseOpening = editingRow.yearly_pl_opening_balance ?? editingRow.pl_opening_balance ?? 0;
+        const openingDelta = (Number(editPlOpening) || 0) - baseOpening;
         const plAdj = Number(editPlAdj) || 0;
         return roundLeave((editingRow.pl_remaining || 0) + openingDelta + plAdj);
     }, [editingRow, editPlOpening, editPlAdj]);
@@ -463,7 +465,7 @@ export default function HRLeaveBalanceModal({
                                     PL Opening Balance (Prev. Year Carry Forward)
                                 </label>
                                 <Badge variant="outline" className="text-[10px] bg-background">
-                                    Current: {editingRow.pl_opening_balance}
+                                    Current: {editingRow.yearly_pl_opening_balance ?? editingRow.pl_opening_balance}
                                 </Badge>
                             </div>
                             <Input
