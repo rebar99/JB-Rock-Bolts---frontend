@@ -965,9 +965,9 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                         Summary
                                     </Button>
                                 ) : null}
-                                <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                                <h2 className="text-lg sm:text-xl font-bold text-slate-900 whitespace-nowrap">
                                     {isDailyMode
-                                        ? (activeGroup ? `${activeGroup.group_name} — Daily Item Details` : "Daily Wise Report — Group Summary")
+                                        ? (activeGroup ? `${activeGroup.group_name} — Daily Item Details` : "Daily Wise Report")
                                         : (activeGroup ? `${activeGroup.group_name} — Item Details` : "Item Group Summary")}
                                 </h2>
                             </div>
@@ -982,7 +982,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 shrink-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             {isDailyMode && isAdmin && (
                                 <>
                                     <Button
@@ -1076,16 +1076,6 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                     <FileSpreadsheet className="h-3.5 w-3.5" />
                                 )}
                                 {exportingExcel ? "Exporting..." : "Download Excel"}
-                            </Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                onClick={handlePrintReport}
-                                disabled={isLoading || !data || invalidRange}
-                                className="h-8 px-2.5 text-xs whitespace-nowrap gap-1"
-                            >
-                                <Printer className="h-3.5 w-3.5" />
-                                Print Report
                             </Button>
                         </div>
                     </div>

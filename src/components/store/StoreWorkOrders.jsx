@@ -240,14 +240,6 @@ export default function StoreWorkOrders({ admin = false }) {
                                     <Hash className="mr-1.5 h-4 w-4 text-amber-700" />
                                     WO Number Setup
                                 </Button>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => navigate("/admin/wo-approval-settings")}
-                                    className="border-cyan-300 bg-cyan-50/70 font-semibold text-cyan-900 hover:bg-cyan-100"
-                                >
-                                    <ShieldCheck className="mr-1.5 h-4 w-4 text-cyan-700" />
-                                    WO Approval Settings
-                                </Button>
                             </>
                         )}
                         <Button variant="outline" onClick={() => navigate("/store-purchase/wo-approvals")}>

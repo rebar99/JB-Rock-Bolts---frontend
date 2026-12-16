@@ -326,11 +326,11 @@ export default function HREmployees() {
         setFormData((prev) => ({ ...prev, qualification: updated }));
     };
 
-    const MAX_FILE_SIZE = 50 * 1024; // 50 KB
+    const MAX_FILE_SIZE = 100 * 1024; // 100 KB
     const handleFileChange = (fieldName, setter, inputRef) => (e) => {
         const file = e.target.files[0];
         if (file && file.size > MAX_FILE_SIZE) {
-            setFileErrors(prev => ({ ...prev, [fieldName]: "File size must not exceed 50 KB. Please choose a smaller file." }));
+            setFileErrors(prev => ({ ...prev, [fieldName]: "File size must not exceed 100 KB. Please choose a smaller file." }));
             e.target.value = "";
             setter(null);
             return;
@@ -1395,7 +1395,7 @@ export default function HREmployees() {
                                     </>
                                 )}
                             </div>
-                            <p className="text-[10px] text-muted-foreground mt-0.5">JPEG / PNG format • Max file size: 50 KB</p>
+                            <p className="text-[10px] text-muted-foreground mt-0.5">JPEG / PNG format • Max file size: 100 KB</p>
                             {fileErrors.profileImage && (
                                 <p className="text-xs text-red-600 mt-1 font-medium">{fileErrors.profileImage}</p>
                             )}
@@ -1618,7 +1618,7 @@ export default function HREmployees() {
                                         onChange={handleFileChange("qualification", setQualificationDocFile)}
                                         className="h-8 text-xs bg-background file:text-xs file:py-0"
                                     />
-                                    <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 50 KB</p>
+                                    <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
                                     {fileErrors.qualification && <p className="text-xs text-red-600 mt-1">{fileErrors.qualification}</p>}
                                 </div>
                             </div>
@@ -1738,7 +1738,7 @@ export default function HREmployees() {
                                         onChange={handleFileChange("aadhaar", setAadhaarDocFile)}
                                         className="h-8 text-xs bg-background file:text-xs file:py-0"
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 50 KB</p>
+                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
                                      {fileErrors.aadhaar && <p className="text-xs text-red-600 mt-1">{fileErrors.aadhaar}</p>}
                                 </div>
                                 <div>
@@ -1759,7 +1759,7 @@ export default function HREmployees() {
                                         onChange={handleFileChange("pan", setPanDocFile)}
                                         className="h-8 text-xs bg-background file:text-xs file:py-0"
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 50 KB</p>
+                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
                                      {fileErrors.pan && <p className="text-xs text-red-600 mt-1">{fileErrors.pan}</p>}
                                 </div>
                             </div>
@@ -1825,7 +1825,7 @@ export default function HREmployees() {
                                         onChange={handleFileChange("bank", setBankDocFile)}
                                         className="h-8 text-xs bg-background file:text-xs file:py-0"
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 50 KB</p>
+                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
                                      {fileErrors.bank && <p className="text-xs text-red-600 mt-1">{fileErrors.bank}</p>}
                                 </div>
                             </div>
