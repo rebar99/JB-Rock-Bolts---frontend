@@ -193,6 +193,8 @@ const SalesInvoice = () => {
     const [manualGstRate, setManualGstRate] = useState("18");
     const [manualFreight, setManualFreight] = useState("");
     const [manualFreightGstType, setManualFreightGstType] = useState("Without GST");
+    const [manualDiscountingCharges, setManualDiscountingCharges] = useState("");
+    const [manualDiscountingGstType, setManualDiscountingGstType] = useState("Without GST");
     const [dispatchQty, setDispatchQty] = useState("");
     const [manualUom, setManualUom] = useState("Nos");
     const [paymentStatus, setPaymentStatus] = useState("Pending");
@@ -252,6 +254,8 @@ const SalesInvoice = () => {
     const [editPaymentStatus, setEditPaymentStatus] = useState("Pending");
     const [editManualFreight, setEditManualFreight] = useState("");
     const [editManualFreightGstType, setEditManualFreightGstType] = useState("Without GST");
+    const [editManualDiscountingCharges, setEditManualDiscountingCharges] = useState("");
+    const [editManualDiscountingGstType, setEditManualDiscountingGstType] = useState("Without GST");
     const [editManualTotalGstRate, setEditManualTotalGstRate] = useState("");
     const [editHsnCode, setEditHsnCode] = useState("");
 
@@ -268,6 +272,7 @@ const SalesInvoice = () => {
             gst_amount = Math.round(subtotal * (Number(manualTotalGstRate) / 100));
         }
         const freight = Number(manualFreight) || 0;
+        const discounting = Number(manualDiscountingCharges) || 0;
         let applicableFreightGstRate = 18;
         if (manualTotalGstRate !== "") {
             applicableFreightGstRate = Number(manualTotalGstRate) || 18;
@@ -277,8 +282,10 @@ const SalesInvoice = () => {
         }
         const isFreightWithGst = (manualFreightGstType || "Without GST") === "With GST";
         const freightGst = isFreightWithGst ? Math.round(freight * (applicableFreightGstRate / 100)) : 0;
-        return subtotal + gst_amount + freightGst + freight;
-    }, [dispatchItems, manualFreight, manualFreightGstType, manualTotalGstRate]);
+        const isDiscountingWithGst = (manualDiscountingGstType || "Without GST") === "With GST";
+        const discountingGst = isDiscountingWithGst ? Math.round(discounting * (applicableFreightGstRate / 100)) : 0;
+        return subtotal + gst_amount + freightGst + discountingGst + freight + discounting;
+    }, [dispatchItems, manualFreight, manualFreightGstType, manualDiscountingCharges, manualDiscountingGstType, manualTotalGstRate]);
 
     const isAddEWayRequired = addGrandTotal >= 50000;
 
@@ -430,6 +437,8 @@ const SalesInvoice = () => {
         setManualGstRate(parsedGst);
         setManualFreight(po?.freight?.toString() || "0");
         setManualFreightGstType(po?.freight_gst_type || "Without GST");
+        setManualDiscountingCharges("0");
+        setManualDiscountingGstType("Without GST");
 
         setPaymentStatus("Pending");
         setPaymentNote("");
@@ -803,10 +812,13 @@ const SalesInvoice = () => {
             const itemWithGst = dispatchItems.find(it => (Number(it.gst_rate) || 0) > 0);
             applicableFreightGstRate = itemWithGst ? Number(itemWithGst.gst_rate) : 18;
         }
+        const discounting = Number(manualDiscountingCharges) || 0;
         const isFreightWithGst = (manualFreightGstType || "Without GST") === "With GST";
         const freightGst = isFreightWithGst ? Math.round(freight * (applicableFreightGstRate / 100)) : 0;
-        const total_gst = gst_amount + freightGst;
-        const grand_total = subtotal + total_gst + freight;
+        const isDiscountingWithGst = (manualDiscountingGstType || "Without GST") === "With GST";
+        const discountingGst = isDiscountingWithGst ? Math.round(discounting * (applicableFreightGstRate / 100)) : 0;
+        const total_gst = gst_amount + freightGst + discountingGst;
+        const grand_total = subtotal + total_gst + freight + discounting;
 
         // Mandatory E-Way Bill Validation for invoice value ₹50,000 or above
         if (grand_total >= 50000) {
@@ -828,6 +840,8 @@ const SalesInvoice = () => {
                 gst_amount: total_gst,
                 freight,
                 freight_gst_type: manualFreightGstType || "Without GST",
+                discounting_charges: discounting,
+                discounting_gst_type: manualDiscountingGstType || "Without GST",
                 grand_total,
                 payment_status: paymentStatus,
                 payment_note: paymentNote || null,
@@ -1105,6 +1119,8 @@ const SalesInvoice = () => {
         setEditHsnCode(sale.hsn_code || "");
         setEditManualFreight(round2(sale.freight || 0).toFixed(2));
         setEditManualFreightGstType(sale.freight_gst_type || "Without GST");
+        setEditManualDiscountingCharges(round2(sale.discounting_charges || 0).toFixed(2));
+        setEditManualDiscountingGstType(sale.discounting_gst_type || "Without GST");
         setEditManualTotalGstRate("");
 
         // Load and recalculate all items to ensure UI consistency. Rounded to
@@ -1170,14 +1186,17 @@ const SalesInvoice = () => {
             const itemWithGst = editItems.find(it => (Number(it.gst_rate) || 0) > 0);
             applicableFreightGstRate = itemWithGst ? Number(itemWithGst.gst_rate) : 18;
         }
+        const disc = Number(editManualDiscountingCharges) || 0;
         const isFreightWithGst = (editManualFreightGstType || "Without GST") === "With GST";
         const freightGst = isFreightWithGst ? round2(fr * (applicableFreightGstRate / 100)) : 0;
-        const totalGst = round2(finalGst + freightGst);
+        const isDiscountingWithGst = (editManualDiscountingGstType || "Without GST") === "With GST";
+        const discountingGst = isDiscountingWithGst ? round2(disc * (applicableFreightGstRate / 100)) : 0;
+        const totalGst = round2(finalGst + freightGst + discountingGst);
 
         setEditSubtotal(sub);
         setEditGstAmount(totalGst);
-        setEditGrandTotal(round2(sub + totalGst + fr));
-    }, [editItems, editManualFreight, editManualFreightGstType, editManualTotalGstRate]);
+        setEditGrandTotal(round2(sub + totalGst + fr + disc));
+    }, [editItems, editManualFreight, editManualFreightGstType, editManualDiscountingCharges, editManualDiscountingGstType, editManualTotalGstRate]);
 
     const handleUpdateSale = async () => {
         if (!editingSale) return;
@@ -1203,6 +1222,8 @@ const SalesInvoice = () => {
                 body: {
                     freight: Number(editManualFreight),
                     freight_gst_type: editManualFreightGstType || "Without GST",
+                    discounting_charges: Number(editManualDiscountingCharges) || 0,
+                    discounting_gst_type: editManualDiscountingGstType || "Without GST",
                     subtotal: editSubtotal,
                     gst_amount: editGstAmount,
                     grand_total: editGrandTotal,
@@ -1759,6 +1780,7 @@ const SalesInvoice = () => {
                                                         const subtotal = dispatchItems.reduce((acc, i) => acc + i.subtotal, 0);
                                                         const calculatedGstAmt = dispatchItems.reduce((acc, i) => acc + i.gst_amount, 0);
                                                         const freight = Number(manualFreight) || 0;
+                                                        const discounting = Number(manualDiscountingCharges) || 0;
 
                                                         let finalGstAmt = calculatedGstAmt;
                                                         if (manualTotalGstRate !== "") {
@@ -1774,8 +1796,10 @@ const SalesInvoice = () => {
                                                         }
                                                         const isFreightWithGst = (manualFreightGstType || "Without GST") === "With GST";
                                                         const freightGstAmt = isFreightWithGst ? Math.round(freight * (applicableFreightGstRate / 100)) : 0;
-                                                        const totalGst = finalGstAmt + freightGstAmt;
-                                                        const totalPayable = subtotal + totalGst + freight;
+                                                        const isDiscountingWithGst = (manualDiscountingGstType || "Without GST") === "With GST";
+                                                        const discountingGstAmt = isDiscountingWithGst ? Math.round(discounting * (applicableFreightGstRate / 100)) : 0;
+                                                        const totalGst = finalGstAmt + freightGstAmt + discountingGstAmt;
+                                                        const totalPayable = subtotal + totalGst + freight + discounting;
 
                                                         return (
                                                             <>
@@ -1794,6 +1818,24 @@ const SalesInvoice = () => {
                                                                         <select
                                                                             value={manualFreightGstType || "Without GST"}
                                                                             onChange={(e) => setManualFreightGstType(e.target.value)}
+                                                                            className="h-7 px-1.5 text-[11px] font-semibold rounded-md border border-input bg-background text-foreground outline-none focus:border-primary shadow-sm cursor-pointer"
+                                                                        >
+                                                                            <option value="Without GST">Without GST</option>
+                                                                            <option value="With GST">With GST</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="text-muted-foreground whitespace-nowrap">Discounting Charges:</span>
+                                                                        <Input
+                                                                            type="number"
+                                                                            className="h-7 w-20 text-[11px] py-0 px-2"
+                                                                            placeholder="0"
+                                                                            value={manualDiscountingCharges}
+                                                                            onChange={(e) => setManualDiscountingCharges(e.target.value)}
+                                                                        />
+                                                                        <select
+                                                                            value={manualDiscountingGstType || "Without GST"}
+                                                                            onChange={(e) => setManualDiscountingGstType(e.target.value)}
                                                                             className="h-7 px-1.5 text-[11px] font-semibold rounded-md border border-input bg-background text-foreground outline-none focus:border-primary shadow-sm cursor-pointer"
                                                                         >
                                                                             <option value="Without GST">Without GST</option>
@@ -1953,6 +1995,23 @@ const SalesInvoice = () => {
                                                     <select
                                                         value={editManualFreightGstType || "Without GST"}
                                                         onChange={(e) => setEditManualFreightGstType(e.target.value)}
+                                                        className="h-7 px-1.5 text-[11px] font-semibold rounded-md border border-input bg-background text-foreground outline-none focus:border-primary shadow-sm cursor-pointer"
+                                                    >
+                                                        <option value="Without GST">Without GST</option>
+                                                        <option value="With GST">With GST</option>
+                                                    </select>
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-muted-foreground whitespace-nowrap">Discounting Charges:</span>
+                                                    <Input
+                                                        type="number"
+                                                        className="h-7 w-20 text-right text-[11px] bg-background"
+                                                        value={editManualDiscountingCharges}
+                                                        onChange={(e) => setEditManualDiscountingCharges(e.target.value)}
+                                                    />
+                                                    <select
+                                                        value={editManualDiscountingGstType || "Without GST"}
+                                                        onChange={(e) => setEditManualDiscountingGstType(e.target.value)}
                                                         className="h-7 px-1.5 text-[11px] font-semibold rounded-md border border-input bg-background text-foreground outline-none focus:border-primary shadow-sm cursor-pointer"
                                                     >
                                                         <option value="Without GST">Without GST</option>
