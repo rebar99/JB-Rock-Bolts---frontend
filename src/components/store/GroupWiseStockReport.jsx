@@ -233,7 +233,6 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
             </thead>
             <tbody>${dailyRowsHtml}</tbody>
         </table>
-        ${signaturesHtml}
     </section>
 </body>
 </html>`;
@@ -1007,6 +1006,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                     </Button>
                                 </>
                             )}
+                            {!isDailyMode && (
                             <Button
                                 type="button"
                                 size="sm"
@@ -1039,6 +1039,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                     </>
                                 )}
                             </Button>
+                            )}
 
                             <Button
                                 type="button"
@@ -1414,7 +1415,6 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                     </table>
                                 </div>
                             </div>
-                            <SignatureFooter signatories={signatories} monthKey={monthKey} />
                         </div>
                     ) : isSummaryView ? (
                         <>
