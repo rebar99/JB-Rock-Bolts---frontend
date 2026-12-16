@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, Check, CircleDollarSign, Eye, Filter, History, Package, Pencil, Plus, Search, Send, ShieldCheck, ShoppingCart, Trash2, Warehouse, Building2, Settings, ChevronDown, ChevronRight, ChevronUp, ExternalLink, ReceiptText } from "lucide-react";
+import { AlertTriangle, Boxes, Check, CircleDollarSign, Eye, Filter, History, Package, Pencil, Plus, Search, Send, ShieldCheck, ShoppingCart, Trash2, Warehouse, Building2, Settings, ChevronDown, ChevronRight, ChevronUp, ExternalLink, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createStoreItem, deleteStoreItem, deleteStoreIssueTransaction, fetchStoreItemHistory, fetchStoreItemPONumbers, issueStoreItem, updateStoreItem, fetchStoreVendors, fetchItemMasterList, fetchUomOptions, fetchAllStoreTransactions } from "@/lib/api";
@@ -29,6 +29,26 @@ const emptyPlanningRow = (overrides = {}) => ({
 });
 const money = value => `₹${Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const qty = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+const getItemReceiptDates = (item) => {
+    const dates = new Set();
+    if (Array.isArray(item?.po_references)) {
+        item.po_references.forEach(p => {
+            if (p?.date) dates.add(String(p.date).slice(0, 10));
+        });
+    }
+    if (item?.receipt_date) {
+        dates.add(String(item.receipt_date).slice(0, 10));
+    }
+    if (dates.size === 0 && item?.created_at) {
+        dates.add(String(item.created_at).slice(0, 10));
+    }
+    return Array.from(dates).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort((a, b) => b.localeCompare(a));
+};
+const formatDateShort = (isoDate) => {
+    if (!isoDate) return "—";
+    const d = new Date(`${String(isoDate).slice(0, 10)}T00:00:00`);
+    return Number.isNaN(d.getTime()) ? String(isoDate) : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+};
 const groupSummaryColumnWidths = {
     "S.No.": "70px",
     "Group Name": "280px",
@@ -39,13 +59,14 @@ const groupSummaryColumnWidths = {
     "Issue Qty": "130px",
     "Available Qty": "165px",
     "Total Amount": "150px",
-    "Overall Stock Status": "160px",
+    "Overall Stock Status": "230px",
     "Actions": "140px",
 };
 const itemDetailsColumnWidths = {
     "S.No.": "60px",
     "Items Name": "180px",
     "Vendor": "160px",
+    "Received Date": "130px",
     "U/M": "80px",
     "Previous Qty": "120px",
     "Current Month Qty": "150px",
@@ -61,7 +82,7 @@ const itemDetailsColumnWidths = {
 };
 const input = "mt-1.5 h-10 w-full rounded-md border border-slate-200 bg-background px-3 text-sm outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100";
 
-function StatCard({ label, value, icon: Icon, color }) { return <div className="rounded-xl border bg-white p-5 shadow-card"><div className="flex items-center gap-3"><div className={`grid h-11 w-11 place-items-center rounded-xl ${color}`}><Icon className="h-5 w-5" /></div><div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-0.5 text-2xl font-bold text-foreground">{value}</p></div></div></div>; }
+function StatCard({ label, value, detail, icon: Icon, color }) { return <div className="rounded-xl border bg-white p-5 shadow-card"><div className="flex items-center gap-3"><div className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${color}`}><Icon className="h-5 w-5" /></div><div><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</p><p className="mt-0.5 text-2xl font-bold text-foreground">{value}</p>{detail && <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>}</div></div></div>; }
 function Field({ label, children, className = "" }) {
     return (
         <div className={`flex flex-col justify-end text-sm font-medium text-slate-700 ${className}`}>
@@ -314,7 +335,7 @@ function VendorPODialog({ data, onClose, onNavigate }) {
                             <table className="w-full text-sm">
                                 <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600 border-b">
                                     <tr>
-                                        <th className="px-3 py-2.5 text-center w-12">#</th>
+                                        <th className="px-3 py-2.5 text-center w-14 whitespace-nowrap">S.No.</th>
                                         <th className="px-3 py-2.5 text-left">PO Number</th>
                                         <th className="px-3 py-2.5 text-left">Received Date</th>
                                         <th className="px-3 py-2.5 text-right">Qty ({poList[0]?.uom || item?.uom || "Kg"})</th>
@@ -554,6 +575,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("all");
     const [groupFilter, setGroupFilter] = useState("");
+    const [fromDate, setFromDate] = useState("");
+    const [toDate, setToDate] = useState("");
     const [formOpen, setFormOpen] = useState(false);
     const [formMode, setFormMode] = useState("item");
     const [editing, setEditing] = useState(null);
@@ -823,8 +846,9 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
             (statusFilter === "low_stock" && item.status === "Low Stock") ||
             (statusFilter === "out_of_stock" && item.status === "Out of Stock");
         const matchGroup = !groupFilter || (item.name || "").trim().toLowerCase() === groupFilter.trim().toLowerCase();
-        return matchSearch && matchStatus && matchGroup;
-    }), [normalizedInventory, search, statusFilter, groupFilter]);
+        const matchDate = (!fromDate && !toDate) || getItemReceiptDates(item).some(d => (!fromDate || d >= fromDate) && (!toDate || d <= toDate));
+        return matchSearch && matchStatus && matchGroup && matchDate;
+    }), [normalizedInventory, search, statusFilter, groupFilter, fromDate, toDate]);
 
     const totals = useMemo(() => {
         const uniqueGroups = new Set((normalizedInventory || []).map(x => (x.name || "").trim()).filter(Boolean));
@@ -833,7 +857,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
             items: (normalizedInventory || []).length,
             available: (normalizedInventory || []).reduce((sum, x) => sum + Number(x.available_quantity || 0), 0),
             issued: (normalizedInventory || []).reduce((sum, x) => sum + Number(x.issued_quantity || 0), 0),
-            value: (normalizedInventory || []).reduce((sum, x) => sum + Number(x.remaining_stock_amount || 0), 0)
+            value: (normalizedInventory || []).reduce((sum, x) => sum + Number(x.remaining_stock_amount || 0), 0),
+            alerts: (normalizedInventory || []).filter(x => x.status !== "In Stock").length,
         };
     }, [normalizedInventory]);
 
@@ -854,6 +879,9 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                     availableQuantity: 0,
                     totalAmount: 0,
                     uomSet: new Set(),
+                    inStockCount: 0,
+                    lowStockCount: 0,
+                    outOfStockCount: 0,
                     hasOutOfStock: false,
                     hasLowStock: false,
                     allInStock: true,
@@ -881,10 +909,14 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
 
             if (item.status === "Out of Stock" || availQty <= 0) {
                 g.hasOutOfStock = true;
+                g.outOfStockCount += 1;
                 g.allInStock = false;
             } else if (item.status === "Low Stock") {
                 g.hasLowStock = true;
+                g.lowStockCount += 1;
                 g.allInStock = false;
+            } else {
+                g.inStockCount += 1;
             }
         });
 
@@ -923,9 +955,9 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
             }
             g.items.sort((a, b) => (a.stock_item || "").localeCompare(b.stock_item || ""));
 
-            if (g.availableQuantity <= 0 || (g.hasOutOfStock && g.availableQuantity === 0)) {
+            if (g.availableQuantity <= 0 || g.hasOutOfStock) {
                 g.status = "Out of Stock";
-            } else if (g.hasOutOfStock || g.hasLowStock) {
+            } else if (g.hasLowStock) {
                 g.status = "Low Stock";
             } else {
                 g.status = "In Stock";
@@ -936,9 +968,9 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         return groups.sort((a, b) => a.groupName.localeCompare(b.groupName));
     }, [filtered]);
 
-    // Auto-expand all matching groups when search is active (vendor name / PO reference / item)
+    // Auto-expand all matching groups when search or date filter is active
     useEffect(() => {
-        if (search.trim()) {
+        if (search.trim() || fromDate || toDate) {
             setExpandedGroups(new Set(groupedInventory.map(g => g.groupName)));
         } else if (targetGroup) {
             setExpandedGroups(prev => new Set([...prev, targetGroup]));
@@ -951,7 +983,7 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         } else {
             setExpandedGroups(new Set());
         }
-    }, [search, targetGroup, groupedInventory.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [search, fromDate, toDate, targetGroup, groupedInventory.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const isAllExpanded = groupedInventory.length > 0 && expandedGroups.size === groupedInventory.length;
 
@@ -1261,8 +1293,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
         selectExisting(value);
     };
     return <main className="min-h-[calc(100vh-4rem)] w-full bg-white px-4 py-7 sm:px-6 lg:px-8"><div className="w-full"><div className="relative text-center"><h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Inventory & Material Stock</h1><p className="mt-2 text-sm text-muted-foreground">Maintain material receipts, available stock, rate history and issues in one place.</p><div className="mt-6 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setAllHistoryOpen(true)} className="border-cyan-300 bg-cyan-50/70 text-cyan-800 hover:bg-cyan-100 hover:text-cyan-900 shadow-sm font-semibold"><History className="mr-2 h-4 w-4 text-cyan-600" />All Issue History</Button>{isSuperAdmin && <Button variant="outline" onClick={() => setStockStatusOpen(true)} className="border-violet-300 bg-violet-50 text-violet-700 hover:bg-violet-100 hover:text-violet-800"><ShieldCheck className="mr-2 h-4 w-4 text-violet-600" />Manage Stock Status</Button>}{admin && <Button onClick={openCreate} className="bg-gradient-primary shadow-elegant hover:opacity-90"><Plus className="mr-2 h-4 w-4" />Add Inventory</Button>}</div></div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard label="Total Groups" value={`${qty(totals.groups)} (${qty(totals.items)} Items)`} icon={Boxes} color="bg-primary/10 text-primary" /><StatCard label="Available Stock" value={qty(totals.available)} icon={Warehouse} color="bg-cyan-50 text-cyan-700" /><StatCard label="Issued Quantity" value={qty(totals.issued)} icon={Send} color="bg-amber-50 text-amber-700" /><StatCard label="Remaining Stock Value" value={money(totals.value)} icon={CircleDollarSign} color="bg-emerald-50 text-emerald-700" /></div>
-        <section className="mt-5 rounded-xl border bg-white p-4 shadow-card"><div className="flex flex-wrap items-center gap-3"><div className="relative flex-1 min-w-[220px]"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search group, items name, vendor, PO reference or location..." className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/20" /></div><div className="flex flex-wrap items-center gap-2"><Filter className="h-4 w-4 text-muted-foreground" /><select value={groupFilter} onChange={e => setGroupFilter(e.target.value)} className="h-10 rounded-lg border bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"><option value="">All Groups</option>{groupOptions.map(g => <option key={g} value={g}>{g}</option>)}</select><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="h-10 rounded-lg border bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"><option value="all">All Status</option><option value="in_stock">In Stock</option><option value="low_stock">Low Stock</option><option value="out_of_stock">Out of Stock</option></select><Button type="button" variant="outline" size="sm" onClick={isAllExpanded ? collapseAll : expandAll} className="h-10 text-xs border-slate-200 text-slate-700 hover:bg-slate-100">{isAllExpanded ? (<><ChevronUp className="mr-1.5 h-3.5 w-3.5" />Collapse All Groups</>) : (<><ChevronDown className="mr-1.5 h-3.5 w-3.5" />Expand All Groups</>)}</Button></div></div></section>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5"><StatCard label="Total Groups" value={`${qty(totals.groups)} (${qty(totals.items)} Items)`} icon={Boxes} color="bg-primary/10 text-primary" /><StatCard label="Available Stock" value={qty(totals.available)} icon={Warehouse} color="bg-cyan-50 text-cyan-700" /><StatCard label="Issued Quantity" value={qty(totals.issued)} icon={Send} color="bg-amber-50 text-amber-700" /><StatCard label="Stock Alerts" value={qty(totals.alerts)} detail="Low stock or out of stock" icon={AlertTriangle} color="bg-rose-50 text-rose-700" /><StatCard label="Remaining Stock Value" value={money(totals.value)} icon={CircleDollarSign} color="bg-emerald-50 text-emerald-700" /></div>
+        <section className="mt-5 rounded-xl border bg-white p-4 shadow-card"><div className="flex flex-wrap items-center gap-3"><div className="relative flex-1 min-w-[220px]"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search group, items name, vendor, PO reference or location..." className="h-10 w-full rounded-lg border bg-slate-50 pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-primary/20" /></div><div className="flex flex-wrap items-center gap-2"><Filter className="h-4 w-4 text-muted-foreground" /><div className="flex flex-wrap items-center gap-1.5"><span className="text-xs font-medium text-slate-500 whitespace-nowrap">Date:</span><input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} title="From Date" className="h-10 rounded-lg border bg-slate-50 px-2.5 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-primary/20" /><span className="text-xs text-slate-400">to</span><input type="date" value={toDate} onChange={e => setToDate(e.target.value)} title="To Date" className="h-10 rounded-lg border bg-slate-50 px-2.5 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-primary/20" />{(fromDate || toDate) && <button type="button" onClick={() => { setFromDate(""); setToDate(""); }} className="h-10 rounded-lg border bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Clear</button>}</div><select value={groupFilter} onChange={e => setGroupFilter(e.target.value)} className="h-10 rounded-lg border bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"><option value="">All Groups</option>{groupOptions.map(g => <option key={g} value={g}>{g}</option>)}</select><select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="h-10 rounded-lg border bg-slate-50 px-3 text-sm outline-none focus:ring-2 focus:ring-primary/20"><option value="all">All Status</option><option value="in_stock">In Stock</option><option value="low_stock">Low Stock</option><option value="out_of_stock">Out of Stock</option></select><Button type="button" variant="outline" size="sm" onClick={isAllExpanded ? collapseAll : expandAll} className="h-10 text-xs border-slate-200 text-slate-700 hover:bg-slate-100">{isAllExpanded ? (<><ChevronUp className="mr-1.5 h-3.5 w-3.5" />Collapse All Groups</>) : (<><ChevronDown className="mr-1.5 h-3.5 w-3.5" />Expand All Groups</>)}</Button></div></div></section>
         <section className="mt-5 overflow-hidden rounded-xl border bg-white shadow-card"><div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]"><table key="inventory-grouped-table-v1" data-store-grouped="true" className="w-full min-w-[1600px] table-fixed text-sm store-inventory-grouped-table"><thead className="sticky top-0 z-20 bg-slate-50 text-left text-xs font-bold uppercase tracking-wider text-slate-500 shadow-[0_1px_0_0_hsl(var(--border))]"><tr>{["S.No.", "Group Name", "Total Items", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Total Amount", "Overall Stock Status", "Actions"].map(h => <th key={h} style={{ width: groupSummaryColumnWidths[h], minWidth: groupSummaryColumnWidths[h] }} className={`sticky top-0 z-20 border-b bg-slate-50 px-3 py-3 ${h === "S.No." || ["Total Items", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Total Amount", "Overall Stock Status", "Actions"].includes(h) ? "whitespace-nowrap text-center" : ""}`}>{h}</th>)}</tr></thead><tbody>{groupedInventory.length ? groupedInventory.map((group, groupIndex) => {
             const isExpanded = expandedGroups.has(group.groupName);
             return (
@@ -1290,7 +1322,20 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                         <td className="px-3 py-4 text-center font-bold text-emerald-700">{qty(group.availableQuantity)}{group.uom && <span className="ml-1 text-xs font-normal text-emerald-600">{group.uom}</span>}</td>
                         <td className="px-3 py-4 text-center font-bold text-slate-900">{money(group.totalAmount)}</td>
                         <td className="px-3 py-4 text-center">
-                            <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${group.status === "In Stock" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : group.status === "Low Stock" ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>{group.status}</span>
+                            <div className="flex flex-col items-center gap-1">
+                                <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${group.status === "In Stock" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : group.status === "Low Stock" ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>{group.status}</span>
+                                <div className="flex flex-wrap items-center justify-center gap-1 text-[9.5px] font-medium leading-tight">
+                                    <span className="whitespace-nowrap rounded border border-emerald-200/80 bg-emerald-50 px-1 py-0.5 text-emerald-700">
+                                        In Stock: {group.inStockCount}
+                                    </span>
+                                    <span className="whitespace-nowrap rounded border border-amber-200/80 bg-amber-50 px-1 py-0.5 text-amber-700">
+                                        Low Stock: {group.lowStockCount}
+                                    </span>
+                                    <span className="whitespace-nowrap rounded border border-rose-200/80 bg-rose-50 px-1 py-0.5 text-rose-700">
+                                        Out of Stock: {group.outOfStockCount}
+                                    </span>
+                                </div>
+                            </div>
                         </td>
                         <td className="px-3 py-3 text-center" onClick={e => e.stopPropagation()}>
                             <Button variant={isExpanded ? "secondary" : "outline"} size="sm" onClick={() => toggleGroup(group.groupName)} className={`h-8 text-xs font-medium ${isExpanded ? "bg-cyan-100 text-cyan-800 hover:bg-cyan-200" : "border-cyan-300 text-cyan-700 hover:bg-cyan-50"}`}>
@@ -1324,8 +1369,8 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                         <table className="w-full min-w-[1750px] table-fixed text-sm">
                                             <thead className="sticky top-0 z-10 bg-slate-100 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 border-b shadow-[0_1px_0_0_hsl(var(--border))]">
                                                 <tr>
-                                                    {["S.No.", "Items Name", "Vendor", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].map(h => (
-                                                        <th key={h} style={{ width: itemDetailsColumnWidths[h], minWidth: itemDetailsColumnWidths[h] }} className={`sticky top-0 z-10 bg-slate-100 px-3 py-2.5 ${["S.No.", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].includes(h) ? "text-center whitespace-nowrap" : ""}`}>
+                                                    {["S.No.", "Items Name", "Vendor", "Received Date", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].map(h => (
+                                                        <th key={h} style={{ width: itemDetailsColumnWidths[h], minWidth: itemDetailsColumnWidths[h] }} className={`sticky top-0 z-10 bg-slate-100 px-3 py-2.5 ${["S.No.", "Received Date", "U/M", "Previous Qty", "Current Month Qty", "Total Qty", "Issue Qty", "Available Qty", "Average Rate", "Amount", "Location", "Status", "Actions"].includes(h) ? "text-center whitespace-nowrap" : ""}`}>
                                                             {h}
                                                         </th>
                                                     ))}
@@ -1367,6 +1412,31 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                                                   <span className="text-muted-foreground">—</span>
                                                             )}
                                                         </td>
+                                                        <td className="px-3 py-3 text-center text-xs">
+                                                            {(() => {
+                                                                const allDates = getItemReceiptDates(item);
+                                                                const matchingDates = (fromDate || toDate)
+                                                                    ? allDates.filter(d => (!fromDate || d >= fromDate) && (!toDate || d <= toDate))
+                                                                    : allDates;
+                                                                const displayDates = matchingDates.length > 0 ? matchingDates : allDates;
+                                                                if (displayDates.length === 0) return <span className="text-muted-foreground">—</span>;
+                                                                return (
+                                                                    <div className="flex flex-col items-center gap-0.5">
+                                                                        <span className="font-medium text-slate-700 whitespace-nowrap">{formatDateShort(displayDates[0])}</span>
+                                                                        {allDates.length > 1 && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => { e.stopPropagation(); setViewing(item); }}
+                                                                                className="text-[10px] font-medium text-cyan-700 hover:underline"
+                                                                                title={allDates.map(formatDateShort).join(", ")}
+                                                                            >
+                                                                                +{allDates.length - 1} more
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })()}
+                                                        </td>
                                                         <td className="px-3 py-3 text-center text-slate-600">{item.uom || "Nos"}</td>
                                                         <td className="px-3 py-3 text-center text-slate-700">{qty(item.previous_quantity)}</td>
                                                         <td className="px-3 py-3 text-center text-slate-700">{qty(item.current_month_quantity)}</td>
@@ -1378,9 +1448,6 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                                         <td className="px-3 py-3 text-center text-slate-600">{item.location || "—"}</td>
                                                         <td className="px-3 py-3 text-center">
                                                             <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${item.status === "In Stock" ? "bg-emerald-50 text-emerald-700" : item.status === "Low Stock" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"}`}>{item.status}</span>
-                                                            {Number(item.low_stock_limit || item.reorder_level || item.out_of_stock_limit || 0) > 0 && (
-                                                                <p className="mt-0.5 text-[10px] font-medium text-slate-500">Limit: {item.low_stock_limit || item.reorder_level || item.out_of_stock_limit}</p>
-                                                            )}
                                                         </td>
                                                         <td className="px-3 py-2.5 text-center" onClick={e => e.stopPropagation()}>
                                                             <div className="flex items-center justify-center gap-1">
@@ -1400,7 +1467,7 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                                             </tbody>
                                             <tfoot className="bg-slate-50 font-semibold text-slate-800 border-t text-xs">
                                                 <tr>
-                                                    <td colSpan={4} className="px-3 py-2.5 text-right uppercase tracking-wider text-slate-500 font-bold">{group.groupName} Total:</td>
+                                                    <td colSpan={5} className="px-3 py-2.5 text-right uppercase tracking-wider text-slate-500 font-bold">{group.groupName} Total:</td>
                                                     <td className="px-3 py-2.5 text-center">{qty(group.previousQuantity)}</td>
                                                     <td className="px-3 py-2.5 text-center">{qty(group.currentMonthQuantity)}</td>
                                                     <td className="px-3 py-2.5 text-center font-bold">{qty(group.totalQuantity)}</td>

@@ -682,12 +682,12 @@ function MaterialsReceivedList({ admin, isSuperAdmin, onOpenConfig, isLoading, o
                                                         <Banknote className="h-3 w-3" /> Cash Purchase
                                                     </span>
                                                 )}
-                                                <span className="rounded bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">Invoice: {receipt.invoice_number}</span>
+                                                <span className="rounded-md border border-slate-300 bg-slate-200/80 px-3 py-1 text-sm font-bold text-slate-900">Invoice: {receipt.invoice_number}</span>
                                                 {receipt.is_cash_purchase && receipt.challan_number && (
-                                                    <span className="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">Challan: {receipt.challan_number}</span>
+                                                    <span className="rounded-md border border-slate-300 bg-slate-200/80 px-3 py-1 text-sm font-bold text-slate-900">Challan: {receipt.challan_number}</span>
                                                 )}
-                                                <span className="text-xs text-muted-foreground flex items-center gap-1">
-                                                    <Calendar className="h-3 w-3" /> Received: {fmtDate(receipt.invoice_date)}
+                                                <span className="flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-3 py-1 text-sm font-bold text-slate-900">
+                                                    <Calendar className="h-4 w-4 text-slate-700" /> Received: {fmtDate(receipt.invoice_date)}
                                                 </span>
                                                 {receipt.payment_due_date && (
                                                     <span className={`text-xs font-semibold px-2.5 py-0.5 rounded flex items-center gap-1 ${
@@ -1170,11 +1170,11 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
     const [bill, setBill]                   = useState(null);
     const [billSizeError, setBillSizeError]  = useState(null);
 
-    const MAX_BILL_SIZE = 50 * 1024; // 50 KB
+    const MAX_BILL_SIZE = 200 * 1024; // 200 KB
     const handleBillChange = (e) => {
         const file = e.target.files?.[0] || null;
         if (file && file.size > MAX_BILL_SIZE) {
-            setBillSizeError("File size must not exceed 50 KB. Please choose a smaller file.");
+            setBillSizeError("File size must not exceed 200 KB. Please choose a smaller file.");
             e.target.value = "";
             setBill(null);
             return;
@@ -1259,6 +1259,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
         mutationFn: async () => {
             if (!selected)              throw new Error("Select a Purchase Order.");
             if (!invoiceNumber.trim())  throw new Error("Invoice number is required.");
+            if (!bill && !existingBillUrl) throw new Error("Bill upload is required.");
             if (!lines.length)          throw new Error("Selected PO has no item lines.");
             for (const l of lines) {
                 if (l.variance_quantity !== "" && l.variance_quantity != null) {
@@ -1582,7 +1583,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                         </Field>
                         <Field label="Invoice Number *"><input required disabled={!admin} value={invoiceNumber} onChange={e => setInvoiceNumber(e.target.value)} placeholder="Enter invoice number" className={input} /></Field>
                         <Field label="Freight Charge"><input disabled={!admin} type="number" min="0" step="0.01" value={freightCharge} onChange={e => setFreightCharge(e.target.value)} className={input} /></Field>
-                        <Field label="Bill Upload">
+                        <Field label="Bill Upload *">
                             {bill ? (
                                 <div className={`${input} flex items-center justify-between gap-2 border-emerald-300 bg-emerald-50/50`}>
                                     <button
@@ -1669,7 +1670,7 @@ export default function StoreMaterialsReceived({ orders = [], admin = false, onB
                                     />
                                 </label>
                             )}
-                            <p className="text-[10px] text-muted-foreground mt-1">Max file size: 50 KB (PDF / Image / Excel)</p>
+                            <p className="text-[10px] text-muted-foreground mt-1">Max file size: 200 KB (PDF / Image / Excel)</p>
                             {billSizeError && <p className="text-xs text-red-600 mt-1">{billSizeError}</p>}
                         </Field>
                     </div>

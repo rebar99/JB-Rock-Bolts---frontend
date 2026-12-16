@@ -29,6 +29,7 @@ import Accounts from "./pages/Accounts";
 import HR from "./pages/HR";
 import ApplicationAccessManagement from "./pages/ApplicationAccessManagement";
 import POApprovalSettings from "./pages/POApprovalSettings";
+import WOApprovalSettings from "./pages/WOApprovalSettings";
 import POSignatureConfig from "./pages/POSignatureConfig";
 import DataVerificationSettings from "./pages/DataVerificationSettings";
 
@@ -121,6 +122,7 @@ const App = () => (
                             <Route path="/admin/recently-deleted" element={<MarketingRoute><AdminRoute><AppLayout><RecentlyDeleted workspace="Marketing" /></AppLayout></AdminRoute></MarketingRoute>} />
                             <Route path="/admin/application-access" element={<SuperAdminRoute><ApplicationAccessManagement /></SuperAdminRoute>} />
                             <Route path="/admin/po-approval-settings" element={<SuperAdminRoute><POApprovalSettings /></SuperAdminRoute>} />
+                            <Route path="/admin/wo-approval-settings" element={<SuperAdminRoute><WOApprovalSettings /></SuperAdminRoute>} />
                             <Route path="/admin/po-signature-config" element={<SuperAdminRoute><POSignatureConfig /></SuperAdminRoute>} />
                             <Route path="/admin/data-verification-settings" element={<SuperAdminRoute><AppLayout><DataVerificationSettings /></AppLayout></SuperAdminRoute>} />
                             <Route path="/store-purchase/*" element={<StorePurchaseRoute><StorePurchase /></StorePurchaseRoute>} />

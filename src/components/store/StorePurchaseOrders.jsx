@@ -907,7 +907,7 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
 
 function Detail({ label, value, full }) { return <div className={full ? "sm:col-span-2 lg:col-span-3" : ""}><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 whitespace-pre-line font-medium">{value || "—"}</p></div>; }
 
-function POQuantitySummary({ order }) {
+export function POQuantitySummary({ order }) {
     if (!order) return null;
 
     const items = order.items || order.line_items || [];
@@ -1034,7 +1034,7 @@ function POQuantitySummary({ order }) {
     );
 }
 
-function ReceivedMaterialsSection({ order }) {
+export function ReceivedMaterialsSection({ order }) {
     const receipts = order.material_receipts || [];
     const money = (val) => `₹${Number(val || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -1142,7 +1142,7 @@ function ReceivedMaterialsSection({ order }) {
                                 <table className="w-full text-left text-xs">
                                     <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                                         <tr>
-                                            <th className="px-3 py-2.5 text-center w-12">#</th>
+                                            <th className="px-3 py-2.5 text-center w-14 whitespace-nowrap">S.No.</th>
                                             <th className="px-3 py-2.5">Item Description</th>
                                             <th className="px-3 py-2.5 text-right">Ordered Qty</th>
                                             <th className="px-3 py-2.5 text-right">Received Qty</th>

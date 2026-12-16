@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeftRight, Boxes, Database, FileBarChart2, Menu, PackageCheck, ShoppingCart, Trash2, Truck, Warehouse, X, ArrowLeftRight as Switch } from "lucide-react";
+import { ArrowLeftRight, Boxes, ClipboardList, Database, FileBarChart2, Menu, PackageCheck, ShoppingCart, Trash2, Truck, Warehouse, X, ArrowLeftRight as Switch } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 
 const menu = [
     ["Purchase Orders", "purchase", ShoppingCart],
+    ["Work Orders", "work-orders", ClipboardList],
     ["Materials Received", "materials-received", PackageCheck],
     ["Inventory", "items", Boxes],
     ["List Approved Vendor", "suppliers", Truck],

@@ -600,7 +600,71 @@ export const fetchMyPendingPOApprovals = () => get("/api/store-purchase/purchase
 export const fetchMyPONotifications = () => get("/api/store-purchase/my-po-notifications");
 export const markPONotificationsRead = (ids) => post("/api/store-purchase/my-po-notifications/mark-read", { ids });
 export const actOnPOApproval = (id, body) => post(`/api/store-purchase/purchase-orders/${id}/approval`, body);
+
+// ── Store Work Orders (Separate from Purchase Orders & Marketing Work Orders) ──
+export const fetchStoreWorkOrders = () => get("/api/store-purchase/work-orders");
+export const fetchStoreWorkOrder = (id) => get(`/api/store-purchase/work-orders/${id}`);
+export const createStoreWorkOrder = (body) => post("/api/store-purchase/work-orders", body);
+export const updateStoreWorkOrder = (id, body) => put(`/api/store-purchase/work-orders/${id}`, body);
+export const deleteStoreWorkOrder = (id) => del(`/api/store-purchase/work-orders/${id}`);
+export const shortCloseStoreWorkOrder = (id, reason) => post(`/api/store-purchase/work-orders/${id}/short-close`, { reason });
+export const uploadStoreWorkOrderBill = async (id, file) => {
+    if (file && file.size > 200 * 1024) {
+        throw new Error("Bill file size must be 200 KB or less.");
+    }
+    const token = getToken();
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/store-purchase/work-orders/${id}/bill`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Bill upload failed");
+    return res.json();
+};
+export const deleteStoreWorkOrderBill = (id) => del(`/api/store-purchase/work-orders/${id}/bill`);
+export const fetchMyPendingWOApprovals = () => get("/api/store-purchase/work-orders/pending-approvals");
+export const actOnWOApproval = (id, body) => post(`/api/store-purchase/work-orders/${id}/approval`, body);
+export const fetchStoreWOSequenceConfig = () => get("/api/store-purchase/wo-sequence-config");
+export const saveStoreWOSequenceConfig = (body) => post("/api/store-purchase/wo-sequence-config", body);
+export const fetchWOApprovalSettings = () => get("/api/store-purchase/wo-approval-settings");
+export const createWOApprovalLevel = (body) => post("/api/store-purchase/wo-approval-settings/levels", body);
+export const updateWOApprovalLevel = (id, body) => put(`/api/store-purchase/wo-approval-settings/levels/${id}`, body);
+export const deleteWOApprovalLevel = (id) => del(`/api/store-purchase/wo-approval-settings/levels/${id}`);
+export const fetchWOSignatureConfig = () => get("/api/store-purchase/wo-signature-config");
+export const addWOPreparedBy = (body) => post("/api/store-purchase/wo-signature-config/prepared-by/add", body);
+export const removeWOPreparedBy = (entryId) => del(`/api/store-purchase/wo-signature-config/prepared-by/${entryId}`);
+export const uploadWOPreparedBySignature = async (entryId, file) => {
+    const token = getToken();
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/store-purchase/wo-signature-config/prepared-by/${entryId}/signature`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Signature upload failed");
+    return res.json();
+};
+export const updateWOSlabCheckedBy = (levelId, body) => put(`/api/store-purchase/wo-signature-config/levels/${levelId}/checked-by`, body);
+export const updateWOSlabApprovedBy = (levelId, body) => put(`/api/store-purchase/wo-signature-config/levels/${levelId}/approved-by`, body);
+export const uploadWOSlabSignature = async (levelId, role, file) => {
+    const token = getToken();
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/store-purchase/wo-signature-config/levels/${levelId}/signature?role=${encodeURIComponent(role)}`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Signature upload failed");
+    return res.json();
+};
 export const fetchStoreMaterialReceipts = () => get("/api/store-purchase/materials-received");
+export const fetchDailyWiseReportConfig = () => get("/api/store-purchase/reports/daily-wise-config");
+export const updateDailyWiseReportConfig = (data) => put("/api/store-purchase/reports/daily-wise-config", data);
+export const verifyDailyWiseReport = (reportDate) => post("/api/store-purchase/reports/daily-wise-verify", { report_date: reportDate });
 export const fetchStoreGroupWiseStockReport = (params = {}) => get("/api/store-purchase/reports/group-wise-stock", params);
 export const exportStoreGroupWiseStockExcel = async (params = {}) => {
     const token = getToken();

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     ArrowLeft,
@@ -12,6 +12,7 @@ import {
     RefreshCw,
     Search,
     ShieldCheck,
+    SlidersHorizontal,
     Boxes,
     TrendingUp,
     TrendingDown,
@@ -20,11 +21,17 @@ import {
     Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     fetchStoreGroupWiseStockReport,
     exportStoreGroupWiseStockExcel,
     verifyStoreGroupStockReport,
+    fetchDailyWiseReportConfig,
+    updateDailyWiseReportConfig,
+    verifyDailyWiseReport,
 } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { jbecLogo } from "@/assets/jbecLogoData";
 import { toast } from "sonner";
 
@@ -98,12 +105,139 @@ function buildSignaturesHtml(signatories = []) {
     return `<div class="sig-row">${cols}</div>`;
 }
 
-function buildPrintableHtml(report, titleMode = "print") {
+function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
     const groups = report?.groups || [];
     const totals = report?.overall_totals || {};
     const signatories = report?.verification?.signatories || [];
     const signaturesHtml = buildSignaturesHtml(signatories);
     const dateLabel = `Date: ${report?.date_from || ""} to ${report?.date_to || ""}`;
+
+    if (isDailyMode) {
+        const flatItems = [];
+        groups.forEach((g) => {
+            (g.items || []).forEach((it) => {
+                flatItems.push({ ...it, group_name: g.group_name });
+            });
+        });
+        const dailyRowsHtml = flatItems.length
+            ? flatItems
+                  .map(
+                      (it, i) => `
+                    <tr>
+                        <td class="c">${i + 1}</td>
+                        <td class="l bold">${escapeHtml(it.item_name)}</td>
+                        <td class="c">${escapeHtml(it.uom || "Nos")}</td>
+                        <td class="r">${escapeHtml(qty(it.opening_quantity))}</td>
+                        <td class="r">${escapeHtml(qty(it.inward_quantity))}</td>
+                        <td class="r">${escapeHtml(qty(it.total_quantity))}</td>
+                        <td class="r">${escapeHtml(qty(it.issue_quantity))}</td>
+                        <td class="r bold">${escapeHtml(qty(it.closing_quantity))}</td>
+                        <td class="r">${it.min_level > 0 ? escapeHtml(qty(it.min_level)) : "—"}</td>
+                        <td class="r">${it.max_level > 0 ? escapeHtml(qty(it.max_level)) : "—"}</td>
+                        <td class="r bold">${it.qty_to_buy > 0 ? escapeHtml(qty(it.qty_to_buy)) : "—"}</td>
+                        <td class="r">${escapeHtml(money(it.rate))}</td>
+                        <td class="r bold">${escapeHtml(money(it.closing_stock_amount))}</td>
+                        <td class="l">${escapeHtml(it.location || "—")}</td>
+                        <td class="l">${escapeHtml(it.required_for || "—")}</td>
+                    </tr>`
+                  )
+                  .join("") +
+              `
+                <tr class="total-row">
+                    <td class="c"></td>
+                    <td class="l bold">Total Closing Stock Amount</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="c">—</td>
+                    <td class="r bold">${escapeHtml(money(totals.closing_value))}</td>
+                    <td></td>
+                    <td></td>
+                </tr>`
+            : `<tr><td colspan="15" class="c muted" style="padding:18px;">No items selected for Daily Wise Report.</td></tr>`;
+
+        const dailyDocTitle = `Daily_Wise_Report_${report?.date_from || ""}_to_${report?.date_to || ""}`;
+        return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(dailyDocTitle)}</title>
+<style>
+    @page { size: A4 landscape; margin: 7mm 9mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; margin: 0; padding: 8px; background: #fff; font-size: 10px; }
+    .doc-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 5px; margin-bottom: 7px; }
+    .doc-logo { height: 34px; width: auto; object-fit: contain; }
+    .doc-title-block { text-align: center; flex: 1; }
+    .doc-title-block h1 { font-size: 15px; margin: 0; font-weight: 800; color: #0f172a; }
+    .doc-title-block .subtitle { font-size: 10px; color: #475569; margin: 2px 0 0; }
+    .doc-header-spacer { width: 90px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { border: 1px solid #cbd5e1; padding: 4px 5px; word-wrap: break-word; overflow-wrap: break-word; font-size: 9px; line-height: 1.25; }
+    thead th { background: #0f172a; color: #ffffff; font-weight: 700; text-transform: uppercase; font-size: 8px; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    tr.total-row td { background: #e2e8f0 !important; font-weight: 700; border-top: 2px solid #64748b; }
+    .c { text-align: center; } .l { text-align: left; } .r { text-align: right; } .bold { font-weight: 700; } .muted { color: #64748b; }
+    .sig-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; page-break-inside: avoid; }
+    .sig-box { flex: 1; text-align: center; }
+    .sig-img-wrap { height: 34px; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 3px; }
+    .sig-img { max-height: 32px; max-width: 130px; object-fit: contain; }
+    .sig-blank { height: 32px; }
+    .sig-line { border-top: 1px solid #334155; margin: 0 auto 4px; width: 85%; }
+    .sig-name { font-size: 10px; font-weight: 700; color: #0f172a; }
+    @media print { body { padding: 0; } .no-print { display: none !important; } }
+</style>
+</head>
+<body>
+    ${
+        titleMode === "pdf"
+            ? `<div class="no-print" style="margin-bottom:10px;padding:8px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:11px;color:#1e40af;">
+                In the print dialog, choose <b>Save as PDF</b> as the destination to download this report as a PDF file.
+               </div>`
+            : ""
+    }
+    <section>
+        <div class="doc-header">
+            <img src="${jbecLogo}" alt="Logo" class="doc-logo" />
+            <div class="doc-title-block">
+                <h1>Daily Wise Stock Report</h1>
+                <p class="subtitle">${escapeHtml(dateLabel)}</p>
+            </div>
+            <div class="doc-header-spacer"></div>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th class="c" style="width:4%;">Sr. No.</th>
+                    <th class="l" style="width:14%;">Item Name</th>
+                    <th class="c" style="width:5%;">U/M</th>
+                    <th class="r" style="width:6%;">Opening Qty</th>
+                    <th class="r" style="width:6%;">Inward Qty</th>
+                    <th class="r" style="width:6%;">Total Qty</th>
+                    <th class="r" style="width:6%;">Issue Qty</th>
+                    <th class="r" style="width:6%;">Closing Qty</th>
+                    <th class="r" style="width:6%;">Min Level</th>
+                    <th class="r" style="width:6%;">Max Level</th>
+                    <th class="r" style="width:6%;">Qty to Buy</th>
+                    <th class="r" style="width:7%;">Rate</th>
+                    <th class="r" style="width:9%;">Closing Amount</th>
+                    <th class="l" style="width:6%;">Location</th>
+                    <th class="l" style="width:7%;">Required For</th>
+                </tr>
+            </thead>
+            <tbody>${dailyRowsHtml}</tbody>
+        </table>
+        ${signaturesHtml}
+    </section>
+</body>
+</html>`;
+    }
 
     const summaryRowsHtml = groups.length
         ? groups
@@ -403,6 +537,7 @@ function SummaryStatCard({ label, value, subtext, icon: Icon, colorClass }) {
                     {subtext ? <p className="mt-0.5 text-xs text-slate-500">{subtext}</p> : null}
                 </div>
             </div>
+
         </div>
     );
 }
@@ -449,14 +584,27 @@ function SignatureFooter({ signatories = [], monthKey }) {
     );
 }
 
-export default function GroupWiseStockReport() {
+export default function GroupWiseStockReport({ mode = "group", admin = false }) {
+    const isDailyMode = mode === "daily";
+    const { user } = useAuth();
+    const isAdmin = Boolean(admin || user?.is_super_admin || user?.role === "admin" || user?.role === "Store Admin");
     const queryClient = useQueryClient();
-    const [dateFrom, setDateFrom] = useState(monthStartISO);
+    const [dateFrom, setDateFrom] = useState(isDailyMode ? todayISO : monthStartISO);
     const [dateTo, setDateTo] = useState(todayISO);
     const [groupFilter, setGroupFilter] = useState("all");
+    const [itemFilter, setItemFilter] = useState("all");
     const [activeGroupName, setActiveGroupName] = useState(null);
     const [searchText, setSearchText] = useState("");
     const [exportingExcel, setExportingExcel] = useState(false);
+
+    // Daily Wise Report Admin Item Selection & Min/Max Levels Dialog state
+    const [configOpen, setConfigOpen] = useState(false);
+    const [configActiveGroup, setConfigActiveGroup] = useState("");
+    const [configItemSearch, setConfigItemSearch] = useState("");
+    const [draftSelected, setDraftSelected] = useState({});
+    const [levelsOpen, setLevelsOpen] = useState(false);
+    const [levelsSearch, setLevelsSearch] = useState("");
+    const [draftLevels, setDraftLevels] = useState({});
 
     const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
@@ -465,26 +613,121 @@ export default function GroupWiseStockReport() {
             date_from: dateFrom || undefined,
             date_to: dateTo || undefined,
             group: groupFilter !== "all" ? groupFilter : undefined,
+            ...(isDailyMode ? { daily_only: true } : {}),
         }),
-        [dateFrom, dateTo, groupFilter]
+        [dateFrom, dateTo, groupFilter, isDailyMode]
     );
 
     const { data, isLoading, isFetching, error, refetch } = useQuery({
-        queryKey: ["store-group-wise-stock-report", queryParams],
+        queryKey: ["store-group-wise-stock-report", isDailyMode ? "daily" : "group", queryParams],
         queryFn: () => fetchStoreGroupWiseStockReport(queryParams),
         enabled: !invalidRange,
         staleTime: 0,
         refetchOnMount: "always",
     });
 
+    const { data: dailyConfig } = useQuery({
+        queryKey: ["store-daily-wise-config"],
+        queryFn: fetchDailyWiseReportConfig,
+        enabled: isDailyMode,
+    });
+
+    const { data: allCatalogData, isLoading: loadingCatalog } = useQuery({
+        queryKey: ["store-group-wise-stock-report", "all-for-daily-config"],
+        queryFn: () => fetchStoreGroupWiseStockReport({ date_from: todayISO(), date_to: todayISO() }),
+        enabled: isDailyMode && configOpen,
+    });
+
+    const saveDailyConfigMut = useMutation({
+        mutationFn: updateDailyWiseReportConfig,
+        onSuccess: () => {
+            toast.success("Daily Wise Report settings saved.");
+            queryClient.invalidateQueries({ queryKey: ["store-daily-wise-config"] });
+            queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
+            setConfigOpen(false);
+            setLevelsOpen(false);
+        },
+        onError: (err) => toast.error(err?.message || "Failed to save configuration."),
+    });
+
+    useEffect(() => {
+        if (!levelsOpen) return;
+        const savedLevels = dailyConfig?.item_levels || {};
+        const nextDraft = {};
+        Object.entries(savedLevels).forEach(([k, v]) => {
+            if (v && typeof v === "object") {
+                nextDraft[k] = {
+                    min_level: v.min_level ? String(v.min_level) : "",
+                    max_level: v.max_level ? String(v.max_level) : "",
+                    qty_to_buy: v.qty_to_buy ? String(v.qty_to_buy) : "",
+                };
+            }
+        });
+        setDraftLevels(nextDraft);
+        setLevelsSearch("");
+    }, [levelsOpen, dailyConfig]);
+
+    const catalogGroups = allCatalogData?.groups || [];
+
+    useEffect(() => {
+        if (!configOpen) return;
+        const saved = dailyConfig?.selected_groups || {};
+        const normalized = {};
+        Object.entries(saved).forEach(([gName, items]) => {
+            if (Array.isArray(items) && items.length > 0) {
+                normalized[gName] = [...items];
+            }
+        });
+        setDraftSelected(normalized);
+        setConfigItemSearch("");
+    }, [configOpen, dailyConfig]);
+
+    useEffect(() => {
+        if (configOpen && !configActiveGroup && catalogGroups.length > 0) {
+            setConfigActiveGroup(catalogGroups[0].group_name);
+        }
+    }, [configOpen, configActiveGroup, catalogGroups]);
+
+    const openConfigDialog = () => {
+        setConfigOpen(true);
+    };
+
+    const toggleConfigItem = (groupName, itemName) => {
+        setDraftSelected((prev) => {
+            const current = prev[groupName] || [];
+            const exists = current.includes(itemName);
+            const nextList = exists ? current.filter((x) => x !== itemName) : [...current, itemName];
+            if (nextList.length === 0) {
+                const { [groupName]: _, ...rest } = prev;
+                return rest;
+            }
+            return { ...prev, [groupName]: nextList };
+        });
+    };
+
+    const selectAllInConfigGroup = (groupObj) => {
+        if (!groupObj) return;
+        const allNames = (groupObj.items || []).map((it) => it.item_name).filter(Boolean);
+        setDraftSelected((prev) => ({ ...prev, [groupObj.group_name]: allNames }));
+    };
+
+    const clearConfigGroup = (groupName) => {
+        setDraftSelected((prev) => {
+            const { [groupName]: _, ...rest } = prev;
+            return rest;
+        });
+    };
+
     const availableGroups = data?.available_groups || [];
     const allGroups = data?.groups || [];
     const verification = data?.verification || null;
     const signatories = verification?.signatories || [];
-    const monthKey = verification?.month_key || (data?.date_to || dateTo || todayISO()).slice(0, 7);
+    const monthKey = isDailyMode
+        ? (verification?.report_date || data?.date_to || dateTo || todayISO())
+        : (verification?.month_key || (data?.date_to || dateTo || todayISO()).slice(0, 7));
 
     const verifyMut = useMutation({
-        mutationFn: () => verifyStoreGroupStockReport(monthKey),
+        mutationFn: () => (isDailyMode ? verifyDailyWiseReport(monthKey) : verifyStoreGroupStockReport(monthKey)),
         onSuccess: () => {
             toast.success(`Report verified for ${monthKey}.`);
             queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report"] });
@@ -517,14 +760,39 @@ export default function GroupWiseStockReport() {
         return allGroups.find((g) => g.group_name.toLowerCase() === activeGroupName.toLowerCase()) || null;
     }, [allGroups, activeGroupName]);
 
+    const availableGroupItems = useMemo(() => {
+        if (!activeGroup) return [];
+        const names = new Set((activeGroup.items || []).map((it) => (it.item_name || "").trim()).filter(Boolean));
+        return Array.from(names).sort((a, b) => a.localeCompare(b));
+    }, [activeGroup]);
+
+    const allDailyItems = useMemo(() => {
+        if (!isDailyMode) return [];
+        const q = searchText.trim().toLowerCase();
+        const rows = [];
+        allGroups.forEach((g) => {
+            if (activeGroup && g.group_name.toLowerCase() !== activeGroup.group_name.toLowerCase()) return;
+            (g.items || []).forEach((it) => {
+                if (activeGroup && itemFilter !== "all" && (it.item_name || "").trim() !== itemFilter) return;
+                if (q && !`${g.group_name} ${it.item_name} ${it.uom} ${it.location} ${it.required_for}`.toLowerCase().includes(q)) return;
+                rows.push({ ...it, group_name: g.group_name });
+            });
+        });
+        return rows;
+    }, [isDailyMode, allGroups, activeGroup, itemFilter, searchText]);
+
     const filteredDetailItems = useMemo(() => {
         if (!activeGroup) return [];
+        let items = activeGroup.items || [];
+        if (itemFilter !== "all") {
+            items = items.filter((it) => (it.item_name || "").trim() === itemFilter);
+        }
         const q = searchText.trim().toLowerCase();
-        if (!q) return activeGroup.items || [];
-        return (activeGroup.items || []).filter((it) =>
+        if (!q) return items;
+        return items.filter((it) =>
             `${it.item_name} ${it.uom} ${it.location} ${it.required_for}`.toLowerCase().includes(q)
         );
-    }, [activeGroup, searchText]);
+    }, [activeGroup, itemFilter, searchText]);
 
     const handleDownloadExcel = async () => {
         if (invalidRange) {
@@ -549,7 +817,7 @@ export default function GroupWiseStockReport() {
         }
         const fresh = await refetch();
         const latestData = fresh?.data || data;
-        const html = buildPrintableHtml(latestData, "pdf");
+        const html = buildPrintableHtml(latestData, "pdf", isDailyMode);
         triggerIframePrint(html, "_group_stock_pdf_iframe");
         toast.info("Choose 'Save as PDF' in the print dialog to download the PDF.");
     };
@@ -561,12 +829,13 @@ export default function GroupWiseStockReport() {
         }
         const fresh = await refetch();
         const latestData = fresh?.data || data;
-        const html = buildPrintableHtml(latestData, "print");
+        const html = buildPrintableHtml(latestData, "print", isDailyMode);
         triggerIframePrint(html, "_group_stock_print_iframe");
     };
 
     const handleShowAllGroups = () => {
         setGroupFilter("all");
+        setItemFilter("all");
         setActiveGroupName(null);
         setSearchText("");
     };
@@ -576,12 +845,14 @@ export default function GroupWiseStockReport() {
     const handleSelectSummary = () => {
         setActiveGroupName(null);
         setGroupFilter("all");
+        setItemFilter("all");
         setSearchText("");
     };
 
     const handleSelectGroup = (gName) => {
         setActiveGroupName(gName);
         setGroupFilter("all");
+        setItemFilter("all");
         setSearchText("");
     };
 
@@ -695,17 +966,47 @@ export default function GroupWiseStockReport() {
                                     </Button>
                                 ) : null}
                                 <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                                    {activeGroup ? `${activeGroup.group_name} — Item Details` : "Item Group Summary"}
+                                    {isDailyMode
+                                        ? (activeGroup ? `${activeGroup.group_name} — Daily Item Details` : "Daily Wise Report — Group Summary")
+                                        : (activeGroup ? `${activeGroup.group_name} — Item Details` : "Item Group Summary")}
                                 </h2>
                             </div>
                             <p className="mt-1 text-xs text-slate-500">
-                                {activeGroup
-                                    ? `Individual items for "${activeGroup.group_name}" (${data?.date_from || dateFrom} to ${data?.date_to || dateTo})`
-                                    : "Consolidated stock values across all item groups. Select any group from the left panel or table to view item details."}
+                                {isDailyMode
+                                    ? (activeGroup
+                                        ? `Daily stock items for "${activeGroup.group_name}" (${data?.date_from || dateFrom} to ${data?.date_to || dateTo})`
+                                        : "Daily stock report for admin-selected groups and items.")
+                                    : (activeGroup
+                                        ? `Individual items for "${activeGroup.group_name}" (${data?.date_from || dateFrom} to ${data?.date_to || dateTo})`
+                                        : "Consolidated stock values across all item groups. Select any group from the left panel or table to view item details.")}
                             </p>
                         </div>
 
                         <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5 shrink-0">
+                            {isDailyMode && isAdmin && (
+                                <>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={openConfigDialog}
+                                        className="h-8 px-2.5 text-xs whitespace-nowrap gap-1 border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100"
+                                    >
+                                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                                        Select Items
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setLevelsOpen(true)}
+                                        className="h-8 px-2.5 text-xs whitespace-nowrap gap-1 border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100"
+                                    >
+                                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                                        Min / Max Levels
+                                    </Button>
+                                </>
+                            )}
                             <Button
                                 type="button"
                                 size="sm"
@@ -790,31 +1091,31 @@ export default function GroupWiseStockReport() {
                     </div>
 
                     {/* Filters Bar */}
-                    <div className="shrink-0 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:grid-cols-2 lg:grid-cols-12">
-                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 lg:col-span-2">
+                    <div className="shrink-0 flex flex-wrap items-end gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 w-[132px]">
                             Date From
                             <input
                                 type="date"
                                 value={dateFrom}
                                 max={dateTo || undefined}
                                 onChange={(e) => setDateFrom(e.target.value)}
-                                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+                                className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900"
                             />
                         </label>
 
-                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 lg:col-span-2">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 w-[132px]">
                             Date To
                             <input
                                 type="date"
                                 value={dateTo}
                                 min={dateFrom || undefined}
                                 onChange={(e) => setDateTo(e.target.value)}
-                                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+                                className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900"
                             />
                         </label>
 
-                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 lg:col-span-3">
-                            Item Group
+                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 w-[175px]">
+                            Group Name
                             <select
                                 value={activeGroup ? activeGroup.group_name : "all"}
                                 onChange={(e) => {
@@ -825,7 +1126,7 @@ export default function GroupWiseStockReport() {
                                         handleSelectGroup(next);
                                     }
                                 }}
-                                className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900"
+                                className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900"
                             >
                                 <option value="all">All Groups (Summary)</option>
                                 {availableGroups.map((g) => (
@@ -836,20 +1137,37 @@ export default function GroupWiseStockReport() {
                             </select>
                         </label>
 
-                        <div className="flex items-end lg:col-span-2">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 w-[185px]">
+                            Item Name
+                            <select
+                                value={activeGroup ? itemFilter : "all"}
+                                disabled={!activeGroup}
+                                onChange={(e) => setItemFilter(e.target.value)}
+                                className="h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                            >
+                                <option value="all">{activeGroup ? "All Items" : "Select group first"}</option>
+                                {availableGroupItems.map((itemName) => (
+                                    <option key={itemName} value={itemName}>
+                                        {itemName}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <div className="flex items-end">
                             <Button
                                 type="button"
                                 variant={isSummaryView ? "default" : "outline"}
                                 size="sm"
                                 onClick={handleShowAllGroups}
-                                className="h-9 w-full gap-1.5"
+                                className="h-9 px-3 gap-1.5 whitespace-nowrap"
                             >
                                 <Layers className="h-3.5 w-3.5" />
                                 All Groups
                             </Button>
                         </div>
 
-                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 lg:col-span-3">
+                        <label className="flex flex-col gap-1 text-xs font-medium text-slate-600 flex-1 min-w-[160px]">
                             Search
                             <div className="relative">
                                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -858,7 +1176,7 @@ export default function GroupWiseStockReport() {
                                     value={searchText}
                                     onChange={(e) => setSearchText(e.target.value)}
                                     placeholder={activeGroup ? "Search item, location..." : "Search group or item..."}
-                                    className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 text-sm text-slate-900"
+                                    className="h-9 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-3 text-xs text-slate-900"
                                 />
                             </div>
                         </label>
@@ -1000,6 +1318,114 @@ export default function GroupWiseStockReport() {
                         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
                             Loading Group Wise Stock Report...
                         </div>
+                    ) : isDailyMode && isSummaryView ? (
+                        <div className="shrink-0 flex flex-col gap-3">
+                            <div className="shrink-0 flex flex-col max-h-[calc(100vh-14rem)] rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                                <div className="shrink-0 bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between">
+                                    <div className="flex items-center gap-2 font-bold text-sm tracking-wide uppercase">
+                                        <Boxes className="h-4 w-4 text-slate-300" />
+                                        Daily Wise Report — All Selected Items
+                                    </div>
+                                    <span className="text-xs text-slate-300">
+                                        {allDailyItems.length} {allDailyItems.length === 1 ? "Item" : "Items"} across {allGroups.length} {allGroups.length === 1 ? "Group" : "Groups"}
+                                    </span>
+                                </div>
+
+                                <div className="flex-1 min-h-0 overflow-auto">
+                                    <table data-store-native-sno="true" className="w-full min-w-[1420px] text-xs">
+                                        <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
+                                            <tr>
+                                                <th className="min-w-[68px] whitespace-nowrap px-3 py-3 text-center">Sr. No.</th>
+                                                <th className="min-w-[210px] whitespace-nowrap px-3 py-3 text-left">Item Name</th>
+                                                <th className="min-w-[85px] whitespace-nowrap px-3 py-3 text-center">U/M</th>
+                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Opening Quantity</th>
+                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Inward Quantity</th>
+                                                <th className="min-w-[125px] whitespace-nowrap px-3 py-3 text-right">Total Quantity</th>
+                                                <th className="min-w-[125px] whitespace-nowrap px-3 py-3 text-right">Issue Quantity</th>
+                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Closing Quantity</th>
+                                                <th className="min-w-[100px] whitespace-nowrap px-3 py-3 text-right">Min Level</th>
+                                                <th className="min-w-[100px] whitespace-nowrap px-3 py-3 text-right">Max Level</th>
+                                                <th className="min-w-[110px] whitespace-nowrap px-3 py-3 text-right">Qty to Buy</th>
+                                                <th className="min-w-[105px] whitespace-nowrap px-3 py-3 text-right">Rate</th>
+                                                <th className="min-w-[155px] whitespace-nowrap px-3 py-3 text-right">Closing Stock Amount</th>
+                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-left">Location</th>
+                                                <th className="min-w-[140px] whitespace-nowrap px-3 py-3 text-left">REQUIRED FOR</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {allDailyItems.length > 0 ? (
+                                                allDailyItems.map((it, idx) => (
+                                                    <tr key={`${it.group_name}-${it.id || idx}`} className="hover:bg-slate-50/90">
+                                                        <td className="px-3 py-2.5 text-center font-medium text-slate-500">{idx + 1}</td>
+                                                        <td className="px-3 py-2.5 font-semibold text-slate-900">{it.item_name}</td>
+                                                        <td className="px-3 py-2.5 text-center">
+                                                            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                                                                {it.uom}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{qty(it.opening_quantity)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{qty(it.inward_quantity)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 font-semibold">{qty(it.total_quantity)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-medium">{qty(it.issue_quantity)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-950 font-bold">{qty(it.closing_quantity)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.min_level > 0 ? qty(it.min_level) : "—"}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.max_level > 0 ? qty(it.max_level) : "—"}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums font-bold">
+                                                            {it.qty_to_buy > 0 ? (
+                                                                <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
+                                                                    {qty(it.qty_to_buy)}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-slate-400">—</span>
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{money(it.rate)}</td>
+                                                        <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#8B0000]">{money(it.closing_stock_amount)}</td>
+                                                        <td className="px-3 py-2.5 text-slate-600">{it.location}</td>
+                                                        <td className="px-3 py-2.5 text-slate-600">{it.required_for}</td>
+                                                    </tr>
+                                                ))
+                                            ) : (
+                                                <tr>
+                                                    <td colSpan={15} className="p-10 text-center text-slate-500">
+                                                        {allGroups.length === 0 ? (
+                                                            <div className="flex flex-col items-center gap-2">
+                                                                <p>No groups or items selected for Daily Wise Report yet.</p>
+                                                                {isAdmin && (
+                                                                    <Button type="button" size="sm" variant="outline" onClick={openConfigDialog} className="border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100">
+                                                                        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+                                                                        Select Groups & Items
+                                                                    </Button>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            "No items match your search."
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                        {allDailyItems.length > 0 ? (
+                                            <tfoot className="sticky bottom-0 bg-slate-100 font-bold text-slate-900">
+                                                <tr className="border-t-2 border-slate-300">
+                                                    <td colSpan={12} className="px-3 py-3 text-right">
+                                                        Total Closing Stock Amount
+                                                        <span className="ml-2 text-xs font-normal text-slate-500">
+                                                            (quantities of different U/M are not added together)
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-3 py-3 text-right tabular-nums text-[#8B0000]">
+                                                        {money(totals.closing_value)}
+                                                    </td>
+                                                    <td colSpan={2}></td>
+                                                </tr>
+                                            </tfoot>
+                                        ) : null}
+                                    </table>
+                                </div>
+                            </div>
+                            <SignatureFooter signatories={signatories} monthKey={monthKey} />
+                        </div>
                     ) : isSummaryView ? (
                         <>
                         {/* ── LEVEL 1: ITEM GROUP SUMMARY TABLE ── */}
@@ -1068,7 +1494,19 @@ export default function GroupWiseStockReport() {
                                         ) : (
                                             <tr>
                                                 <td colSpan={6} className="p-10 text-center text-slate-500">
-                                                    No matching item groups found.
+                                                    {isDailyMode && allGroups.length === 0 ? (
+                                                        <div className="flex flex-col items-center gap-2">
+                                                            <p>No groups or items selected for Daily Wise Report yet.</p>
+                                                            {isAdmin && (
+                                                                <Button type="button" size="sm" variant="outline" onClick={openConfigDialog} className="border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100">
+                                                                    <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+                                                                    Select Groups & Items
+                                                                </Button>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        "No matching item groups found."
+                                                    )}
                                                 </td>
                                             </tr>
                                         )}
@@ -1183,7 +1621,7 @@ export default function GroupWiseStockReport() {
                                                 ))
                                             ) : (
                                                 <tr>
-                                                    <td colSpan={12} className="p-10 text-center text-slate-500">
+                                                    <td colSpan={15} className="p-10 text-center text-slate-500">
                                                         {activeGroup.item_count === 0
                                                             ? `No items exist in "${activeGroup.group_name}" yet.`
                                                             : "No items match your search."}
@@ -1215,6 +1653,296 @@ export default function GroupWiseStockReport() {
                     )}
                 </div>
             </div>
+
+            {isDailyMode && (
+                <Dialog open={configOpen} onOpenChange={setConfigOpen}>
+                    <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
+                        <DialogHeader>
+                            <DialogTitle>Configure Daily Wise Report — Select Groups & Items</DialogTitle>
+                            <DialogDescription>
+                                Select which items from each group should appear in the Daily Wise Report.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {loadingCatalog ? (
+                            <div className="py-12 text-center text-sm text-muted-foreground">Loading groups and items...</div>
+                        ) : (
+                            <div className="grid gap-4 md:grid-cols-12 flex-1 min-h-0 overflow-hidden">
+                                {/* Left: Groups List */}
+                                <div className="md:col-span-4 border rounded-lg overflow-y-auto max-h-[55vh] bg-slate-50/70 p-2 space-y-1">
+                                    {catalogGroups.map((g) => {
+                                        const selectedCount = (draftSelected[g.group_name] || []).length;
+                                        const totalCount = (g.items || []).length;
+                                        const isActive = configActiveGroup === g.group_name;
+                                        return (
+                                            <button
+                                                key={g.group_name}
+                                                type="button"
+                                                onClick={() => setConfigActiveGroup(g.group_name)}
+                                                className={`w-full text-left px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between transition ${
+                                                    isActive
+                                                        ? "bg-slate-900 text-white"
+                                                        : "text-slate-700 hover:bg-slate-200/70"
+                                                }`}
+                                            >
+                                                <span className="truncate pr-2">{g.group_name}</span>
+                                                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                    isActive
+                                                        ? "bg-white/20 text-white"
+                                                        : selectedCount > 0
+                                                            ? "bg-emerald-100 text-emerald-800"
+                                                            : "bg-slate-200 text-slate-600"
+                                                }`}>
+                                                    {selectedCount}/{totalCount}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {/* Right: Items in selected group */}
+                                <div className="md:col-span-8 border rounded-lg flex flex-col max-h-[55vh] overflow-hidden bg-white">
+                                    {(() => {
+                                        const currentGroup = catalogGroups.find((g) => g.group_name === configActiveGroup);
+                                        if (!currentGroup) {
+                                            return <div className="p-8 text-center text-sm text-muted-foreground">Select a group on the left.</div>;
+                                        }
+                                        const selectedSet = new Set(draftSelected[currentGroup.group_name] || []);
+                                        const q = configItemSearch.trim().toLowerCase();
+                                        const visibleItems = (currentGroup.items || []).filter((it) =>
+                                            !q || (it.item_name || "").toLowerCase().includes(q)
+                                        );
+                                        return (
+                                            <>
+                                                <div className="p-3 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                                                    <div>
+                                                        <h4 className="text-sm font-bold text-slate-900">{currentGroup.group_name}</h4>
+                                                        <p className="text-[11px] text-slate-500">{selectedSet.size} of {(currentGroup.items || []).length} items selected</p>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => selectAllInConfigGroup(currentGroup)}>
+                                                            Select All
+                                                        </Button>
+                                                        <Button type="button" size="sm" variant="ghost" className="h-7 text-xs text-rose-600 hover:text-rose-700" onClick={() => clearConfigGroup(currentGroup.group_name)}>
+                                                            Clear
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                                <div className="p-2 border-b">
+                                                    <div className="relative">
+                                                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                                                        <input
+                                                            type="text"
+                                                            value={configItemSearch}
+                                                            onChange={(e) => setConfigItemSearch(e.target.value)}
+                                                            placeholder={`Search items in ${currentGroup.group_name}...`}
+                                                            className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs outline-none focus:border-cyan-500"
+                                                        />
+                                                    </div>
+                                                </div>
+                                                <div className="flex-1 overflow-y-auto p-2 space-y-1">
+                                                    {visibleItems.length > 0 ? visibleItems.map((it) => {
+                                                        const checked = selectedSet.has(it.item_name);
+                                                        return (
+                                                            <label
+                                                                key={it.id || it.item_name}
+                                                                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs cursor-pointer transition ${
+                                                                    checked ? "bg-cyan-50/70 text-slate-900 font-medium" : "hover:bg-slate-50 text-slate-700"
+                                                                }`}
+                                                            >
+                                                                <Checkbox
+                                                                    checked={checked}
+                                                                    onCheckedChange={() => toggleConfigItem(currentGroup.group_name, it.item_name)}
+                                                                />
+                                                                <span className="flex-1 truncate">{it.item_name}</span>
+                                                                <span className="text-[11px] text-slate-400">{it.uom}</span>
+                                                            </label>
+                                                        );
+                                                    }) : (
+                                                        <p className="p-6 text-center text-xs text-muted-foreground">No items match your search.</p>
+                                                    )}
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        )}
+
+                        <DialogFooter className="border-t pt-3 flex items-center justify-between sm:justify-between">
+                            <span className="text-xs text-slate-600">
+                                Selected: <strong>{Object.keys(draftSelected).length}</strong> groups,{" "}
+                                <strong>{Object.values(draftSelected).reduce((sum, arr) => sum + arr.length, 0)}</strong> items
+                            </span>
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" onClick={() => setConfigOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="button"
+                                    disabled={saveDailyConfigMut.isPending}
+                                    onClick={() => saveDailyConfigMut.mutate({ selected_groups: draftSelected })}
+                                >
+                                    {saveDailyConfigMut.isPending ? "Saving..." : "Save Selection"}
+                                </Button>
+                            </div>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {isDailyMode && (
+                <Dialog open={levelsOpen} onOpenChange={setLevelsOpen}>
+                    <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
+                        <DialogHeader>
+                            <DialogTitle>Set Min Level, Max Level & Qty to Buy — Daily Wise Report</DialogTitle>
+                            <DialogDescription>
+                                Fill Min Level, Max Level, and Qty to Buy (next order quantity) for each item.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                value={levelsSearch}
+                                onChange={(e) => setLevelsSearch(e.target.value)}
+                                placeholder="Search item name..."
+                                className="h-9 w-full rounded-md border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs outline-none focus:border-cyan-500"
+                            />
+                        </div>
+
+                        <div className="flex-1 overflow-auto border rounded-lg">
+                            <table className="w-full text-xs">
+                                <thead className="sticky top-0 bg-slate-100 text-[11px] font-bold uppercase text-slate-600 border-b">
+                                    <tr>
+                                        <th className="px-3 py-2.5 text-center w-14">S.No.</th>
+                                        <th className="px-3 py-2.5 text-left">Item Name</th>
+                                        <th className="px-3 py-2.5 text-center w-20">U/M</th>
+                                        <th className="px-3 py-2.5 text-right w-28">Closing Qty</th>
+                                        <th className="px-3 py-2.5 text-center w-32">Min Level</th>
+                                        <th className="px-3 py-2.5 text-center w-32">Max Level</th>
+                                        <th className="px-3 py-2.5 text-right w-28">Qty to Buy</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {(() => {
+                                        const q = levelsSearch.trim().toLowerCase();
+                                        const itemsList = [];
+                                        allGroups.forEach((g) => {
+                                            (g.items || []).forEach((it) => {
+                                                if (!q || (it.item_name || "").toLowerCase().includes(q)) {
+                                                    itemsList.push({ ...it, group_name: g.group_name });
+                                                }
+                                            });
+                                        });
+                                        if (itemsList.length === 0) {
+                                            return (
+                                                <tr>
+                                                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                                                        {allGroups.length === 0
+                                                            ? "No items selected in Daily Wise Report yet. Use 'Select Items' first."
+                                                            : "No items match your search."}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        }
+                                        return itemsList.map((it, idx) => {
+                                            const key = String(it.id || `${it.group_name.toLowerCase()}::${(it.item_name || "").toLowerCase()}`);
+                                            const entry = draftLevels[key] || {
+                                                min_level: it.min_level > 0 ? String(it.min_level) : "",
+                                                max_level: it.max_level > 0 ? String(it.max_level) : "",
+                                                qty_to_buy: it.qty_to_buy > 0 ? String(it.qty_to_buy) : "",
+                                            };
+                                            const closing = Number(it.closing_quantity || 0);
+                                            return (
+                                                <tr key={key} className="hover:bg-slate-50">
+                                                    <td className="px-3 py-2 text-center text-slate-500">{idx + 1}</td>
+                                                    <td className="px-3 py-2 font-semibold text-slate-900">{it.item_name}</td>
+                                                    <td className="px-3 py-2 text-center text-slate-600">{it.uom}</td>
+                                                    <td className="px-3 py-2 text-right font-bold text-slate-900">{qty(closing)}</td>
+                                                    <td className="px-3 py-2 text-center">
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={entry.min_level}
+                                                            onChange={(e) =>
+                                                                setDraftLevels((prev) => ({
+                                                                    ...prev,
+                                                                    [key]: { ...entry, min_level: e.target.value },
+                                                                }))
+                                                            }
+                                                            placeholder="0"
+                                                            className="h-8 w-24 rounded border border-slate-300 bg-white px-2 text-center text-xs outline-none focus:border-cyan-500"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-2 text-center">
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={entry.max_level}
+                                                            onChange={(e) =>
+                                                                setDraftLevels((prev) => ({
+                                                                    ...prev,
+                                                                    [key]: { ...entry, max_level: e.target.value },
+                                                                }))
+                                                            }
+                                                            placeholder="0"
+                                                            className="h-8 w-24 rounded border border-slate-300 bg-white px-2 text-center text-xs outline-none focus:border-cyan-500"
+                                                        />
+                                                    </td>
+                                                    <td className="px-3 py-2 text-center">
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={entry.qty_to_buy}
+                                                            onChange={(e) =>
+                                                                setDraftLevels((prev) => ({
+                                                                    ...prev,
+                                                                    [key]: { ...entry, qty_to_buy: e.target.value },
+                                                                }))
+                                                            }
+                                                            placeholder="0"
+                                                            className="h-8 w-24 rounded border border-rose-300 bg-rose-50/40 px-2 text-center text-xs font-semibold text-rose-800 outline-none focus:border-rose-500"
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            );
+                                        });
+                                    })()}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <DialogFooter className="border-t pt-3">
+                            <Button type="button" variant="outline" onClick={() => setLevelsOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                disabled={saveDailyConfigMut.isPending}
+                                onClick={() => {
+                                    const payloadLevels = {};
+                                    Object.entries(draftLevels).forEach(([k, v]) => {
+                                        const mn = Number(v?.min_level || 0);
+                                        const mx = Number(v?.max_level || 0);
+                                        const qtb = Number(v?.qty_to_buy || 0);
+                                        if (mn > 0 || mx > 0 || qtb > 0) {
+                                            payloadLevels[k] = { min_level: mn, max_level: mx, qty_to_buy: qtb };
+                                        }
+                                    });
+                                    saveDailyConfigMut.mutate({ item_levels: payloadLevels });
+                                }}
+                            >
+                                {saveDailyConfigMut.isPending ? "Saving..." : "Save Levels"}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
         </div>
     );
 }
