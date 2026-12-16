@@ -233,6 +233,7 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
             </thead>
             <tbody>${dailyRowsHtml}</tbody>
         </table>
+        ${signaturesHtml}
     </section>
 </body>
 </html>`;
@@ -586,7 +587,8 @@ function SignatureFooter({ signatories = [], monthKey }) {
 export default function GroupWiseStockReport({ mode = "group", admin = false }) {
     const isDailyMode = mode === "daily";
     const { user } = useAuth();
-    const isAdmin = Boolean(admin || user?.is_super_admin || user?.role === "admin" || user?.role === "Store Admin");
+    const isSuperAdmin = Boolean(user?.is_super_admin);
+    const isAdmin = Boolean(admin || isSuperAdmin || user?.role === "admin" || user?.role === "Store Admin");
     const queryClient = useQueryClient();
     const [dateFrom, setDateFrom] = useState(isDailyMode ? todayISO : monthStartISO);
     const [dateTo, setDateTo] = useState(todayISO);
@@ -1415,6 +1417,25 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                     </table>
                                 </div>
                             </div>
+                            {signatories.length > 0 && (
+                                <div className="shrink-0 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+                                    <div className="grid gap-6 sm:grid-cols-3">
+                                        {signatories.map((sig, sIdx) => {
+                                            const imgSrc = sig.signature_data_uri || (sig.signature_url ? `${apiBase()}${sig.signature_url}` : "");
+                                            return (
+                                                <div key={sig.id || sIdx} className="flex flex-col items-center text-center">
+                                                    <div className="flex h-12 w-40 items-end justify-center border-b border-slate-400 pb-1">
+                                                        {imgSrc ? (
+                                                            <img src={imgSrc} alt={sig.designation} className="max-h-10 max-w-[140px] object-contain" />
+                                                        ) : null}
+                                                    </div>
+                                                    <span className="mt-1.5 text-xs font-bold text-slate-900">{sig.designation}</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     ) : isSummaryView ? (
                         <>

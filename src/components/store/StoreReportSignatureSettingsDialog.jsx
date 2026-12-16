@@ -12,6 +12,7 @@ import {
     XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
     Dialog,
     DialogContent,
@@ -22,10 +23,12 @@ import {
 import {
     createStoreReportSignatory,
     deleteStoreReportSignatory,
+    fetchDailyWiseReportConfig,
     fetchStoreReportSignatories,
     fetchStoreReportVerificationConfig,
     fetchStoreReportVerificationHistory,
     fetchUsers,
+    updateDailyWiseReportConfig,
     updateStoreReportSignatory,
     updateStoreReportVerificationConfig,
     uploadStoreReportSignatoryImage,
@@ -58,6 +61,8 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
     const [sequence, setSequence] = useState("1");
     const [isActive, setIsActive] = useState(true);
     const [pendingFile, setPendingFile] = useState(null);
+    const [draftDailySigs, setDraftDailySigs] = useState([]);
+    const [customDailySig, setCustomDailySig] = useState("");
 
     // Date config state
     const [startDay, setStartDay] = useState("1");
@@ -86,6 +91,33 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
         queryKey: ["store-report-verification-history"],
         queryFn: () => fetchStoreReportVerificationHistory(),
         enabled: open && tab === "history",
+    });
+
+    const { data: dailyConfig } = useQuery({
+        queryKey: ["store-daily-wise-config"],
+        queryFn: fetchDailyWiseReportConfig,
+        enabled: open && tab === "daily-signatures",
+    });
+
+    useEffect(() => {
+        if (!open || tab !== "daily-signatures") return;
+        const saved = dailyConfig?.daily_signatures;
+        setDraftDailySigs(
+            Array.isArray(saved)
+                ? [...saved]
+                : ["Stores Officer", "QC Engineer", "Factory Manager"]
+        );
+        setCustomDailySig("");
+    }, [open, tab, dailyConfig]);
+
+    const saveDailySigsMut = useMutation({
+        mutationFn: updateDailyWiseReportConfig,
+        onSuccess: () => {
+            toast.success("Daily Wise Report signatures saved.");
+            queryClient.invalidateQueries({ queryKey: ["store-daily-wise-config"] });
+            queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
+        },
+        onError: (err) => toast.error(err?.message || "Failed to save Daily Wise signatures."),
     });
 
     useEffect(() => {
@@ -240,6 +272,16 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                     >
                         <History className="h-3.5 w-3.5" />
                         Verification History
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setTab("daily-signatures")}
+                        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            tab === "daily-signatures" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        }`}
+                    >
+                        <FileSignature className="h-3.5 w-3.5" />
+                        Day Wise Report Signatures
                     </button>
                 </div>
 
@@ -785,6 +827,100 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                                 )}
                             </tbody>
                         </table>
+                    </div>
+                )}
+
+                {tab === "daily-signatures" && (
+                    <div className="space-y-4">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                            <div>
+                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                    Day Wise Report — Select Signatures
+                                </h3>
+                                <p className="mt-1 text-xs text-slate-500">
+                                    Select which designations/signatures should appear at the bottom of the Daily Wise Report (View, PDF &amp; Excel).
+                                </p>
+                            </div>
+
+                            {(() => {
+                                const presetDesigs = ["Stores Officer", "QC Engineer", "Factory Manager"];
+                                const dbDesigs = signatories.map((s) => s.designation).filter(Boolean);
+                                const allChoices = [];
+                                const seen = new Set();
+                                [...presetDesigs, ...dbDesigs, ...draftDailySigs].forEach((d) => {
+                                    const clean = String(d || "").trim();
+                                    if (clean && !seen.has(clean.toLowerCase())) {
+                                        seen.add(clean.toLowerCase());
+                                        allChoices.push(clean);
+                                    }
+                                });
+                                const toggleSig = (desig) => {
+                                    setDraftDailySigs((prev) => {
+                                        const exists = prev.some((x) => x.toLowerCase() === desig.toLowerCase());
+                                        if (exists) return prev.filter((x) => x.toLowerCase() !== desig.toLowerCase());
+                                        return [...prev, desig];
+                                    });
+                                };
+                                const addCustom = () => {
+                                    const val = customDailySig.trim();
+                                    if (!val) return;
+                                    setDraftDailySigs((prev) =>
+                                        prev.some((x) => x.toLowerCase() === val.toLowerCase()) ? prev : [...prev, val]
+                                    );
+                                    setCustomDailySig("");
+                                };
+                                return (
+                                    <>
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                            {allChoices.map((desig) => {
+                                                const checked = draftDailySigs.some((x) => x.toLowerCase() === desig.toLowerCase());
+                                                return (
+                                                    <label
+                                                        key={desig}
+                                                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs cursor-pointer transition ${
+                                                            checked
+                                                                ? "border-amber-300 bg-amber-50/80 text-slate-900 font-semibold"
+                                                                : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+                                                        }`}
+                                                    >
+                                                        <Checkbox checked={checked} onCheckedChange={() => toggleSig(desig)} />
+                                                        <span className="flex-1">{desig}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div className="flex gap-2 pt-1">
+                                            <input
+                                                type="text"
+                                                value={customDailySig}
+                                                onChange={(e) => setCustomDailySig(e.target.value)}
+                                                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustom(); } }}
+                                                placeholder="Add custom designation (e.g. Plant Head)..."
+                                                className="h-9 flex-1 rounded-md border border-slate-300 bg-white px-3 text-xs outline-none focus:border-cyan-500"
+                                            />
+                                            <Button type="button" variant="outline" size="sm" onClick={addCustom} className="h-9 text-xs">
+                                                <Plus className="mr-1 h-3.5 w-3.5" />
+                                                Add
+                                            </Button>
+                                        </div>
+
+                                        <div className="flex items-center justify-between pt-2 border-t">
+                                            <span className="text-xs text-slate-500">
+                                                Selected: <strong>{draftDailySigs.length}</strong> signature{draftDailySigs.length === 1 ? "" : "s"}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                disabled={saveDailySigsMut.isPending}
+                                                onClick={() => saveDailySigsMut.mutate({ daily_signatures: draftDailySigs })}
+                                            >
+                                                {saveDailySigsMut.isPending ? "Saving..." : "Save Day Wise Signatures"}
+                                            </Button>
+                                        </div>
+                                    </>
+                                );
+                            })()}
+                        </div>
                     </div>
                 )}
             </DialogContent>
