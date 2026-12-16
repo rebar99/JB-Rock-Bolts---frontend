@@ -567,7 +567,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
         if (!form.order_number?.trim()) return toast.error("PO Number is required.");
         if (editingOrder && !isDirty) return toast.info("No changes made. Please update something before saving.");
         if (form.items.some(item => !item.item_description.trim() || Number(item.quantity) <= 0)) return toast.error("Enter an item description and quantity for every line.");
-        save.mutate({ ...form, order_number: form.order_number.trim(), gst_rate: Number(form.gst_rate), round_off: Number(form.round_off), items: form.items.map(item => ({ ...item, quantity: Number(item.quantity), unit_rate: Number(item.unit_rate) })) });
+        save.mutate({ ...form, order_number: form.order_number.trim(), gst_rate: Number(form.gst_rate), round_off: Number(form.round_off), freight_charges: Number(form.freight_charges) || 0, items: form.items.map(item => ({ ...item, quantity: Number(item.quantity), unit_rate: Number(item.unit_rate) })) });
     };
     const money = value => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const formatNumber = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
