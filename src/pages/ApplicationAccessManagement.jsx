@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
     fetchApplicationAccessUsers, updateApplicationAccess, updateApplicationAccessUserName, deleteApplicationAccessUser,
-    fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace,
+    fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace, updateHRDepartmentAccess,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
     ShieldCheck, UserCheck, UserX, Mail, Clock, Megaphone,
-    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark, Check, X,
+    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark, Check, X, Building2, HardHat,
 } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
 
@@ -511,6 +511,138 @@ function AccessTab() {
     );
 }
 
+const HR_DEPT_OPTIONS = [
+    {
+        value: "head_office",
+        label: "Head Office Department",
+        icon: Building2,
+        activeClass: "bg-blue-600 text-white border-blue-600 shadow-sm",
+        idleClass: "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100",
+    },
+    {
+        value: "site",
+        label: "Site Department",
+        icon: HardHat,
+        activeClass: "bg-emerald-600 text-white border-emerald-600 shadow-sm",
+        idleClass: "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100",
+    },
+    {
+        value: "both",
+        label: "Both Departments",
+        icon: LayoutGrid,
+        activeClass: "bg-indigo-600 text-white border-indigo-600 shadow-sm",
+        idleClass: "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100",
+    },
+];
+
+function HRDepartmentAccessTab() {
+    const qc = useQueryClient();
+    const { data: users = [], isLoading } = useQuery({
+        queryKey: ["application-access-users"],
+        queryFn: fetchApplicationAccessUsers,
+    });
+
+    const deptMutation = useMutation({
+        mutationFn: ({ id, dept }) => updateHRDepartmentAccess(id, dept),
+        onSuccess: (updated) => {
+            qc.invalidateQueries({ queryKey: ["application-access-users"] });
+            const label = HR_DEPT_OPTIONS.find((o) => o.value === updated?.hr_department_access)?.label || updated?.hr_department_access;
+            toast.success(`${updated?.name || "User"} HR access updated to ${label}.`);
+        },
+        onError: (e) => toast.error(e.message || "Failed to update HR department access."),
+    });
+
+    return (
+        <div className="space-y-4">
+            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-blue-950">
+                <p className="font-semibold">HR Department Access Management (Super Admin Only)</p>
+                <p className="mt-1 text-xs text-blue-800">
+                    Assign each Admin/User access to <strong>Head Office Department</strong>, <strong>Site Department</strong>, or <strong>Both Departments</strong>.
+                    Changes apply immediately on both frontend and backend APIs.
+                </p>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border bg-card">
+                <table className="w-full text-sm">
+                    <thead className="bg-muted/50">
+                        <tr>
+                            <th className="p-3 text-left">User</th>
+                            <th className="p-3 text-left">HR Role</th>
+                            <th className="p-3 text-left">Assigned HR Department Access</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {isLoading ? (
+                            <tr><td className="p-4" colSpan="3">Loading…</td></tr>
+                        ) : users.map((user) => {
+                            const hrRole = user.is_super_admin ? "super_admin" : (user.application_access?.hr || "none");
+                            const currentDept = user.is_super_admin ? "both" : (user.hr_department_access || "head_office");
+                            return (
+                                <tr key={user.id} className="border-t">
+                                    <td className="p-3">
+                                        <div className="font-semibold text-foreground">{user.name}</div>
+                                        <div className="text-xs text-muted-foreground">{user.email}</div>
+                                    </td>
+                                    <td className="p-3">
+                                        {user.is_super_admin ? (
+                                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                                                Super Admin
+                                            </span>
+                                        ) : hrRole === "admin" ? (
+                                            <span className="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                                                HR Admin
+                                            </span>
+                                        ) : hrRole === "user" ? (
+                                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                                                HR User (Read-Only)
+                                            </span>
+                                        ) : (
+                                            <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+                                                No HR App Access
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="p-3">
+                                        {user.is_super_admin ? (
+                                            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-800">
+                                                <LayoutGrid className="h-3.5 w-3.5" />
+                                                Both Departments (Super Admin)
+                                            </span>
+                                        ) : (
+                                            <div className="flex flex-wrap gap-2">
+                                                {HR_DEPT_OPTIONS.map(({ value, label, icon: Icon, activeClass, idleClass }) => {
+                                                    const active = currentDept === value;
+                                                    return (
+                                                        <button
+                                                            key={value}
+                                                            type="button"
+                                                            disabled={deptMutation.isPending}
+                                                            onClick={() => {
+                                                                if (!active) deptMutation.mutate({ id: user.id, dept: value });
+                                                            }}
+                                                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                                                                active ? activeClass : idleClass
+                                                            }`}
+                                                        >
+                                                            <Icon className="h-3.5 w-3.5" />
+                                                            {label}
+                                                            {active && <Check className="h-3.5 w-3.5" />}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 // ── Main Page ──────────────────────────────────────────────────────────────────
 export default function ApplicationAccessManagement() {
     const [tab, setTab] = useState("approvals");
@@ -524,6 +656,7 @@ export default function ApplicationAccessManagement() {
     const tabs = [
         { id: "approvals", label: "Approvals", icon: ClipboardList, badge: pendingUsers.length },
         { id: "access", label: "Access Management", icon: Users },
+        { id: "hr-department", label: "HR Department Access Management", icon: Building2 },
     ];
 
     return (
@@ -573,6 +706,7 @@ export default function ApplicationAccessManagement() {
             <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6">
                 {tab === "approvals" && <ApprovalsTab />}
                 {tab === "access" && <AccessTab />}
+                {tab === "hr-department" && <HRDepartmentAccessTab />}
             </div>
         </main>
     );

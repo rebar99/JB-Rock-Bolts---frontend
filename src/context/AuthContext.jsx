@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { logoutUser, post, fetchMyAccess } from "@/lib/api";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +11,7 @@ const TOKEN_KEY = "auth_token";
 const USER_KEY = "auth_user";
 const ACTIVE_APP_KEY = "active_application";
 const LAST_WS_KEY = "last_active_workspace";
+const HR_DEPT_KEY = "hr_active_department";
 
 export const AuthProvider = ({ children }) => {
     const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY));
@@ -29,6 +31,11 @@ export const AuthProvider = ({ children }) => {
         }
     });
     const [activeApplication, setActiveApplication] = useState(() => localStorage.getItem(ACTIVE_APP_KEY) || null);
+    const [selectedHRDept, setSelectedHRDept] = useState(() => {
+        const saved = localStorage.getItem(HR_DEPT_KEY);
+        return saved === "head_office" || saved === "site" ? saved : null;
+    });
+    const queryClient = useQueryClient();
 
     const [loginAttempt, setLoginAttempt] = useState(null);
     const ws = useRef(null);
@@ -93,10 +100,12 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem(USER_KEY);
         localStorage.removeItem("app_current_user");
         localStorage.removeItem(ACTIVE_APP_KEY);
+        localStorage.removeItem(HR_DEPT_KEY);
         if (ws) {
             localStorage.setItem(LAST_WS_KEY, ws);
         }
         setActiveApplication(null);
+        setSelectedHRDept(null);
         window.location.href = "/login";
     };
 
@@ -224,8 +233,41 @@ export const AuthProvider = ({ children }) => {
         return "user";
     };
 
+    const hrDepartmentAccess = user?.is_super_admin
+        ? "both"
+        : (["head_office", "site", "both"].includes(user?.hr_department_access)
+            ? user.hr_department_access
+            : "head_office");
+
+    const activeHRDepartment = hrDepartmentAccess === "both"
+        ? (selectedHRDept === "site" || selectedHRDept === "head_office" ? selectedHRDept : null)
+        : hrDepartmentAccess;
+
+    useEffect(() => {
+        if (activeHRDepartment) {
+            localStorage.setItem(HR_DEPT_KEY, activeHRDepartment);
+        } else {
+            localStorage.removeItem(HR_DEPT_KEY);
+        }
+    }, [activeHRDepartment]);
+
+    const selectHRDepartment = (dept) => {
+        if (dept !== "head_office" && dept !== "site") return;
+        if (hrDepartmentAccess !== "both" && dept !== hrDepartmentAccess) return;
+        localStorage.setItem(HR_DEPT_KEY, dept);
+        setSelectedHRDept(dept);
+        queryClient.removeQueries({ predicate: (q) => String(q.queryKey?.[0] || "").startsWith("hr") });
+    };
+
+    const clearHRDepartment = () => {
+        if (hrDepartmentAccess !== "both") return;
+        localStorage.removeItem(HR_DEPT_KEY);
+        setSelectedHRDept(null);
+    };
+
     return (
         <AuthContext.Provider value={{ token, user, login, logout, refreshUser, activeApplication, selectApplication, applicationRole,
+            hrDepartmentAccess, activeHRDepartment, selectHRDepartment, clearHRDepartment,
             isAuthenticated: !!token, isReadOnly: activeApplication ? applicationRole(activeApplication) !== "admin" : true }}>
             {children}
             {loginAttempt && (

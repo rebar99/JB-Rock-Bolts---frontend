@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import HRSidebar from "@/components/layout/HRSidebar";
+import HRDepartmentSelect from "@/pages/HRDepartmentSelect";
 import HRDashboard from "@/components/hr/HRDashboard";
 import HREmployees from "@/components/hr/HREmployees";
 import HRAttendance from "@/components/hr/HRAttendance";
@@ -16,33 +17,44 @@ import { useAuth } from "@/context/AuthContext";
 export default function HR() {
     const [mobileOpen, setMobileOpen] = useState(false);
     const location = useLocation();
-    const { user, applicationRole } = useAuth();
+    const { user, applicationRole, activeHRDepartment, refreshUser } = useAuth();
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
 
+    useEffect(() => {
+        refreshUser();
+    }, []);
+
+    if (!activeHRDepartment) {
+        return <HRDepartmentSelect />;
+    }
+
+    const deptLabel = activeHRDepartment === "site" ? "Site Department" : "Head Office Department";
+    const deptPrefix = deptLabel;
+
     const path = location.pathname.split("/")[2] || "";
-    let title = "HR Department Dashboard";
-    let subtitle = "Human Resource Management System";
+    let title = `${deptPrefix} Dashboard`;
+    let subtitle = `${deptLabel} — Human Resource Management System`;
 
     if (path === "employees") {
-        title = "Employee Details";
+        title = `${deptPrefix} Employee Details`;
         subtitle = "Staff profiles, KYC documents & banking records";
     } else if (path === "attendance") {
-        title = "Attendance Management";
+        title = `${deptPrefix} Attendance Management`;
         subtitle = "Monthly visual attendance register & verification";
     } else if (path === "attendance-report") {
-        title = "Attendance Report";
+        title = `${deptPrefix} Attendance Report`;
         subtitle = "Month-wise & full year-wise attendance summary";
     } else if (path === "salary") {
-        title = "Salary Management";
+        title = `${deptPrefix} Salary Management`;
         subtitle = "Payroll calculation, payment records & salary slips";
     } else if (path === "groups") {
-        title = "Group Name Management";
+        title = `${deptPrefix} Group Name Management`;
         subtitle = "Admin management for employee Group Names";
     } else if (path === "locations") {
-        title = "Location Management";
+        title = `${deptPrefix} Location Management`;
         subtitle = "Admin management for employee Locations";
     } else if (path === "system-backup") {
-        title = "HR Department Backup & Restore";
+        title = `${deptPrefix} Backup & Restore`;
         subtitle = "Export, merge or restore HR data safely";
     }
 

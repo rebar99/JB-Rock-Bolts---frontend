@@ -282,40 +282,59 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
     const handlePrint = () => {
         const content = printRef.current;
         if (!content) return;
-        const printWindow = window.open("", "_blank");
+        const printWindow = window.open("", "_blank", "width=900,height=700");
+        if (!printWindow) {
+            toast.error("Please allow pop-ups to print the salary slip.");
+            return;
+        }
+
+        const cloned = content.cloneNode(true);
+        cloned.querySelectorAll("img").forEach((img) => {
+            const rawSrc = img.getAttribute("src");
+            if (rawSrc) {
+                img.setAttribute("src", new URL(rawSrc, window.location.href).href);
+            }
+        });
+
+        printWindow.document.open();
         printWindow.document.write(`
+            <!DOCTYPE html>
             <html>
                 <head>
-                    <title>Salary Slip - ${emp?.name} - ${MONTH_NAMES[(month || 1) - 1]} ${year}</title>
+                    <meta charset="utf-8" />
+                    <title>Salary Slip - ${emp?.name || ""} - ${MONTH_NAMES[(month || 1) - 1]} ${year}</title>
                     <style>
-                        * { box-sizing: border-box; margin: 0; padding: 0; }
-                        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 24px; color: #1e293b; font-size: 12px; }
-                        .slip-wrap { max-width: 760px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; }
-                        .header { background: #183260; color: white; padding: 16px 20px; display: flex; align-items: center; gap: 16px; }
-                        .header img { height: 48px; border-radius: 4px; }
-                        .company-name { font-size: 18px; font-weight: bold; }
-                        .slip-title { font-size: 11px; opacity: 0.8; margin-top: 2px; }
-                        .section { padding: 12px 20px; border-bottom: 1px solid #e2e8f0; }
-                        .section-title { font-size: 10px; font-weight: bold; text-transform: uppercase; color: #64748b; letter-spacing: 0.05em; margin-bottom: 8px; }
-                        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
-                        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 16px; }
-                        .field { display: flex; flex-direction: column; gap: 1px; }
-                        .field-label { font-size: 9px; color: #94a3b8; text-transform: uppercase; font-weight: 600; }
-                        .field-value { font-size: 12px; font-weight: 600; color: #1e293b; }
-                        table.breakdown { width: 100%; border-collapse: collapse; margin-top: 4px; }
-                        table.breakdown th, table.breakdown td { padding: 5px 10px; text-align: left; font-size: 11px; border: 1px solid #e2e8f0; }
-                        table.breakdown th { background: #f8fafc; font-weight: 700; color: #334155; }
-                        table.breakdown td.amount { text-align: right; font-weight: 600; }
-                        .total-row td { font-weight: 800; background: #f1f5f9; }
-                        .net-row td { font-weight: 900; background: #183260; color: white; font-size: 13px; }
-                        .status-badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; background: #dcfce7; color: #166534; }
-                        .footer { padding: 10px 20px; background: #f8fafc; text-align: center; font-size: 10px; color: #94a3b8; }
-                        @media print { body { padding: 0; } .slip-wrap { border: none; } }
+                        @page { size: A4; margin: 12mm; }
+                        * {
+                            box-sizing: border-box;
+                            margin: 0;
+                            padding: 0;
+                            -webkit-print-color-adjust: exact !important;
+                            print-color-adjust: exact !important;
+                        }
+                        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; padding: 16px; color: #1e293b; background: #fff; font-size: 12px; }
+                        @media print { body { padding: 0; } .slip-wrap { border: none !important; } }
                     </style>
                 </head>
                 <body>
-                    ${content.innerHTML}
-                    <script>window.print(); window.close();<\/script>
+                    ${cloned.innerHTML}
+                    <script>
+                        window.addEventListener("load", function () {
+                            var imgs = Array.from(document.images);
+                            Promise.all(imgs.map(function (img) {
+                                if (img.complete) return Promise.resolve();
+                                return new Promise(function (res) {
+                                    img.onload = res;
+                                    img.onerror = res;
+                                });
+                            })).then(function () {
+                                setTimeout(function () {
+                                    window.focus();
+                                    window.print();
+                                }, 150);
+                            });
+                        });
+                    <\/script>
                 </body>
             </html>
         `);
@@ -1050,7 +1069,9 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                         <div className="slip-wrap" style={{ maxWidth: "760px", margin: "0 auto", border: "1px solid #cbd5e1", borderRadius: "8px", overflow: "hidden", fontFamily: "Arial, sans-serif" }}>
                             {/* Slip Header */}
                             <div style={{ background: "#183260", color: "white", padding: "16px 20px", display: "flex", alignItems: "center", gap: "16px" }}>
-                                <img src={jbEngineeringLogo} alt="JB Engineering" style={{ height: "48px", borderRadius: "4px" }} />
+                                <div style={{ background: "#ffffff", padding: "4px 6px", borderRadius: "6px", width: "76px", height: "46px", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                                    <img src={jbEngineeringLogo} alt="JB Engineering" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                                </div>
                                 <div>
                                     <div style={{ fontSize: "18px", fontWeight: "bold" }}>JB Engineering</div>
                                     <div style={{ fontSize: "12px", opacity: 0.8 }}>

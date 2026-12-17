@@ -528,27 +528,74 @@ const handleResizeStart = useCallback((colKey, e) => {
     const handlePrintSlip = () => {
         const content = printRef.current;
         if (!content) return;
-        const printWindow = window.open("", "_blank");
+        const printWindow = window.open("", "_blank", "width=900,height=700");
+        if (!printWindow) {
+            toast.error("Please allow pop-ups to print the salary slip.");
+            return;
+        }
+
+        const cloned = content.cloneNode(true);
+        cloned.querySelectorAll("img").forEach((img) => {
+            const rawSrc = img.getAttribute("src");
+            if (rawSrc) {
+                img.setAttribute("src", new URL(rawSrc, window.location.href).href);
+            }
+        });
+
+        const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+            .map((node) => node.outerHTML)
+            .join("\n");
+
+        printWindow.document.open();
         printWindow.document.write(`
+            <!DOCTYPE html>
             <html>
                 <head>
-                    <title>Salary Slip - ${slipData?.employee_name}</title>
+                    <meta charset="utf-8" />
+                    <title>Salary Slip - ${slipData?.employee_name || ""}</title>
+                    ${stylesHtml}
                     <style>
-                        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1e293b; }
-                        table { width: 100%; border-collapse: collapse; margin-top: 12px; }
-                        th, td { border: 1px solid #cbd5e1; padding: 6px 10px; font-size: 12px; }
-                        th { background-color: #f1f5f9; text-align: left; }
-                        .text-right { text-align: right; }
-                        .font-bold { font-weight: bold; }
-                        .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #183260; padding-bottom: 12px; }
-                        .title { font-size: 20px; font-weight: bold; color: #183260; }
-                        .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 10px; font-weight: bold; }
-                        .badge-paid { background: #dcfce7; color: #166534; }
+                        @page { size: A4; margin: 12mm; }
+                        html, body {
+                            background: #ffffff !important;
+                            color: #0f172a !important;
+                            margin: 0;
+                            padding: 0;
+                            -webkit-print-color-adjust: exact !important;
+                            print-color-adjust: exact !important;
+                        }
+                        * {
+                            -webkit-print-color-adjust: exact !important;
+                            print-color-adjust: exact !important;
+                        }
+                        .print-wrapper {
+                            max-width: 780px;
+                            margin: 0 auto;
+                            padding: 8px;
+                        }
                     </style>
                 </head>
                 <body>
-                    ${content.innerHTML}
-                    <script>window.print(); window.close();</script>
+                    <div class="print-wrapper">
+                        ${cloned.outerHTML}
+                    </div>
+                    <script>
+                        window.addEventListener("load", function () {
+                            var imgs = Array.from(document.images);
+                            Promise.all(imgs.map(function (img) {
+                                if (img.complete) return Promise.resolve();
+                                return new Promise(function (res) {
+                                    img.onload = res;
+                                    img.onerror = res;
+                                });
+                            })).then(function () {
+                                setTimeout(function () {
+                                    window.focus();
+                                    window.print();
+                                }, 150);
+                            });
+                        });
+                    </script>
                 </body>
             </html>
         `);
@@ -1885,9 +1932,21 @@ const handleResizeStart = useCallback((colKey, e) => {
                             <Input
                                 type="file"
                                 accept="image/*,application/pdf"
-                                onChange={(e) => setProofFile(e.target.files[0] || null)}
+                                onChange={(e) => {
+                                    const file = e.target.files?.[0] || null;
+                                    if (file && file.size > 100 * 1024) {
+                                        toast.error("File too large! Maximum allowed size is 100 KB.");
+                                        e.target.value = "";
+                                        setProofFile(null);
+                                        return;
+                                    }
+                                    setProofFile(file);
+                                }}
                                 className="h-8 text-xs bg-background mt-1 file:text-xs file:py-0"
                             />
+                            <p className="text-[11px] text-muted-foreground mt-1">
+                                Max file size: 100 KB (only files up to 100 KB will be uploaded).
+                            </p>
                         </div>
 
                         <div>
@@ -1937,7 +1996,9 @@ const handleResizeStart = useCallback((colKey, e) => {
                             {/* Company Header */}
                             <div className="header flex items-center justify-between border-b-2 border-[#183260] pb-3">
                                 <div className="flex items-center gap-3">
-                                    <img src={jbEngineeringLogo} alt="Logo" className="h-10 object-contain" />
+                                    <div className="flex h-11 w-[74px] shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-1 border border-slate-200">
+                                        <img src={jbEngineeringLogo} alt="JB Engineering" className="h-full w-full object-contain" />
+                                    </div>
                                     <div>
                                         <h2 className="text-lg font-black tracking-tight text-[#183260] dark:text-cyan-400">JB ENGINEERING</h2>
                                         <p className="text-[10px] text-muted-foreground font-medium">RE-BAR COUPLERS INDIA PVT LTD</p>
@@ -2117,18 +2178,6 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 </div>
                             </div>
 
-                            {/* Footer Signatures */}
-                            <div className="pt-8 flex justify-between text-[11px] text-muted-foreground border-t">
-                                <div>
-                                    <p className="border-t border-border pt-1 w-32 text-center">Prepared By (HR)</p>
-                                </div>
-                                <div>
-                                    <p className="border-t border-border pt-1 w-32 text-center">Authorized Signatory</p>
-                                </div>
-                                <div>
-                                    <p className="border-t border-border pt-1 w-32 text-center">Employee Signature</p>
-                                </div>
-                            </div>
                         </div>
 
                         <DialogFooter>

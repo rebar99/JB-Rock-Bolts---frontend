@@ -538,7 +538,7 @@ export default function HREmployees() {
     // Open Add Modal
     const handleOpenAdd = async () => {
         setEditingEmployee(null);
-        let suggestedCode = "EMP-001";
+        let suggestedCode = "EC-001";
         try {
             const res = await fetchNextHREmployeeCode();
             if (res?.next_code) suggestedCode = res.next_code;
@@ -1411,7 +1411,7 @@ export default function HREmployees() {
                                     <Label className="text-xs">Employee Code *</Label>
                                     <Input
                                         required
-                                        placeholder="e.g. EMP-001"
+                                        placeholder="e.g. EC-001"
                                         value={formData.employee_code}
                                         onChange={(e) => setFormData({ ...formData, employee_code: e.target.value.toUpperCase() })}
                                         className="h-8 text-xs bg-background font-mono font-bold text-[#183260] uppercase"

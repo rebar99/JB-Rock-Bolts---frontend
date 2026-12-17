@@ -28,9 +28,21 @@ export const resolveFileUrl = (url) => {
 
 const getToken = () => localStorage.getItem("auth_token");
 
+export const getActiveHRDepartment = () => {
+    const v = localStorage.getItem("hr_active_department");
+    return v === "site" ? "site" : "head_office";
+};
+
+const getHRHeaders = (token) => ({
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    "X-HR-Department": getActiveHRDepartment(),
+});
+
 async function request(path, options = {}) {
-    const url = `${BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const url = `${BASE}${normalizedPath}`;
     const token = getToken();
+    const isHRRequest = normalizedPath.startsWith("/api/hr");
     try {
         const res = await fetch(url, {
             mode: "cors",
@@ -38,6 +50,7 @@ async function request(path, options = {}) {
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 ...(token ? { "Authorization": `Bearer ${token}` } : {}),
+                ...(isHRRequest ? { "X-HR-Department": getActiveHRDepartment() } : {}),
                 ...options.headers
             },
             ...options,
@@ -121,7 +134,7 @@ export const uploadPOFile = async (file) => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/purchase-orders/upload`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -135,7 +148,7 @@ export const uploadPOFile = async (file) => {
 export const exportPurchaseOrders = async () => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/purchase-orders/export`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -154,7 +167,7 @@ export const importPurchaseOrders = async (file, onConflict = "skip", createdBy)
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/purchase-orders/import?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -180,7 +193,7 @@ export const uploadWorkOrderFile = async (file) => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/work-orders/upload`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -194,7 +207,7 @@ export const uploadWorkOrderFile = async (file) => {
 export const exportWorkOrders = async () => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/work-orders/export`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -213,7 +226,7 @@ export const importWorkOrders = async (file, onConflict = "skip", createdBy) => 
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/work-orders/import?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -233,7 +246,7 @@ export const exportWorkOrderReport = async (params = {}) => {
     Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "") qp.set(k, v); });
     const qs = qp.toString();
     const res = await fetch(`${BASE}/api/work-order-reports/export${qs ? `?${qs}` : ""}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -250,7 +263,7 @@ export const exportCombinedWorkOrderReport = async (sheets, params = {}) => {
     const qp = new URLSearchParams({ sheets: sheets.join(",") });
     Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "") qp.set(k, v); });
     const res = await fetch(`${BASE}/api/work-order-reports/export-combined?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -268,7 +281,7 @@ export const importCombinedWorkOrderReport = async (file, onConflict = "skip", c
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/work-order-reports/import-combined?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -295,7 +308,7 @@ export const uploadInvoiceFile = async (file) => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/sales/upload`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -309,7 +322,7 @@ export const uploadInvoiceFile = async (file) => {
 export const exportSales = async () => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/sales/export`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -328,7 +341,7 @@ export const importSales = async (file, onConflict = "skip", createdBy) => {
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/sales/import?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -356,7 +369,7 @@ export const uploadWorkOrderSaleFile = async (file) => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/work-order-sales/upload`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -370,7 +383,7 @@ export const uploadWorkOrderSaleFile = async (file) => {
 export const exportWorkOrderSales = async () => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/work-order-sales/export`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -389,7 +402,7 @@ export const importWorkOrderSales = async (file, onConflict = "skip", createdBy)
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/work-order-sales/import?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -449,7 +462,7 @@ export const exportProductPendingReport = async (params = {}) => {
     const qp = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "") qp.set(k, v); });
     const res = await fetch(`${BASE}/api/reports/product-pending/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -466,7 +479,7 @@ export const exportReport = async (reportType, params = {}) => {
     const qp = new URLSearchParams({ report_type: reportType });
     Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "") qp.set(k, v); });
     const res = await fetch(`${BASE}/api/reports/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -485,7 +498,7 @@ export const importReport = async (file, reportType, onConflict = "skip", create
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/reports/import?report_type=${reportType}&on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -501,7 +514,7 @@ export const exportCombinedReport = async (sheets, params = {}) => {
     const qp = new URLSearchParams({ sheets: sheets.join(",") });
     Object.entries(params).forEach(([k, v]) => { if (v != null && v !== "") qp.set(k, v); });
     const res = await fetch(`${BASE}/api/reports/export-combined?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) throw new Error("Export failed");
     const blob = await res.blob();
@@ -519,7 +532,7 @@ export const importCombinedReport = async (file, onConflict = "skip", createdBy)
     const qs = createdBy ? `&created_by=${encodeURIComponent(createdBy)}` : "";
     const res = await fetch(`${BASE}/api/reports/import-combined?on_conflict=${onConflict}${qs}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -562,6 +575,8 @@ export const fetchApplicationAccessUsers = () => get("/api/application-access/us
 export const updateApplicationAccess = (id, body) => put(`/api/application-access/users/${id}`, body);
 export const updateApplicationAccessUserName = (id, name) => patch(`/api/application-access/users/${id}/name`, { name });
 export const deleteApplicationAccessUser = (id) => del(`/api/application-access/users/${id}`);
+export const updateHRDepartmentAccess = (id, hr_department_access) =>
+    put(`/api/application-access/users/${id}/hr-department`, { hr_department_access });
 export const fetchStoreDashboard = () => get("/api/store-purchase/dashboard");
 export const fetchStoreInventory = () => get("/api/store-purchase/inventory");
 export const fetchStockStatusList = () => get("/api/store-purchase/stock-status");
@@ -617,7 +632,7 @@ export const uploadStoreWorkOrderBill = async (id, file) => {
     form.append("file", file);
     const res = await fetch(`${BASE}/api/store-purchase/work-orders/${id}/bill`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: form,
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Bill upload failed");
@@ -641,7 +656,7 @@ export const uploadWOPreparedBySignature = async (entryId, file) => {
     form.append("file", file);
     const res = await fetch(`${BASE}/api/store-purchase/wo-signature-config/prepared-by/${entryId}/signature`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: form,
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Signature upload failed");
@@ -655,7 +670,7 @@ export const uploadWOSlabSignature = async (levelId, role, file) => {
     form.append("file", file);
     const res = await fetch(`${BASE}/api/store-purchase/wo-signature-config/levels/${levelId}/signature?role=${encodeURIComponent(role)}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: form,
     });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Signature upload failed");
@@ -674,7 +689,7 @@ export const exportStoreGroupWiseStockExcel = async (params = {}) => {
         )
     );
     const res = await fetch(`${BASE}/api/store-purchase/reports/group-wise-stock/export/excel?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -702,7 +717,7 @@ export const uploadStoreReportSignatoryImage = async (id, file) => {
     const token = getToken();
     const res = await fetch(`${BASE}/api/store-purchase/reports/group-wise-stock/signatories/${id}/signature`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -934,7 +949,7 @@ export const uploadHREmployeeDoc = async (empId, docType, file) => {
     formData.append("file", file);
     const res = await fetch(`${BASE}/api/hr/employees/${empId}/upload/${docType}`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {
@@ -966,7 +981,7 @@ export const exportHRAttendancePerformance = async (params = {}, monthLabel = ""
         )
     );
     const res = await fetch(`${BASE}/api/hr/attendance/performance/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -999,7 +1014,7 @@ export const exportHRAttendanceReportExcel = async (params = {}) => {
         )
     );
     const res = await fetch(`${BASE}/api/hr/attendance/report/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1024,7 +1039,7 @@ export const exportHRLeaveBalancesExcel = async (params = {}) => {
         )
     );
     const res = await fetch(`${BASE}/api/hr/leave/balances/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1055,7 +1070,7 @@ export const exportHRSalaryExcel = async (params = {}, monthLabel = "") => {
         )
     );
     const res = await fetch(`${BASE}/api/hr/salary/export?${qp.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
     });
     if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1107,7 +1122,7 @@ export const uploadHRSalaryProof = async (salId, file) => {
     formData.append("file", file);
     const res = await fetch(`${BASE}/api/hr/salary/${salId}/upload-proof`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: getHRHeaders(token),
         body: formData,
     });
     if (!res.ok) {

@@ -56,7 +56,8 @@ const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-
 
 export default function HRDashboard() {
     const navigate = useNavigate();
-    const { user, applicationRole } = useAuth();
+    const { user, applicationRole, activeHRDepartment } = useAuth();
+    const deptTitle = activeHRDepartment === "site" ? "Site Department" : "Head Office Department";
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const today = new Date();
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
@@ -86,7 +87,7 @@ export default function HRDashboard() {
                     <span className="inline-block rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-cyan-300 backdrop-blur-sm border border-cyan-400/30">
                         Human Resource Management System
                     </span>
-                    <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">HR Department Dashboard</h1>
+                    <h1 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">{deptTitle} Dashboard</h1>
                     <p className="mt-1 text-xs text-slate-300 sm:text-sm">
                         Real-time overview of workforce, attendance status, and monthly salary processing.
                     </p>

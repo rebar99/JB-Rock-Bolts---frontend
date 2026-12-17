@@ -17,7 +17,7 @@ const apps = [
 ];
 
 export default function SoftwareSelection() {
-    const { user, applicationRole, activeApplication, selectApplication, logout, refreshUser } = useAuth();
+    const { user, applicationRole, activeApplication, selectApplication, logout, refreshUser, hrDepartmentAccess, clearHRDepartment } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [approvalPopupOpen, setApprovalPopupOpen] = useState(false);
@@ -36,7 +36,13 @@ export default function SoftwareSelection() {
     const [checking, setChecking] = useState(!hasMultiWorkspaceCached);
     const isSuperAdminUser = Boolean(user?.is_super_admin);
     const available = isSuperAdminUser ? apps : apps.filter((app) => applicationRole(app.code) !== "none");
-    const choose = (app) => { selectApplication(app.code); navigate(app.route); };
+    const choose = (app) => {
+        if (app.code === "hr" && hrDepartmentAccess === "both") {
+            clearHRDepartment();
+        }
+        selectApplication(app.code);
+        navigate(app.route);
+    };
 
     useEffect(() => {
         if (!user) { setChecking(false); return; }
@@ -208,27 +214,32 @@ export default function SoftwareSelection() {
 
             {pendingApprovals.length > 0 && <button type="button" onClick={() => setApprovalPopupOpen(true)} className="mx-auto mb-6 flex max-w-2xl items-center gap-3 rounded-xl border border-amber-300/50 bg-amber-50 px-5 py-3 text-left text-amber-950 shadow-lg"><BellRing className="h-5 w-5 shrink-0 text-amber-600" /><span><b>{pendingApprovals.length} PO approval{pendingApprovals.length === 1 ? "" : "s"} required</b><span className="block text-sm">Click to review the Purchase Orders assigned to you.</span></span></button>}
 
-            {available.length ? <div className="mx-auto grid max-w-5xl gap-4 pb-7 sm:grid-cols-2 lg:grid-cols-3">{available.map(({ icon: Icon, ...app }) => {
+            {available.length ? <div className="mx-auto flex max-w-6xl flex-wrap justify-center gap-4 pb-7">{available.map(({ icon: Icon, ...app }) => {
                 const isAdmin = applicationRole(app.code) === "admin";
-                return <button key={app.code} onClick={() => choose(app)} className={`group relative overflow-hidden rounded-xl border border-slate-200 bg-white p-4 text-left shadow-xl shadow-slate-900/10 transition duration-300 hover:-translate-y-1.5 hover:shadow-2xl focus:outline-none focus-visible:ring-4 ${app.ring}`}>
-                    <div className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${app.accent}`} />
-                    <div className="flex items-start justify-between gap-4">
-                        <div className={`grid h-10 w-10 place-items-center rounded-lg ${app.pale}`}><Icon className={`h-5 w-5 ${app.iconClass}`} /></div>
-                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${isAdmin ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{isAdmin ? "Admin access" : "View only"}</span>
+                const cardWidth = available.length >= 4
+                    ? "w-full sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]"
+                    : "w-full sm:w-[calc(50%-0.5rem)] lg:w-[320px]";
+                return <button key={app.code} onClick={() => choose(app)} className={`group relative flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white p-4 text-left shadow-xl shadow-slate-900/10 transition duration-300 hover:-translate-y-1.5 hover:shadow-2xl focus:outline-none focus-visible:ring-4 ${cardWidth} ${app.ring}`}>
+                    <div>
+                        <div className={`absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r ${app.accent}`} />
+                        <div className="flex items-start justify-between gap-4">
+                            <div className={`grid h-10 w-10 place-items-center rounded-lg ${app.pale}`}><Icon className={`h-5 w-5 ${app.iconClass}`} /></div>
+                            <span className={`rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${isAdmin ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"}`}>{isAdmin ? "Admin access" : "View only"}</span>
+                        </div>
+                        <div className="mt-4"><p className="text-lg font-bold text-slate-900">{app.title}</p><p className="mt-0.5 text-xs font-medium text-slate-500">{app.subtitle}</p><p className="mt-2 min-h-9 text-xs leading-5 text-slate-600">{app.description}</p></div>
                     </div>
-                    <div className="mt-4"><p className="text-lg font-bold text-slate-900">{app.title}</p><p className="mt-0.5 text-xs font-medium text-slate-500">{app.subtitle}</p><p className="mt-2 min-h-9 text-xs leading-5 text-slate-600">{app.description}</p></div>
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3"><span className={`text-xs font-bold ${app.iconClass}`}>Open workspace</span><span className={`grid h-7 w-7 place-items-center rounded-full bg-gradient-to-r text-white transition-transform group-hover:translate-x-1 ${app.accent}`}><ArrowRight className="h-3.5 w-3.5" /></span></div>
                 </button>;
             })}</div> : <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xl"><ShieldCheck className="mx-auto h-10 w-10 text-slate-400"/><h2 className="mt-4 text-xl font-bold">No application access assigned</h2><p className="mt-2 text-slate-500">Please contact the system administrator.</p></div>}
 
             {/* ── Who's Online ────────────────────── */}
             {visibleOnlineUsers.length > 0 && (
-                <div className="mx-auto mb-6 max-w-3xl">
-                    <div className="flex items-center gap-2 mb-3">
+                <div className="mx-auto mb-6 max-w-4xl">
+                    <div className="mb-3 flex items-center justify-center gap-2">
                         <span className="relative flex h-2.5 w-2.5"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"/><span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"/></span>
                         <p className="text-sm font-semibold text-slate-700">{visibleOnlineUsers.length} user{visibleOnlineUsers.length !== 1 ? "s" : ""} online</p>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                    <div className="flex flex-wrap justify-center gap-2.5">
                         {visibleOnlineUsers.map((member) => {
                             const initials = (member.user_name || "?").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
                             const isMe = member.user_id === user?.id;
@@ -239,7 +250,7 @@ export default function SoftwareSelection() {
                                     ? "bg-amber-100 text-amber-700"
                                     : "bg-slate-100 text-slate-600";
                             return (
-                                <div key={member.user_id} className={`flex items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 shadow-sm ${isMe ? "border-emerald-200 ring-1 ring-emerald-200" : "border-slate-200"}`}>
+                                <div key={member.user_id} className={`flex w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 shadow-sm sm:w-[220px] ${isMe ? "border-emerald-200 ring-1 ring-emerald-200" : "border-slate-200"}`}>
                                     <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-cyan-500 to-indigo-600 text-[11px] font-bold text-white">
                                         {initials}
                                         <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-400"/>

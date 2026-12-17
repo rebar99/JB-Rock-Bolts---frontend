@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { ArrowLeftRight, Bell, LogOut, Menu, Moon, Search, Sun, Users, Activity, Circle, History } from "lucide-react";
+import { ArrowLeftRight, Bell, Building2, HardHat, LogOut, Menu, Moon, Search, Sun, Users, Activity, Circle, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useTheme } from "@/context/ThemeContext";
@@ -150,7 +150,7 @@ function OnlineUserRow({ session, isCurrentUser, showWorkspace = false }) {
 // ── Main Topbar ───────────────────────────────────────────────────────────────
 export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = "Marketing & Sales Management System", searchPlaceholder = "Search clients, orders, invoices..." }) => {
     const { theme, toggle } = useTheme();
-    const { user, logout, selectApplication } = useAuth();
+    const { user, logout, selectApplication, hrDepartmentAccess, activeHRDepartment, clearHRDepartment } = useAuth();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -311,6 +311,13 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
         navigate("/");
     };
 
+    const showSwitchHRDept = currentWorkspace === "HR" && hrDepartmentAccess === "both";
+
+    const handleSwitchHRDepartment = () => {
+        clearHRDepartment();
+        navigate("/hr");
+    };
+
     const initials = displayName.split(" ").map((n) => n[0]).filter(Boolean)
         .slice(0, 2).join("").toUpperCase() || "AU";
 
@@ -347,7 +354,7 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                     <p className="text-[11px] text-muted-foreground">{subtitle}</p>
                 </div>
 
-                <div className="flex-1 max-w-md ml-auto md:ml-0">
+                <div className={`flex-1 ml-auto md:ml-0 ${showSwitchHRDept ? "max-w-[220px] xl:max-w-[260px]" : "max-w-md"}`}>
                     <div className="relative">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input placeholder={searchPlaceholder}
@@ -503,6 +510,17 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                     <div className="h-9 w-9 rounded-full bg-gradient-primary grid place-items-center text-primary-foreground font-semibold text-sm shrink-0">
                         {initials}
                     </div>
+                    {showSwitchHRDept && (
+                        <Button
+                            variant="outline"
+                            onClick={handleSwitchHRDepartment}
+                            title="Switch HR Department"
+                            className="hidden lg:flex items-center gap-1.5 px-2.5 h-8 rounded-md text-xs font-semibold border-cyan-500/30 bg-cyan-500/10 text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
+                        >
+                            {activeHRDepartment === "site" ? <Building2 className="h-3.5 w-3.5 shrink-0" /> : <HardHat className="h-3.5 w-3.5 shrink-0" />}
+                            <span>Switch HR Department</span>
+                        </Button>
+                    )}
                     <Button variant="outline" onClick={handleSwitchSoftware} title="Switch Software"
                         className="hidden lg:flex items-center gap-2 px-3 h-9 rounded-md font-semibold">
                         <ArrowLeftRight className="h-4 w-4" />
