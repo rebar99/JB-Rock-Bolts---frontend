@@ -176,13 +176,15 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                 title.toLowerCase().includes("employee") ||
                 title.toLowerCase().includes("attendance") ||
                 title.toLowerCase().includes("salary") ||
-                title.toLowerCase().includes("hr department")
+                title.toLowerCase().includes("hr department") ||
+                title.toLowerCase().includes("head office department") ||
+                title.toLowerCase().includes("site department")
             ) {
-                return "HR";
+                return activeHRDepartment === "site" ? "HR - Site" : "HR - Head Office";
             }
         }
         return "Marketing";
-    }, [title]);
+    }, [title, activeHRDepartment]);
 
     const canViewHistory = Boolean(
         user?.is_super_admin ||
@@ -311,7 +313,7 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
         navigate("/");
     };
 
-    const showSwitchHRDept = currentWorkspace === "HR" && hrDepartmentAccess === "both";
+    const showSwitchHRDept = currentWorkspace.startsWith("HR") && hrDepartmentAccess === "both";
 
     const handleSwitchHRDepartment = () => {
         clearHRDepartment();
