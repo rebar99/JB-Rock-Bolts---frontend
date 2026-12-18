@@ -37,9 +37,6 @@ export default function SoftwareSelection() {
     const isSuperAdminUser = Boolean(user?.is_super_admin);
     const available = isSuperAdminUser ? apps : apps.filter((app) => applicationRole(app.code) !== "none");
     const choose = (app) => {
-        if (app.code === "hr" && hrDepartmentAccess === "both") {
-            clearHRDepartment();
-        }
         selectApplication(app.code);
         navigate(app.route);
     };

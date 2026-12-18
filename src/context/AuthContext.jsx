@@ -33,7 +33,7 @@ export const AuthProvider = ({ children }) => {
     const [activeApplication, setActiveApplication] = useState(() => localStorage.getItem(ACTIVE_APP_KEY) || null);
     const [selectedHRDept, setSelectedHRDept] = useState(() => {
         const saved = localStorage.getItem(HR_DEPT_KEY);
-        return saved === "head_office" || saved === "site" ? saved : null;
+        return saved && saved.trim() ? saved.trim().toLowerCase() : "head_office";
     });
     const queryClient = useQueryClient();
 
@@ -233,15 +233,32 @@ export const AuthProvider = ({ children }) => {
         return "user";
     };
 
-    const hrDepartmentAccess = user?.is_super_admin
-        ? "both"
-        : (["head_office", "site", "both"].includes(user?.hr_department_access)
-            ? user.hr_department_access
-            : "head_office");
+    const hrCategoryAccess = user?.is_super_admin
+        ? ["all"]
+        : (Array.isArray(user?.hr_category_access) && user.hr_category_access.length > 0
+            ? user.hr_category_access
+            : (user?.hr_department_access === "both"
+                ? ["all"]
+                : user?.hr_department_access === "site"
+                    ? ["site"]
+                    : ["head_office"]));
 
-    const activeHRDepartment = hrDepartmentAccess === "both"
-        ? (selectedHRDept === "site" || selectedHRDept === "head_office" ? selectedHRDept : null)
-        : hrDepartmentAccess;
+    const hasAllHRCategories = hrCategoryAccess.includes("all");
+    const hasMultiHR = hasAllHRCategories || hrCategoryAccess.length > 1;
+
+    const hrDepartmentAccess = hasMultiHR
+        ? "both"
+        : (hrCategoryAccess[0] || "head_office");
+
+    const activeHRDepartment = (() => {
+        if (hasAllHRCategories) {
+            return selectedHRDept || "head_office";
+        }
+        if (selectedHRDept && (selectedHRDept === "all" ? hasMultiHR : hrCategoryAccess.includes(selectedHRDept))) {
+            return selectedHRDept;
+        }
+        return hrCategoryAccess[0] || "head_office";
+    })();
 
     useEffect(() => {
         if (activeHRDepartment) {
@@ -252,22 +269,32 @@ export const AuthProvider = ({ children }) => {
     }, [activeHRDepartment]);
 
     const selectHRDepartment = (dept) => {
-        if (dept !== "head_office" && dept !== "site") return;
-        if (hrDepartmentAccess !== "both" && dept !== hrDepartmentAccess) return;
-        localStorage.setItem(HR_DEPT_KEY, dept);
-        setSelectedHRDept(dept);
-        queryClient.removeQueries({ predicate: (q) => String(q.queryKey?.[0] || "").startsWith("hr") });
+        if (!dept || typeof dept !== "string") return;
+        const clean = dept.trim().toLowerCase();
+        if (!clean) return;
+        if (!hasAllHRCategories) {
+            if (clean === "all" && !hasMultiHR) return;
+            if (clean !== "all" && !hrCategoryAccess.includes(clean)) return;
+        }
+        localStorage.setItem(HR_DEPT_KEY, clean);
+        setSelectedHRDept(clean);
+        queryClient.removeQueries({
+            predicate: (q) => {
+                const k = String(q.queryKey?.[0] || "");
+                return k.startsWith("hr") && k !== "hr-categories";
+            },
+        });
     };
 
     const clearHRDepartment = () => {
-        if (hrDepartmentAccess !== "both") return;
+        if (!hasMultiHR) return;
         localStorage.removeItem(HR_DEPT_KEY);
         setSelectedHRDept(null);
     };
 
     return (
         <AuthContext.Provider value={{ token, user, login, logout, refreshUser, activeApplication, selectApplication, applicationRole,
-            hrDepartmentAccess, activeHRDepartment, selectHRDepartment, clearHRDepartment,
+            hrDepartmentAccess, hrCategoryAccess, activeHRDepartment, selectHRDepartment, clearHRDepartment,
             isAuthenticated: !!token, isReadOnly: activeApplication ? applicationRole(activeApplication) !== "admin" : true }}>
             {children}
             {loginAttempt && (

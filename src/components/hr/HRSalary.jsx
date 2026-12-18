@@ -861,10 +861,28 @@ const handleResizeStart = useCallback((colKey, e) => {
                             <table className="w-full border-collapse text-left text-xs table-fixed" style={{ tableLayout: "fixed", width: `${totalTableWidth}px`, minWidth: "100%" }}>
                                 <thead className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)]">
                                     <tr className="bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 text-[11px] font-bold uppercase tracking-wider select-none border-b border-slate-300 dark:border-slate-700">
-                                        <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)] p-3 pl-4 whitespace-nowrap relative" style={{ minWidth: colWidths.sno, width: colWidths.sno }}>
+                                        <th className="sticky top-0 left-0 z-30 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)] p-3 pl-4 whitespace-nowrap border-r border-slate-200 dark:border-slate-700" style={{ minWidth: colWidths.sno, width: colWidths.sno, left: 0 }}>
                                             S.No
                                             <div
                                                 onMouseDown={(e) => handleResizeStart("sno", e)}
+                                                className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-blue-500 active:bg-blue-600 transition-colors z-10 border-r border-slate-300 dark:border-slate-700"
+                                                title="Drag to resize column"
+                                            />
+                                        </th>
+                                        <th className="sticky top-0 z-30 bg-slate-100 dark:bg-slate-800 shadow-[2px_2px_4px_-1px_rgba(0,0,0,0.1)] p-3 whitespace-nowrap border-r border-slate-300 dark:border-slate-700" style={{ minWidth: colWidths.name, width: colWidths.name, left: colWidths.sno }}>
+                                            <ColumnFilterDropdown
+                                                label="Name"
+                                                colKey="name"
+                                                allValues={columnUniqueValues.name || []}
+                                                activeFilters={colFilters}
+                                                setActiveFilters={setColFilters}
+                                                sortKey={sortKey}
+                                                sortDir={sortDir}
+                                                onSort={handleColSort}
+                                                align="left"
+                                            />
+                                            <div
+                                                onMouseDown={(e) => handleResizeStart("name", e)}
                                                 className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-blue-500 active:bg-blue-600 transition-colors z-10 border-r border-slate-300 dark:border-slate-700"
                                                 title="Drag to resize column"
                                             />
@@ -919,24 +937,6 @@ const handleResizeStart = useCallback((colKey, e) => {
                                             />
                                             <div
                                                 onMouseDown={(e) => handleResizeStart("ifsc", e)}
-                                                className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-blue-500 active:bg-blue-600 transition-colors z-10 border-r border-slate-300 dark:border-slate-700"
-                                                title="Drag to resize column"
-                                            />
-                                        </th>
-                                        <th className="sticky top-0 z-20 bg-slate-100 dark:bg-slate-800 shadow-[0_2px_4px_-1px_rgba(0,0,0,0.08)] p-3 whitespace-nowrap relative" style={{ minWidth: colWidths.name, width: colWidths.name }}>
-                                            <ColumnFilterDropdown
-                                                label="Name"
-                                                colKey="name"
-                                                allValues={columnUniqueValues.name || []}
-                                                activeFilters={colFilters}
-                                                setActiveFilters={setColFilters}
-                                                sortKey={sortKey}
-                                                sortDir={sortDir}
-                                                onSort={handleColSort}
-                                                align="left"
-                                            />
-                                            <div
-                                                onMouseDown={(e) => handleResizeStart("name", e)}
                                                 className="absolute right-0 top-0 h-full w-2 cursor-col-resize hover:bg-blue-500 active:bg-blue-600 transition-colors z-10 border-r border-slate-300 dark:border-slate-700"
                                                 title="Drag to resize column"
                                             />
@@ -1258,11 +1258,21 @@ const handleResizeStart = useCallback((colKey, e) => {
 
                                             return (
                                                 <tr key={sal.id} className="transition hover:bg-muted/30">
-                                                    <td className="p-3 pl-4 text-muted-foreground whitespace-nowrap">{idx + 1}</td>
+                                                    <td
+                                                        className="sticky left-0 z-10 bg-card p-3 pl-4 text-muted-foreground whitespace-nowrap border-r border-border"
+                                                        style={{ minWidth: colWidths.sno, width: colWidths.sno, left: 0 }}
+                                                    >
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td
+                                                        className="sticky z-10 bg-card p-3 font-semibold text-foreground whitespace-nowrap border-r border-border shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] truncate"
+                                                        style={{ minWidth: colWidths.name, width: colWidths.name, left: colWidths.sno }}
+                                                    >
+                                                        {sal.employee_name}
+                                                    </td>
                                                     <td className="p-3 font-mono font-bold text-[#183260] dark:text-cyan-400 whitespace-nowrap">{sal.employee_code || "—"}</td>
                                                     <td className="p-3 font-mono text-xs text-muted-foreground whitespace-nowrap">{sal.bank_account_number || "—"}</td>
                                                     <td className="p-3 font-mono text-xs text-muted-foreground whitespace-nowrap">{sal.bank_ifsc || "—"}</td>
-                                                    <td className="p-3 font-semibold text-foreground whitespace-nowrap">{sal.employee_name}</td>
                                                     <td className="p-3 text-center font-medium text-foreground whitespace-nowrap">
                                                         ₹{fmt(sal.present_salary)}
                                                     </td>

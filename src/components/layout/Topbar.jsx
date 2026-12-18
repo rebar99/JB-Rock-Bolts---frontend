@@ -313,7 +313,7 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
         navigate("/");
     };
 
-    const showSwitchHRDept = currentWorkspace.startsWith("HR") && hrDepartmentAccess === "both";
+    const showSwitchHRDept = false;
 
     const handleSwitchHRDepartment = () => {
         clearHRDepartment();

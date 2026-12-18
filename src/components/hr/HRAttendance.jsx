@@ -411,9 +411,8 @@ export default function HRAttendance() {
             toast.error(`Attendance cannot be marked for future date (Day ${day}). Only up to today is allowed.`);
             return;
         }
-        if (isClosed) {
-            toast.info("Attendance is locked. Please reopen attendance to edit.");
-            setReopenModalOpen(true);
+        if (employee.locked?.[day]) {
+            toast.error("Attendance for this date is automatically locked after 96 hours.");
             return;
         }
         const current = employee.attendance?.[day] || "";
@@ -596,11 +595,6 @@ export default function HRAttendance() {
     };
 
     const handleMarkWeeklyOff = async () => {
-        if (isClosed) {
-            toast.error("Attendance is locked. Please reopen attendance first.");
-            setReopenModalOpen(true);
-            return;
-        }
         if (!employees.length) {
             toast.error("No employees to mark");
             return;
@@ -612,6 +606,7 @@ export default function HRAttendance() {
             if (!emp.is_active) return;
             const woDayIndex = getWeekdayIndex(emp.weekly_off_day);
             for (let d = 1; d <= daysInMonth; d++) {
+                if (emp.locked?.[d]) continue;
                 if (isFutureDate(selectedYear, selectedMonth, d)) continue;
                 if (isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, d)) continue;
                 const dt = new Date(selectedYear, selectedMonth - 1, d);
@@ -776,15 +771,9 @@ export default function HRAttendance() {
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">Attendance Management</h1>
-                        {isClosed ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-2.5 py-0.5 text-xs font-bold">
-                                <Lock className="h-3 w-3" /> Verified & Locked
-                            </span>
-                        ) : (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-2.5 py-0.5 text-xs font-bold">
-                                <AlertCircle className="h-3 w-3" /> Open for Marking
-                            </span>
-                        )}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2.5 py-0.5 text-xs font-bold" title="Marked attendance automatically locks 96 hours after marking">
+                            <Clock className="h-3 w-3" /> Auto-locks after 96 hrs
+                        </span>
                         {monthTotalOTHours > 0 && (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:text-amber-200 px-2.5 py-0.5 text-xs font-bold" title="Month-wise Total Approved Overtime Hours across employees">
                                 <Clock className="h-3 w-3 text-amber-600" /> Total OT: {monthTotalOTHours} hrs
@@ -797,17 +786,15 @@ export default function HRAttendance() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    {!isClosed && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={handleMarkWeeklyOff}
-                            className="text-xs"
-                            title="Auto mark each employee's configured Weekly Off day as WO"
-                        >
-                            Mark Weekly Off
-                        </Button>
-                    )}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleMarkWeeklyOff}
+                        className="text-xs"
+                        title="Auto mark each employee's configured Weekly Off day as WO"
+                    >
+                        Mark Weekly Off
+                    </Button>
 
                     <Button
                         variant="outline"
@@ -839,28 +826,6 @@ export default function HRAttendance() {
                         <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
                         Reset Columns
                     </Button>
-
-                    {!isClosed ? (
-                        <Button
-                            size="sm"
-                            onClick={() => setCloseModalOpen(true)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs"
-                        >
-                            <Lock className="mr-1.5 h-3.5 w-3.5" />
-                            Verify & Close Attendance
-                        </Button>
-                    ) : (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setReopenModalOpen(true)}
-                            className="border-amber-400 text-amber-800 hover:bg-amber-50 dark:border-amber-600 dark:text-amber-300 font-semibold"
-                            title="Unlock attendance for this month to make corrections"
-                        >
-                            <Unlock className="mr-1.5 h-3.5 w-3.5" />
-                            Reopen Attendance to Edit
-                        </Button>
-                    )}
                 </div>
             </div>
 
@@ -1412,6 +1377,7 @@ export default function HRAttendance() {
                                                 const isEmpWeeklyOff = d.getDay() === getWeekdayIndex(emp.weekly_off_day);
                                                 const isBeforeJoining = isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, dayNum);
                                                 const isFuture = isFutureDate(selectedYear, selectedMonth, dayNum);
+                                                const isCellLocked = Boolean(emp.locked?.[dayNum]);
                                                 const isToday = !isBeforeJoining && !isFuture && d.toDateString() === today.toDateString();
 
                                                 return (
@@ -1436,6 +1402,10 @@ export default function HRAttendance() {
                                                                 toast.error(`Future date (Day ${dayNum}) is blocked. Attendance can only be marked up to today.`);
                                                                 return;
                                                             }
+                                                            if (isCellLocked) {
+                                                                toast.error("Attendance for this date is automatically locked after 96 hours.");
+                                                                return;
+                                                            }
                                                             handleCellClick(emp, dayNum);
                                                         }}
                                                         className={cn(
@@ -1444,7 +1414,7 @@ export default function HRAttendance() {
                                                                 ? "bg-red-50/90 dark:bg-red-950/60 border-r-red-200/60 cursor-not-allowed"
                                                                 : isBeforeJoining
                                                                 ? "bg-slate-50/70 dark:bg-slate-900/40 cursor-not-allowed"
-                                                                : isFuture
+                                                                : isFuture || isCellLocked
                                                                 ? "cursor-not-allowed"
                                                                 : "cursor-pointer hover:ring-1 hover:ring-primary",
                                                             !isInactive && !isBeforeJoining && isToday && !status && "bg-blue-50/50 dark:bg-blue-950/30 ring-1 ring-blue-300",
@@ -1457,6 +1427,8 @@ export default function HRAttendance() {
                                                                 ? `Before joining date (${formatJoiningDate(emp.date_of_joining)}) — Not applicable`
                                                                 : isFuture
                                                                 ? `Day ${dayNum} (Future Date) - Blocked`
+                                                                : isCellLocked
+                                                                ? `${emp.name} - Day ${dayNum}: Locked (Auto-locked after 96 hours)`
                                                                 : `${emp.name} - Day ${dayNum}: ${status ? `${STATUS_CONFIG[status]?.label || status}${isHalfDayLeave ? " (Half Day - 0.5)" : ""}` : "Unmarked"}${emp.ot?.[dayNum] ? ` | OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}` : ""}`
                                                         }
                                                     >

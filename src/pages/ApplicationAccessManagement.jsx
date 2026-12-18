@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
     fetchApplicationAccessUsers, updateApplicationAccess, updateApplicationAccessUserName, deleteApplicationAccessUser,
-    fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace, updateHRDepartmentAccess,
+    fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace, updateHRDepartmentAccess, updateHRCategoryAccess, fetchHRCategories,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -541,24 +541,65 @@ function HRDepartmentAccessTab() {
         queryKey: ["application-access-users"],
         queryFn: fetchApplicationAccessUsers,
     });
+    const { data: categories = [] } = useQuery({
+        queryKey: ["hr-categories"],
+        queryFn: fetchHRCategories,
+    });
 
-    const deptMutation = useMutation({
-        mutationFn: ({ id, dept }) => updateHRDepartmentAccess(id, dept),
+    const catList = categories.length > 0
+        ? categories
+        : [
+            { code: "head_office", name: "Rebar Employee" },
+            { code: "site", name: "Site Employee" },
+        ];
+
+    const catMutation = useMutation({
+        mutationFn: ({ id, categories: cats, hr_role }) => updateHRCategoryAccess(id, cats, hr_role),
         onSuccess: (updated) => {
             qc.invalidateQueries({ queryKey: ["application-access-users"] });
-            const label = HR_DEPT_OPTIONS.find((o) => o.value === updated?.hr_department_access)?.label || updated?.hr_department_access;
-            toast.success(`${updated?.name || "User"} HR access updated to ${label}.`);
+            toast.success(`${updated?.name || "User"} HR permissions updated.`);
         },
-        onError: (e) => toast.error(e.message || "Failed to update HR department access."),
+        onError: (e) => toast.error(e.message || "Failed to update HR permissions."),
     });
+
+    const toggleUserCategory = (user, catCode) => {
+        const current = Array.isArray(user.hr_category_access) && user.hr_category_access.length > 0
+            ? user.hr_category_access
+            : [user.hr_department_access === "site" ? "site" : "head_office"];
+
+        if (catCode === "all") {
+            catMutation.mutate({ id: user.id, categories: ["all"] });
+            return;
+        }
+
+        let next;
+        if (current.includes("all")) {
+            next = [catCode];
+        } else if (current.includes(catCode)) {
+            if (current.length <= 1) {
+                toast.info("At least one category must remain selected.");
+                return;
+            }
+            next = current.filter((c) => c !== catCode);
+        } else {
+            next = [...current, catCode];
+        }
+        catMutation.mutate({ id: user.id, categories: next });
+    };
+
+    const setUserHRRole = (user, nextRole) => {
+        const current = Array.isArray(user.hr_category_access) && user.hr_category_access.length > 0
+            ? user.hr_category_access
+            : [user.hr_department_access === "site" ? "site" : "head_office"];
+        catMutation.mutate({ id: user.id, categories: current, hr_role: nextRole });
+    };
 
     return (
         <div className="space-y-4">
             <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-blue-950">
-                <p className="font-semibold">HR Department Access Management (Super Admin Only)</p>
+                <p className="font-semibold">HR Category &amp; Admin Access Management (Super Admin Only)</p>
                 <p className="mt-1 text-xs text-blue-800">
-                    Assign each Admin/User access to <strong>Head Office Department</strong>, <strong>Site Department</strong>, or <strong>Both Departments</strong>.
-                    Changes apply immediately on both frontend and backend APIs.
+                    Dashboard is visible to all HR users. Choose who is <strong>HR Admin</strong> vs <strong>Read-Only User</strong>, and assign either <strong>All Categories (Total)</strong> or any combination of specific employee categories (e.g. Rebar only, Site only, JBEC only, or multiple).
                 </p>
             </div>
 
@@ -568,7 +609,7 @@ function HRDepartmentAccessTab() {
                         <tr>
                             <th className="p-3 text-left">User</th>
                             <th className="p-3 text-left">HR Role</th>
-                            <th className="p-3 text-left">Assigned HR Department Access</th>
+                            <th className="p-3 text-left">Assigned HR Employee Categories</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -576,7 +617,13 @@ function HRDepartmentAccessTab() {
                             <tr><td className="p-4" colSpan="3">Loading…</td></tr>
                         ) : users.map((user) => {
                             const hrRole = user.is_super_admin ? "super_admin" : (user.application_access?.hr || "none");
-                            const currentDept = user.is_super_admin ? "both" : (user.hr_department_access || "head_office");
+                            const currentCats = user.is_super_admin
+                                ? ["all"]
+                                : (Array.isArray(user.hr_category_access) && user.hr_category_access.length > 0
+                                    ? user.hr_category_access
+                                    : (user.hr_department_access === "both" ? ["all"] : [user.hr_department_access || "head_office"]));
+                            const isAll = currentCats.includes("all");
+
                             return (
                                 <tr key={user.id} className="border-t">
                                     <td className="p-3">
@@ -588,45 +635,57 @@ function HRDepartmentAccessTab() {
                                             <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                                                 Super Admin
                                             </span>
-                                        ) : hrRole === "admin" ? (
-                                            <span className="inline-flex rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                                                HR Admin
-                                            </span>
-                                        ) : hrRole === "user" ? (
-                                            <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                                                HR User (Read-Only)
-                                            </span>
                                         ) : (
-                                            <span className="inline-flex rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
-                                                No HR App Access
-                                            </span>
+                                            <select
+                                                value={hrRole}
+                                                disabled={catMutation.isPending}
+                                                onChange={(e) => setUserHRRole(user, e.target.value)}
+                                                className="h-8 rounded-md border bg-background px-2 text-xs font-semibold"
+                                            >
+                                                <option value="admin">HR Admin</option>
+                                                <option value="user">HR User (Read-Only)</option>
+                                                <option value="none">No HR Access</option>
+                                            </select>
                                         )}
                                     </td>
                                     <td className="p-3">
                                         {user.is_super_admin ? (
                                             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-semibold text-indigo-800">
                                                 <LayoutGrid className="h-3.5 w-3.5" />
-                                                Both Departments (Super Admin)
+                                                All Categories (Super Admin)
                                             </span>
                                         ) : (
-                                            <div className="flex flex-wrap gap-2">
-                                                {HR_DEPT_OPTIONS.map(({ value, label, icon: Icon, activeClass, idleClass }) => {
-                                                    const active = currentDept === value;
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={catMutation.isPending}
+                                                    onClick={() => toggleUserCategory(user, "all")}
+                                                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
+                                                        isAll
+                                                            ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                                            : "bg-background text-slate-700 border-slate-300 hover:border-indigo-400"
+                                                    }`}
+                                                >
+                                                    <LayoutGrid className="h-3 w-3" />
+                                                    All Categories (Total)
+                                                    {isAll && <Check className="h-3 w-3" />}
+                                                </button>
+                                                {catList.map((cat) => {
+                                                    const active = !isAll && currentCats.includes(cat.code);
                                                     return (
                                                         <button
-                                                            key={value}
+                                                            key={cat.code}
                                                             type="button"
-                                                            disabled={deptMutation.isPending}
-                                                            onClick={() => {
-                                                                if (!active) deptMutation.mutate({ id: user.id, dept: value });
-                                                            }}
-                                                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
-                                                                active ? activeClass : idleClass
+                                                            disabled={catMutation.isPending}
+                                                            onClick={() => toggleUserCategory(user, cat.code)}
+                                                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-all ${
+                                                                active
+                                                                    ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                                                                    : "bg-background text-slate-700 border-slate-300 hover:border-blue-400"
                                                             }`}
                                                         >
-                                                            <Icon className="h-3.5 w-3.5" />
-                                                            {label}
-                                                            {active && <Check className="h-3.5 w-3.5" />}
+                                                            {cat.name}
+                                                            {active && <Check className="h-3 w-3" />}
                                                         </button>
                                                     );
                                                 })}

@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import {
     createStoreReportSignatory,
+    deleteDailyWiseSignature,
     deleteStoreReportSignatory,
     fetchDailyWiseReportConfig,
     fetchStoreReportSignatories,
@@ -31,6 +32,7 @@ import {
     updateDailyWiseReportConfig,
     updateStoreReportSignatory,
     updateStoreReportVerificationConfig,
+    uploadDailyWiseSignature,
     uploadStoreReportSignatoryImage,
 } from "@/lib/api";
 import { toast } from "sonner";
@@ -118,6 +120,26 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
             queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
         },
         onError: (err) => toast.error(err?.message || "Failed to save Daily Wise signatures."),
+    });
+
+    const uploadDailySigMut = useMutation({
+        mutationFn: ({ designation: desig, file }) => uploadDailyWiseSignature(desig, file),
+        onSuccess: () => {
+            toast.success("Daily Wise signature image uploaded.");
+            queryClient.invalidateQueries({ queryKey: ["store-daily-wise-config"] });
+            queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
+        },
+        onError: (err) => toast.error(err?.message || "Failed to upload signature image."),
+    });
+
+    const deleteDailySigMut = useMutation({
+        mutationFn: (desig) => deleteDailyWiseSignature(desig),
+        onSuccess: () => {
+            toast.success("Custom daily signature image removed.");
+            queryClient.invalidateQueries({ queryKey: ["store-daily-wise-config"] });
+            queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
+        },
+        onError: (err) => toast.error(err?.message || "Failed to remove signature image."),
     });
 
     useEffect(() => {
@@ -845,6 +867,16 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                             {(() => {
                                 const presetDesigs = ["Stores Officer", "QC Engineer", "Factory Manager"];
                                 const dbDesigs = signatories.map((s) => s.designation).filter(Boolean);
+                                const dailyImgPreviews = dailyConfig?.daily_signature_previews || {};
+                                const availByDesig = {};
+                                (dailyConfig?.available_signatories || []).forEach((s) => {
+                                    if (s.designation) availByDesig[s.designation.trim().toLowerCase()] = s;
+                                });
+                                signatories.forEach((s) => {
+                                    if (s.designation && s.is_active && !availByDesig[s.designation.trim().toLowerCase()]) {
+                                        availByDesig[s.designation.trim().toLowerCase()] = s;
+                                    }
+                                });
                                 const allChoices = [];
                                 const seen = new Set();
                                 [...presetDesigs, ...dbDesigs, ...draftDailySigs].forEach((d) => {
@@ -871,21 +903,71 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                                 };
                                 return (
                                     <>
-                                        <div className="grid gap-2 sm:grid-cols-2">
+                                        <div className="grid gap-2.5 sm:grid-cols-2">
                                             {allChoices.map((desig) => {
-                                                const checked = draftDailySigs.some((x) => x.toLowerCase() === desig.toLowerCase());
+                                                const key = desig.toLowerCase();
+                                                const checked = draftDailySigs.some((x) => x.toLowerCase() === key);
+                                                const customPreview = dailyImgPreviews[key];
+                                                const fallbackSig = availByDesig[key];
+                                                const imgSrc =
+                                                    customPreview?.signature_data_uri ||
+                                                    (customPreview?.signature_url ? `${apiBase()}${customPreview.signature_url}` : "") ||
+                                                    fallbackSig?.signature_data_uri ||
+                                                    (fallbackSig?.signature_url ? `${apiBase()}${fallbackSig.signature_url}` : "");
+                                                const hasCustomUpload = Boolean(customPreview?.signature_url);
                                                 return (
-                                                    <label
+                                                    <div
                                                         key={desig}
-                                                        className={`flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-xs cursor-pointer transition ${
+                                                        className={`flex flex-col gap-2 rounded-lg border px-3 py-2.5 text-xs transition ${
                                                             checked
-                                                                ? "border-amber-300 bg-amber-50/80 text-slate-900 font-semibold"
+                                                                ? "border-amber-300 bg-amber-50/80 text-slate-900"
                                                                 : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
                                                         }`}
                                                     >
-                                                        <Checkbox checked={checked} onCheckedChange={() => toggleSig(desig)} />
-                                                        <span className="flex-1">{desig}</span>
-                                                    </label>
+                                                        <label className="flex items-center gap-2.5 cursor-pointer">
+                                                            <Checkbox checked={checked} onCheckedChange={() => toggleSig(desig)} />
+                                                            <span className={`flex-1 ${checked ? "font-semibold" : ""}`}>{desig}</span>
+                                                        </label>
+                                                        <div className="flex items-center justify-between gap-2 pl-6 pt-1 border-t border-slate-200/70">
+                                                            {imgSrc ? (
+                                                                <img
+                                                                    src={imgSrc}
+                                                                    alt={desig}
+                                                                    className="h-8 max-w-[110px] object-contain rounded border border-slate-200 bg-white px-1"
+                                                                />
+                                                            ) : (
+                                                                <span className="text-[11px] text-slate-400">No signature image</span>
+                                                            )}
+                                                            <div className="flex items-center gap-2">
+                                                                <label className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-cyan-700 hover:bg-slate-50">
+                                                                    <Upload className="h-3 w-3" />
+                                                                    {imgSrc ? "Change" : "Upload"}
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="image/png,image/jpeg,image/jpg"
+                                                                        className="hidden"
+                                                                        onChange={(e) => {
+                                                                            const f = e.target.files?.[0];
+                                                                            if (f) {
+                                                                                uploadDailySigMut.mutate({ designation: desig, file: f });
+                                                                            }
+                                                                            e.target.value = "";
+                                                                        }}
+                                                                    />
+                                                                </label>
+                                                                {hasCustomUpload ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => deleteDailySigMut.mutate(desig)}
+                                                                        className="inline-flex items-center rounded border border-rose-200 bg-white p-1 text-rose-600 hover:bg-rose-50"
+                                                                        title="Remove uploaded signature"
+                                                                    >
+                                                                        <Trash2 className="h-3 w-3" />
+                                                                    </button>
+                                                                ) : null}
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 );
                                             })}
                                         </div>

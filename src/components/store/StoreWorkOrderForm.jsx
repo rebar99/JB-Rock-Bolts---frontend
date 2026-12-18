@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
 import { DEFAULT_HYDRA_TERMS, formatNumber } from "@/components/store/StoreWorkOrderSheet";
+import { amountInWords } from "@/components/store/PurchaseOrderSheet";
 import { toast } from "sonner";
 
 const inputClass =
@@ -38,18 +39,20 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
     const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
     const [company, setCompany] = useState(editingOrder?.company || "RE-Bar Couplers India Private Limited");
-    const [title, setTitle] = useState(editingOrder?.title || "HYDRA WORK ORDER");
+    const [title, setTitle] = useState(editingOrder?.title || "");
     const [orderNumber, setOrderNumber] = useState(editingOrder?.order_number || "");
     const [woDate, setWoDate] = useState(editingOrder?.wo_date || todayStr);
 
     const [vendorName, setVendorName] = useState(editingOrder?.vendor_name || "");
     const [vendorContact, setVendorContact] = useState(editingOrder?.vendor_contact || "");
     const [vendorAddress, setVendorAddress] = useState(editingOrder?.vendor_address || "");
-    const [vendorGst, setVendorGst] = useState(editingOrder?.vendor_gst || "N/A");
+    const [vendorGst, setVendorGst] = useState(editingOrder?.vendor_gst || "");
+    const [quotationRef, setQuotationRef] = useState(editingOrder?.quotation_ref || "");
 
     const [hydraCapacity, setHydraCapacity] = useState(editingOrder?.hydra_capacity || "");
     const [vehicleRegNo, setVehicleRegNo] = useState(editingOrder?.vehicle_reg_no || "");
     const [operatorName, setOperatorName] = useState(editingOrder?.operator_name || "");
+    const [scope, setScope] = useState(editingOrder?.scope || "");
     const [workLocation, setWorkLocation] = useState(editingOrder?.work_location || DEFAULT_LOCATION);
     const [workStartDate, setWorkStartDate] = useState(editingOrder?.work_start_date || todayStr);
     const [completionDate, setCompletionDate] = useState(editingOrder?.completion_date || "");
@@ -170,12 +173,15 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
             vendor_contact: vendorContact.trim() || null,
             vendor_address: vendorAddress.trim() || null,
             vendor_gst: vendorGst.trim() || "N/A",
+            quotation_ref: quotationRef.trim() || null,
             hydra_capacity: hydraCapacity.trim() || null,
             vehicle_reg_no: vehicleRegNo.trim() || null,
             operator_name: operatorName.trim() || null,
+            scope: scope.trim() || null,
             work_location: workLocation.trim() || null,
             work_start_date: workStartDate || null,
             completion_date: completionDate || null,
+            completion_periods: null,
             payment_terms: paymentTerms.trim() || "Monthly",
             gst_rate: Number(gstRate) || 0,
             freight_charges: Number(freightCharges) || 0,
@@ -287,7 +293,6 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                 value={title}
                                 onChange={e => setTitle(e.target.value)}
                                 className={inputClass}
-                                placeholder="HYDRA WORK ORDER"
                             />
                         </Field>
                         <div className="grid grid-cols-2 gap-3">
@@ -324,7 +329,6 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     value={vendorName}
                                     onChange={e => setVendorName(e.target.value)}
                                     className={inputClass}
-                                    placeholder="e.g. Virender Crane Service"
                                 />
                             </Field>
                             <Field label="Contact No.">
@@ -332,7 +336,6 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     value={vendorContact}
                                     onChange={e => setVendorContact(e.target.value)}
                                     className={inputClass}
-                                    placeholder="e.g. 8628853220"
                                 />
                             </Field>
                             <Field label="GST No.">
@@ -340,7 +343,6 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     value={vendorGst}
                                     onChange={e => setVendorGst(e.target.value)}
                                     className={inputClass}
-                                    placeholder="N/A or GSTIN"
                                 />
                             </Field>
                             <Field label="Address" className="md:col-span-2 lg:col-span-3">
@@ -349,25 +351,30 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     value={vendorAddress}
                                     onChange={e => setVendorAddress(e.target.value)}
                                     className="mt-1.5 w-full resize rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100"
-                                    placeholder="Vendor address (drag corner to resize)"
+                                />
+                            </Field>
+                            <Field label="Quotation Ref." className="md:col-span-2 lg:col-span-3">
+                                <input
+                                    value={quotationRef}
+                                    onChange={e => setQuotationRef(e.target.value)}
+                                    className={inputClass}
                                 />
                             </Field>
                         </div>
                     </div>
                 </section>
 
-                    {/* 2. Hydra Details */}
+                    {/* 2. Work Details */}
                     <section className="rounded-lg border border-slate-200 p-4">
                         <h2 className="mb-3 rounded bg-slate-700 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-white">
-                            2. Hydra Details
+                            2. Work Details
                         </h2>
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Hydra Machine Capacity">
+                            <Field label="Project">
                                 <input
                                     value={hydraCapacity}
                                     onChange={e => setHydraCapacity(e.target.value)}
                                     className={inputClass}
-                                    placeholder="e.g. 3 MT"
                                 />
                             </Field>
                             <Field label="Vehicle Registration No.">
@@ -375,15 +382,20 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     value={vehicleRegNo}
                                     onChange={e => setVehicleRegNo(e.target.value)}
                                     className={inputClass}
-                                    placeholder="e.g. HP-XX-XXXX"
                                 />
                             </Field>
-                            <Field label="Operator Name">
+                            <Field label="Operator Name" className="sm:col-span-2">
                                 <input
                                     value={operatorName}
                                     onChange={e => setOperatorName(e.target.value)}
                                     className={inputClass}
-                                    placeholder="Operator / Vendor name"
+                                />
+                            </Field>
+                            <Field label="Scope" className="sm:col-span-2">
+                                <input
+                                    value={scope}
+                                    onChange={e => setScope(e.target.value)}
+                                    className={inputClass}
                                 />
                             </Field>
                             <Field label="Work Location" className="sm:col-span-2">
@@ -395,7 +407,7 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                     placeholder="Work location (drag corner to resize)"
                                 />
                             </Field>
-                            <div className="grid grid-cols-3 gap-3 sm:col-span-2">
+                            <div className="grid grid-cols-2 gap-3 sm:col-span-2 sm:grid-cols-3">
                                 <Field label="Work Start Date">
                                     <input
                                         type="date"
@@ -493,7 +505,6 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                                     value={line.amount}
                                                     onChange={e => updateLine(idx, "amount", e.target.value)}
                                                     className="h-9 w-full rounded border px-2 text-right text-sm font-semibold"
-                                                    placeholder="45000"
                                                 />
                                             </td>
                                             <td className="p-2 text-center">
@@ -550,6 +561,10 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                             <div className="flex w-full max-w-xs justify-between border-t pt-2 text-base font-extrabold text-slate-900">
                                 <span>Total Amount:</span>
                                 <span>₹{formatNumber(totalAmount)}</span>
+                            </div>
+                            <div className="flex w-full max-w-md justify-end gap-2 pt-1 text-xs text-slate-700">
+                                <span className="shrink-0 font-bold whitespace-nowrap">Amount in Words:</span>
+                                <span className="font-medium italic text-right">{amountInWords(totalAmount)} Only</span>
                             </div>
                         </div>
                     </section>

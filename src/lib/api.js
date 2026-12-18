@@ -30,7 +30,7 @@ const getToken = () => localStorage.getItem("auth_token");
 
 export const getActiveHRDepartment = () => {
     const v = localStorage.getItem("hr_active_department");
-    return v === "site" ? "site" : "head_office";
+    return v && v.trim() ? v.trim().toLowerCase() : "head_office";
 };
 
 const getHRHeaders = (token) => ({
@@ -577,6 +577,11 @@ export const updateApplicationAccessUserName = (id, name) => patch(`/api/applica
 export const deleteApplicationAccessUser = (id) => del(`/api/application-access/users/${id}`);
 export const updateHRDepartmentAccess = (id, hr_department_access) =>
     put(`/api/application-access/users/${id}/hr-department`, { hr_department_access });
+export const updateHRCategoryAccess = (id, categories, hr_role) =>
+    put(`/api/application-access/users/${id}/hr-categories`, {
+        categories,
+        ...(hr_role !== undefined ? { hr_role } : {}),
+    });
 export const fetchStoreDashboard = () => get("/api/store-purchase/dashboard");
 export const fetchStoreInventory = () => get("/api/store-purchase/inventory");
 export const fetchStockStatusList = () => get("/api/store-purchase/stock-status");
@@ -679,6 +684,21 @@ export const uploadWOSlabSignature = async (levelId, role, file) => {
 export const fetchStoreMaterialReceipts = () => get("/api/store-purchase/materials-received");
 export const fetchDailyWiseReportConfig = () => get("/api/store-purchase/reports/daily-wise-config");
 export const updateDailyWiseReportConfig = (data) => put("/api/store-purchase/reports/daily-wise-config", data);
+export const uploadDailyWiseSignature = async (designation, file) => {
+    const token = getToken();
+    const form = new FormData();
+    form.append("designation", designation);
+    form.append("file", file);
+    const res = await fetch(`${BASE}/api/store-purchase/reports/daily-wise-config/signature`, {
+        method: "POST",
+        headers: getHRHeaders(token),
+        body: form,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Signature upload failed");
+    return res.json();
+};
+export const deleteDailyWiseSignature = (designation) =>
+    del(`/api/store-purchase/reports/daily-wise-config/signature?designation=${encodeURIComponent(designation)}`);
 export const verifyDailyWiseReport = (reportDate) => post("/api/store-purchase/reports/daily-wise-verify", { report_date: reportDate });
 export const fetchStoreGroupWiseStockReport = (params = {}) => get("/api/store-purchase/reports/group-wise-stock", params);
 export const exportStoreGroupWiseStockExcel = async (params = {}) => {
@@ -1006,6 +1026,8 @@ export const fetchHREmployeeLeaveDetails = (employeeId, params = {}) =>
 export const adjustHREmployeeLeave = (body) => post("/api/hr/leave/adjust", body);
 export const manualEditHRLeaveBalance = (body) => post("/api/hr/leave/manual-edit", body);
 export const fetchHRAttendanceReport = (params = {}) => get("/api/hr/attendance/report", params);
+export const fetchHRAttendanceReportEmployeeDetails = (empId, params = {}) =>
+    get(`/api/hr/attendance/report/employee/${empId}`, params);
 export const exportHRAttendanceReportExcel = async (params = {}) => {
     const token = getToken();
     const qp = new URLSearchParams(
@@ -1116,6 +1138,10 @@ export const markHRSalaryPaid = (id, body) => post(`/api/hr/salary/${id}/mark-pa
 export const holdHRSalary = (id) => post(`/api/hr/salary/${id}/hold`);
 export const deleteHRSalary = (id) => del(`/api/hr/salary/${id}`);
 export const fetchHRSalarySlip = (id) => get(`/api/hr/salary/${id}/slip`);
+export const fetchHRCategories = () => get("/api/hr/categories");
+export const createHRCategory = (name) => post("/api/hr/categories", { name });
+export const updateHRCategory = (id, name) => put(`/api/hr/categories/${id}`, { name });
+export const deleteHRCategory = (id) => del(`/api/hr/categories/${id}`);
 export const uploadHRSalaryProof = async (salId, file) => {
     const token = getToken();
     const formData = new FormData();

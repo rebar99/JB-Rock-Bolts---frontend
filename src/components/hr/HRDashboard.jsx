@@ -56,18 +56,22 @@ const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-
 
 export default function HRDashboard() {
     const navigate = useNavigate();
-    const { user, applicationRole, activeHRDepartment } = useAuth();
-    const deptTitle = activeHRDepartment === "site" ? "Site Department" : "Head Office Department";
+    const { user, applicationRole } = useAuth();
+    const deptTitle = "HR Department";
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const today = new Date();
+    const [selectedDay, setSelectedDay] = useState(today.getDate());
     const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [detailType, setDetailType] = useState(null); // null | "present" | "leave"
     const [detailSearch, setDetailSearch] = useState("");
 
+    const daysInSelectedMonth = new Date(selectedYear, selectedMonth, 0).getDate();
+    const effectiveDay = selectedDay === 0 ? 0 : Math.min(selectedDay, daysInSelectedMonth);
+
     const { data: stats, isLoading } = useQuery({
-        queryKey: ["hr-dashboard", selectedMonth, selectedYear],
-        queryFn: () => fetchHRDashboard({ month: selectedMonth, year: selectedYear }),
+        queryKey: ["hr-dashboard", selectedMonth, selectedYear, effectiveDay],
+        queryFn: () => fetchHRDashboard({ month: selectedMonth, year: selectedYear, day: effectiveDay }),
         refetchInterval: 30000,
     });
 
@@ -77,7 +81,12 @@ export default function HRDashboard() {
     };
 
     const isCurrentMonth = selectedMonth === today.getMonth() + 1 && selectedYear === today.getFullYear();
+    const isTodaySelected = isCurrentMonth && effectiveDay === today.getDate();
+    const isDaySelected = effectiveDay > 0;
     const monthName = MONTH_NAMES[selectedMonth - 1];
+    const selectedDateLabel = isDaySelected
+        ? `${String(effectiveDay).padStart(2, "0")} ${monthName.slice(0, 3)} ${selectedYear}`
+        : `${monthName} ${selectedYear}`;
 
     return (
         <div className="space-y-6">
@@ -123,6 +132,23 @@ export default function HRDashboard() {
                     </div>
 
                     <select
+                        value={effectiveDay}
+                        onChange={(e) => setSelectedDay(Number(e.target.value))}
+                        className="h-8.5 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground focus:ring-1 focus:ring-primary"
+                        title="Select specific date or All Days"
+                    >
+                        <option value={0}>All Days ({monthName.slice(0, 3)})</option>
+                        {Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map((d) => {
+                            const isTodayOpt = isCurrentMonth && d === today.getDate();
+                            return (
+                                <option key={d} value={d}>
+                                    {String(d).padStart(2, "0")}{isTodayOpt ? " (Today)" : ""}
+                                </option>
+                            );
+                        })}
+                    </select>
+
+                    <select
                         value={selectedMonth}
                         onChange={(e) => setSelectedMonth(Number(e.target.value))}
                         className="h-8.5 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground focus:ring-1 focus:ring-primary"
@@ -146,36 +172,30 @@ export default function HRDashboard() {
                         ))}
                     </select>
 
-                    {!isCurrentMonth && (
+                    {!isTodaySelected && (
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => {
+                                setSelectedDay(today.getDate());
                                 setSelectedMonth(today.getMonth() + 1);
                                 setSelectedYear(today.getFullYear());
                             }}
                             className="h-8 text-xs text-primary hover:bg-primary/10"
                         >
-                            Reset to Current Month
+                            Reset to Today
                         </Button>
                     )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground mr-1">
-                        Viewing: <b className="text-foreground">{monthName} {selectedYear}</b>
+                        Viewing: <b className="text-foreground">{selectedDateLabel}</b>
                     </span>
-                    {stats?.is_attendance_closed ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 px-3 py-1 text-xs font-bold border border-emerald-300">
-                            <Lock className="h-3.5 w-3.5 text-emerald-600" />
-                            Attendance: Verified & Locked
-                        </span>
-                    ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 px-3 py-1 text-xs font-bold border border-amber-300">
-                            <Clock className="h-3.5 w-3.5 text-amber-600" />
-                            Attendance: Open for Marking
-                        </span>
-                    )}
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-3 py-1 text-xs font-bold border border-blue-300">
+                        <Clock className="h-3.5 w-3.5 text-blue-600" />
+                        Attendance: Auto-locks after 96 hrs
+                    </span>
                 </div>
             </div>
 
@@ -199,26 +219,25 @@ export default function HRDashboard() {
                 />
                 <StatCard
                     icon={CalendarCheck}
-                    label={isCurrentMonth ? "Present Today" : `Present in ${monthName}`}
-                    value={isLoading ? "—" : (isCurrentMonth ? (stats?.present_today ?? 0) : (stats?.employees_present_in_month ?? 0))}
-                    detail={isCurrentMonth ? "Staff present today (Click for details)" : `Staff present in ${monthName} (Click for details)`}
+                    label={isTodaySelected ? "Present Today" : isDaySelected ? `Present on ${selectedDateLabel}` : `Present in ${monthName}`}
+                    value={isLoading ? "—" : (isDaySelected ? (stats?.present_today ?? 0) : (stats?.employees_present_in_month ?? 0))}
+                    detail={isTodaySelected ? "Staff present today (Click for details)" : isDaySelected ? `Staff present on ${selectedDateLabel} (Click for details)` : `Staff present in ${monthName} (Click for details)`}
                     iconBg="bg-teal-50"
                     accent="text-teal-700"
                     onClick={() => { setDetailSearch(""); setDetailType("present"); }}
                 />
                 <StatCard
                     icon={CalendarX}
-                    label={isCurrentMonth ? "Leave / Absent Today" : `Leave / Absent in ${monthName}`}
-                    value={isLoading ? "—" : (isCurrentMonth ? (stats?.on_leave_today ?? 0) : (stats?.employees_on_leave_in_month ?? 0))}
-                    detail={isCurrentMonth ? "Staff on leave or absent today (Click for details)" : `Staff on leave or absent in ${monthName} (Click for details)`}
+                    label={isTodaySelected ? "Leave / Absent Today" : isDaySelected ? `Leave / Absent on ${selectedDateLabel}` : `Leave / Absent in ${monthName}`}
+                    value={isLoading ? "—" : (isDaySelected ? (stats?.on_leave_today ?? 0) : (stats?.employees_on_leave_in_month ?? 0))}
+                    detail={isTodaySelected ? "Staff on leave or absent today (Click for details)" : isDaySelected ? `Staff on leave or absent on ${selectedDateLabel} (Click for details)` : `Staff on leave or absent in ${monthName} (Click for details)`}
                     iconBg="bg-amber-50"
                     accent="text-amber-700"
                     onClick={() => { setDetailSearch(""); setDetailType("leave"); }}
                 />
             </section>
 
-            {/* Salary KPI Cards (Admin Only) */}
-            {isAdmin && (
+            {/* Salary KPI Cards */}
             <section className="grid gap-4 sm:grid-cols-3">
                 <StatCard
                     icon={IndianRupee}
@@ -245,7 +264,6 @@ export default function HRDashboard() {
                     accent="text-amber-700"
                 />
             </section>
-            )}
 
             {/* ─── Monthly Records & History ─── */}
             <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
@@ -353,12 +371,12 @@ export default function HRDashboard() {
                             {detailType === "present" ? (
                                 <>
                                     <CalendarCheck className="h-5 w-5 text-teal-600" />
-                                    {isCurrentMonth ? "Present Today" : `Present in ${monthName} ${selectedYear}`}
+                                    {isTodaySelected ? "Present Today" : isDaySelected ? `Present on ${selectedDateLabel}` : `Present in ${monthName} ${selectedYear}`}
                                 </>
                             ) : (
                                 <>
                                     <CalendarX className="h-5 w-5 text-amber-600" />
-                                    {isCurrentMonth ? "Leave / Absent Today" : `Leave / Absent in ${monthName} ${selectedYear}`}
+                                    {isTodaySelected ? "Leave / Absent Today" : isDaySelected ? `Leave / Absent on ${selectedDateLabel}` : `Leave / Absent in ${monthName} ${selectedYear}`}
                                 </>
                             )}
                         </DialogTitle>
@@ -423,7 +441,7 @@ export default function HRDashboard() {
                                                 <th className="p-2.5">Group Name</th>
                                                 <th className="p-2.5">Location</th>
                                                 <th className="p-2.5">Designation</th>
-                                                {isCurrentMonth ? (
+                                                {isDaySelected ? (
                                                     <th className="p-2.5 text-center">Status</th>
                                                 ) : detailType === "present" ? (
                                                     <>
@@ -459,7 +477,7 @@ export default function HRDashboard() {
                                                         <td className="p-2.5">{emp.group_name}</td>
                                                         <td className="p-2.5 text-muted-foreground">{emp.location}</td>
                                                         <td className="p-2.5 text-muted-foreground">{emp.designation}</td>
-                                                        {isCurrentMonth ? (
+                                                        {isDaySelected ? (
                                                             <td className="p-2.5 text-center font-semibold">{emp.status}</td>
                                                         ) : detailType === "present" ? (
                                                             <>

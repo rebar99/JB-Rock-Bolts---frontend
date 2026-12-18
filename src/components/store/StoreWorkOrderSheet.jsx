@@ -1,5 +1,6 @@
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
 import { resolveFileUrl } from "@/lib/api";
+import { amountInWords } from "@/components/store/PurchaseOrderSheet";
 
 export const formatNumber = value =>
     Number(value || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -126,17 +127,23 @@ export function printWorkOrder(wo) {
         <td><b>Address :</b> ${escapeHtml(wo.vendor_address || "—")}</td>
         <td><b>GST No. :</b> ${escapeHtml(wo.vendor_gst || "N/A")}</td>
       </tr>
+      <tr>
+        <td colspan="2"><b>Quotation Ref. :</b> ${escapeHtml(wo.quotation_ref || "—")}</td>
+      </tr>
     </table>
 
-    <div class="sec-hdr">2. HYDRA DETAILS</div>
+    <div class="sec-hdr">2. WORK DETAILS</div>
     <table>
       <tr>
-        <td style="width:50%"><b>Hydra Machine Capacity :</b> ${escapeHtml(wo.hydra_capacity || "—")}</td>
+        <td style="width:50%"><b>Project :</b> ${escapeHtml(wo.hydra_capacity || "—")}</td>
         <td style="width:50%"><b>Vehicle Registration No. :</b> ${escapeHtml(wo.vehicle_reg_no || "")}</td>
       </tr>
       <tr>
         <td><b>Operator Name :</b> ${escapeHtml(wo.operator_name || "—")}</td>
         <td><b>Work Location:</b> ${escapeHtml(wo.work_location || "—")}</td>
+      </tr>
+      <tr>
+        <td colspan="2"><b>Scope :</b> ${escapeHtml(wo.scope || "—")}</td>
       </tr>
       <tr>
         <td colspan="2" style="line-height:1.5">
@@ -169,6 +176,9 @@ export function printWorkOrder(wo) {
         <tr>
           <td colspan="4" style="font-weight:bold">Total Amount:</td>
           <td style="text-align:right;font-weight:bold">&#8377;${formatNumber(wo.total_amount)}</td>
+        </tr>
+        <tr>
+          <td colspan="5" style="font-size:11px;font-style:italic"><b>Amount in Words:</b> ${escapeHtml(amountInWords(wo.total_amount))} Only</td>
         </tr>
       </tbody>
     </table>
@@ -257,21 +267,24 @@ export default function StoreWorkOrderSheet({ order }) {
                 <div className="border-b border-slate-700 px-3 py-1">
                     <span className="font-semibold">Contact No. :</span> {order.vendor_contact || "—"}
                 </div>
-                <div className="sm:border-r border-slate-700 px-3 py-1">
+                <div className="border-b sm:border-r border-slate-700 px-3 py-1">
                     <span className="font-semibold">Address :</span> {order.vendor_address || "—"}
                 </div>
-                <div className="px-3 py-1">
+                <div className="border-b border-slate-700 px-3 py-1">
                     <span className="font-semibold">GST No. :</span> {order.vendor_gst || "N/A"}
+                </div>
+                <div className="sm:col-span-2 px-3 py-1">
+                    <span className="font-semibold">Quotation Ref. :</span> {order.quotation_ref || "—"}
                 </div>
             </div>
 
-            {/* 2. HYDRA DETAILS */}
+            {/* 2. WORK DETAILS */}
             <div className="bg-slate-700 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                2. HYDRA DETAILS
+                2. WORK DETAILS
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-700">
                 <div className="border-b sm:border-r border-slate-700 px-3 py-1">
-                    <span className="font-semibold">Hydra Machine Capacity :</span> {order.hydra_capacity || "—"}
+                    <span className="font-semibold">Project :</span> {order.hydra_capacity || "—"}
                 </div>
                 <div className="border-b border-slate-700 px-3 py-1">
                     <span className="font-semibold">Vehicle Registration No. :</span> {order.vehicle_reg_no || ""}
@@ -281,6 +294,9 @@ export default function StoreWorkOrderSheet({ order }) {
                 </div>
                 <div className="border-b border-slate-700 px-3 py-1">
                     <span className="font-semibold">Work Location:</span> {order.work_location || "—"}
+                </div>
+                <div className="sm:col-span-2 border-b border-slate-700 px-3 py-1">
+                    <span className="font-semibold">Scope :</span> {order.scope || "—"}
                 </div>
                 <div className="sm:col-span-2 px-3 py-1.5 space-y-0.5">
                     <div><span className="font-semibold">Work Start Date:</span> {formatDate(order.work_start_date)}</div>
@@ -342,6 +358,11 @@ export default function StoreWorkOrderSheet({ order }) {
                     <tr className="font-bold bg-slate-50">
                         <td colSpan={4} className="border-b border-r border-slate-700 px-2 py-1">Total Amount:</td>
                         <td className="border-b border-slate-700 px-2 py-1 text-right">₹{formatNumber(order.total_amount)}</td>
+                    </tr>
+                    <tr>
+                        <td colSpan={5} className="border-b border-slate-700 px-2 py-1 text-[11px] italic">
+                            <span className="font-bold not-italic">Amount in Words:</span> {amountInWords(order.total_amount)} Only
+                        </td>
                     </tr>
                 </tbody>
             </table>

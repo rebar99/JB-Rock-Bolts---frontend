@@ -4,16 +4,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     Download,
     RefreshCw,
     Search,
     BarChart3,
     Filter,
+    Eye,
+    CalendarDays,
+    Clock,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
     fetchHRAttendanceReport,
+    fetchHRAttendanceReportEmployeeDetails,
     exportHRAttendanceReportExcel,
     fetchHRGroups,
     fetchHRLocations,
@@ -62,6 +67,28 @@ export default function HRAttendanceReportPage() {
     const [selectedStatusFilters, setSelectedStatusFilters] = useState([]);
     const [filterMenuOpen, setFilterMenuOpen] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const [viewEmp, setViewEmp] = useState(null);
+    const [detailYear, setDetailYear] = useState(now.getFullYear());
+    const [detailMonthFilter, setDetailMonthFilter] = useState("ALL");
+    const [detailStatusFilter, setDetailStatusFilter] = useState("ALL");
+
+    const openEmployeeDetails = (row, statusFilter = "ALL") => {
+        setDetailYear(year);
+        setDetailMonthFilter("ALL");
+        setDetailStatusFilter(statusFilter);
+        setViewEmp(row);
+    };
+
+    const { data: empDetailData, isLoading: empDetailLoading } = useQuery({
+        queryKey: ["hr-attendance-report-emp", viewEmp?.employee_id, detailYear, detailMonthFilter],
+        queryFn: () =>
+            fetchHRAttendanceReportEmployeeDetails(viewEmp.employee_id, {
+                mode: detailMonthFilter === "ALL" ? "year" : "month",
+                year: detailYear,
+                month: detailMonthFilter === "ALL" ? undefined : Number(detailMonthFilter),
+            }),
+        enabled: !!viewEmp?.employee_id,
+    });
 
     const { data: rawGroups = [] } = useQuery({
         queryKey: ["hr-groups"],
@@ -355,10 +382,10 @@ export default function HRAttendanceReportPage() {
             {/* Attendance Summary Table */}
             <div className="overflow-auto rounded-xl border border-border bg-card max-h-[calc(100vh-280px)]">
                 <table className="w-full text-xs border-collapse">
-                    <thead className="sticky top-0 bg-muted z-10 border-b border-border text-[11px]">
+                    <thead className="sticky top-0 bg-muted z-20 border-b border-border text-[11px]">
                         <tr>
-                            <th className="p-2.5 text-left font-bold whitespace-nowrap">S.No.</th>
-                            <th className="p-2.5 text-left font-bold whitespace-nowrap">Employee Name</th>
+                            <th className="sticky left-0 top-0 z-30 bg-muted p-2.5 text-left font-bold whitespace-nowrap w-[56px] min-w-[56px]">S.No.</th>
+                            <th className="sticky left-[56px] top-0 z-30 bg-muted p-2.5 text-left font-bold whitespace-nowrap border-r border-border shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">Employee Name</th>
                             <th className="p-2.5 text-left font-bold whitespace-nowrap">Employee Code</th>
                             <th className="p-2.5 text-left font-bold whitespace-nowrap">Designation</th>
                             <th className="p-2.5 text-left font-bold whitespace-nowrap">Group</th>
@@ -377,18 +404,19 @@ export default function HRAttendanceReportPage() {
                             <th className="p-2.5 text-right font-bold whitespace-nowrap bg-slate-200/70 dark:bg-slate-800">Total Present</th>
                             <th className="p-2.5 text-right font-bold whitespace-nowrap bg-slate-200/70 dark:bg-slate-800">Out Of</th>
                             <th className="p-2.5 text-right font-bold whitespace-nowrap bg-slate-200/70 dark:bg-slate-800">Percentage</th>
+                            <th className="p-2.5 text-center font-bold whitespace-nowrap bg-slate-200/70 dark:bg-slate-800">Action</th>
                         </tr>
                     </thead>
                     <tbody>
                         {isLoading ? (
                             <tr>
-                                <td colSpan={20} className="p-8 text-center text-muted-foreground">
+                                <td colSpan={21} className="p-8 text-center text-muted-foreground">
                                     Loading attendance report for {periodText}...
                                 </td>
                             </tr>
                         ) : employees.length === 0 ? (
                             <tr>
-                                <td colSpan={20} className="p-8 text-center text-muted-foreground">
+                                <td colSpan={21} className="p-8 text-center text-muted-foreground">
                                     No employees found matching filters.
                                 </td>
                             </tr>
@@ -396,27 +424,62 @@ export default function HRAttendanceReportPage() {
                             employees.map((row) => (
                                 <tr
                                     key={row.employee_id}
-                                    className="border-b border-border/60 hover:bg-muted/40 transition-colors"
+                                    onClick={() => openEmployeeDetails(row, "ALL")}
+                                    className="group border-b border-border/60 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors cursor-pointer"
+                                    title="Click to view year-wise attendance details"
                                 >
-                                    <td className="p-2.5 text-muted-foreground">{row.s_no}</td>
-                                    <td className="p-2.5 font-semibold whitespace-nowrap">{row.employee_name}</td>
-                                    <td className="p-2.5 font-mono text-[11px] whitespace-nowrap">{row.employee_code}</td>
-                                    <td className="p-2.5 whitespace-nowrap">{row.designation || "—"}</td>
-                                    <td className="p-2.5 whitespace-nowrap">{row.group_name || "—"}</td>
-                                    <td className="p-2.5 whitespace-nowrap">{row.location || "—"}</td>
-                                    <td className="p-2.5 text-right tabular-nums font-semibold text-emerald-700">{row.present}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-teal-700">{row.tr}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-blue-700">{row.pl}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-indigo-700">{row.ccl}</td>
-                                    <td className="p-2.5 text-right tabular-nums">{row.wo}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-cyan-700">{row.cl}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-purple-700">{row.hol}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-red-600">{row.a}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-amber-700">{row.h}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-rose-600">{row.ul}</td>
-                                    <td className="p-2.5 text-right tabular-nums font-semibold text-amber-800">{row.ot_hours || 0}</td>
-                                    <td className="p-2.5 text-right tabular-nums font-extrabold bg-muted/40">{row.total_present}</td>
-                                    <td className="p-2.5 text-right tabular-nums text-muted-foreground bg-muted/40">{row.out_of}</td>
+                                    <td className="sticky left-0 z-10 bg-card group-hover:bg-blue-50 dark:group-hover:bg-slate-900 p-2.5 text-muted-foreground w-[56px] min-w-[56px] transition-colors">{row.s_no}</td>
+                                    <td className="sticky left-[56px] z-10 bg-card group-hover:bg-blue-50 dark:group-hover:bg-slate-900 p-2.5 font-semibold whitespace-nowrap text-blue-700 dark:text-blue-400 hover:underline border-r border-border shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)] transition-colors">{row.employee_name}</td>
+                                    <td className="p-2.5 font-mono text-[11px] whitespace-nowrap text-blue-700 dark:text-blue-400 hover:underline">{row.employee_code}</td>
+                                    <td className="p-2.5 whitespace-nowrap hover:underline">{row.designation || "—"}</td>
+                                    <td className="p-2.5 whitespace-nowrap hover:underline">{row.group_name || "—"}</td>
+                                    <td className="p-2.5 whitespace-nowrap hover:underline">{row.location || "—"}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "P"); }}
+                                        className="p-2.5 text-right tabular-nums font-semibold text-emerald-700 hover:underline"
+                                    >{row.present}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "TR"); }}
+                                        className="p-2.5 text-right tabular-nums text-teal-700 hover:underline"
+                                    >{row.tr}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "PL"); }}
+                                        className="p-2.5 text-right tabular-nums text-blue-700 hover:underline"
+                                    >{row.pl}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "CCL"); }}
+                                        className="p-2.5 text-right tabular-nums text-indigo-700 hover:underline"
+                                    >{row.ccl}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "WO"); }}
+                                        className="p-2.5 text-right tabular-nums hover:underline"
+                                    >{row.wo}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "CL"); }}
+                                        className="p-2.5 text-right tabular-nums text-cyan-700 hover:underline"
+                                    >{row.cl}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "HOL"); }}
+                                        className="p-2.5 text-right tabular-nums text-purple-700 hover:underline"
+                                    >{row.hol}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "A"); }}
+                                        className="p-2.5 text-right tabular-nums text-red-600 hover:underline"
+                                    >{row.a}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "HALF"); }}
+                                        className="p-2.5 text-right tabular-nums text-amber-700 hover:underline"
+                                    >{row.h}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "UL"); }}
+                                        className="p-2.5 text-right tabular-nums text-rose-600 hover:underline"
+                                    >{row.ul}</td>
+                                    <td
+                                        onClick={(e) => { e.stopPropagation(); openEmployeeDetails(row, "OT"); }}
+                                        className="p-2.5 text-right tabular-nums font-semibold text-amber-800 hover:underline"
+                                    >{row.ot_hours || 0}</td>
+                                    <td className="p-2.5 text-right tabular-nums font-extrabold bg-muted/40 hover:underline">{row.total_present}</td>
+                                    <td className="p-2.5 text-right tabular-nums text-muted-foreground bg-muted/40 hover:underline">{row.out_of}</td>
                                     <td className="p-2.5 text-right tabular-nums bg-muted/40">
                                         <Badge
                                             variant="outline"
@@ -431,12 +494,321 @@ export default function HRAttendanceReportPage() {
                                             {row.percentage}%
                                         </Badge>
                                     </td>
+                                    <td className="p-2.5 text-center bg-muted/40" onClick={(e) => e.stopPropagation()}>
+                                        <Button
+                                            type="button"
+                                            size="icon"
+                                            variant="ghost"
+                                            onClick={() => openEmployeeDetails(row, "ALL")}
+                                            className="h-7 w-7 text-muted-foreground hover:text-blue-600 hover:bg-blue-50"
+                                            title="View Employee Day-wise Details"
+                                        >
+                                            <Eye className="h-4 w-4" />
+                                        </Button>
+                                    </td>
                                 </tr>
                             ))
                         )}
                     </tbody>
                 </table>
             </div>
+
+            {/* Employee Day-wise Attendance Detail Modal (Year-wise) */}
+            <Dialog open={!!viewEmp} onOpenChange={(open) => !open && setViewEmp(null)}>
+                <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col">
+                    <DialogHeader>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                            <div>
+                                <DialogTitle className="flex items-center gap-2 text-base">
+                                    <CalendarDays className="h-5 w-5 text-blue-600" />
+                                    <span>
+                                        {viewEmp?.employee_name} ({viewEmp?.employee_code}) — Year {detailYear} Attendance Details
+                                    </span>
+                                </DialogTitle>
+                                <DialogDescription className="text-xs mt-1">
+                                    Complete year-wise employee summary and date-wise attendance, leave, half-day, and overtime breakdown.
+                                </DialogDescription>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <select
+                                    value={detailYear}
+                                    onChange={(e) => {
+                                        setDetailYear(Number(e.target.value));
+                                        setDetailMonthFilter("ALL");
+                                    }}
+                                    className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-semibold"
+                                >
+                                    {YEAR_OPTIONS.map((y) => (
+                                        <option key={y} value={y}>
+                                            Year {y}
+                                        </option>
+                                    ))}
+                                </select>
+                                <select
+                                    value={detailMonthFilter}
+                                    onChange={(e) => setDetailMonthFilter(e.target.value)}
+                                    className="h-8 rounded-md border border-input bg-background px-2.5 text-xs font-semibold"
+                                >
+                                    <option value="ALL">All Months</option>
+                                    {MONTH_OPTIONS.map((m) => (
+                                        <option key={m.value} value={String(m.value)}>
+                                            {m.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    </DialogHeader>
+
+                    {empDetailLoading ? (
+                        <div className="py-10 text-center text-xs text-muted-foreground">
+                            Loading year-wise attendance details...
+                        </div>
+                    ) : (() => {
+                        const sum = empDetailData?.summary || viewEmp || {};
+                        const allRecs = empDetailData?.records || [];
+                        const monthRecs = detailMonthFilter === "ALL"
+                            ? allRecs
+                            : allRecs.filter((r) => (new Date(r.date).getMonth() + 1) === Number(detailMonthFilter));
+                        const filterTabs = [
+                            ["ALL", `All Days (${monthRecs.length})`],
+                            ["P", "Present"],
+                            ["A", "Absent"],
+                            ["PL", "Paid Leave"],
+                            ["UL", "Unpaid Leave"],
+                            ["HALF", "Half Day"],
+                            ["CCL", "Casual Leave"],
+                            ["CL", "Comp. Leave"],
+                            ["TR", "Travel"],
+                            ["WO", "Weekly Off"],
+                            ["HOL", "Holiday"],
+                            ["OT", "Overtime"],
+                        ];
+                        const filteredRecs = monthRecs.filter((r) => {
+                            if (detailStatusFilter === "ALL") return true;
+                            if (detailStatusFilter === "PL") {
+                                return ["PL", "HD", "HP"].includes(r.status);
+                            }
+                            if (detailStatusFilter === "P") {
+                                return r.status === "P" || ["HD", "HP"].includes(r.status) || (["PL", "CCL"].includes(r.status) && Number(r.leave_duration) === 0.5);
+                            }
+                            if (detailStatusFilter === "HALF") {
+                                return r.status === "H";
+                            }
+                            if (detailStatusFilter === "OT") return Number(r.ot_hours || 0) > 0;
+                            return r.status === detailStatusFilter;
+                        });
+
+                        return (
+                            <div className="space-y-4 overflow-y-auto pr-1">
+                                {/* Employee Info */}
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-lg border bg-muted/30 p-3 text-xs">
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Category</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.category || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Designation</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.designation || viewEmp?.designation || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Group</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.group_name || viewEmp?.group_name || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Location</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.location || viewEmp?.location || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Mobile</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.mobile || "—"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Joining Date</span>
+                                        <span className="font-semibold">
+                                            {empDetailData?.employee?.date_of_joining
+                                                ? new Date(empDetailData.employee.date_of_joining).toLocaleDateString("en-IN")
+                                                : "—"}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">Weekly Off</span>
+                                        <span className="font-semibold">{empDetailData?.employee?.weekly_off_day || "Sunday"}</span>
+                                    </div>
+                                    <div>
+                                        <span className="text-[10px] uppercase text-muted-foreground block">
+                                            {detailMonthFilter === "ALL" ? "Year Total Present / %" : "Month Total Present / %"}
+                                        </span>
+                                        <span className="font-bold text-blue-700">
+                                            {sum.total_present ?? 0} / {sum.out_of ?? 0} ({sum.percentage ?? 0}%)
+                                        </span>
+                                    </div>
+                                </div>
+
+                                {/* Summary Counts (Year-wise) */}
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs">
+                                    {[
+                                        ["Present (P)", sum.present ?? 0, "bg-emerald-50 text-emerald-800 border-emerald-200"],
+                                        ["Absent (A)", sum.a ?? 0, "bg-red-50 text-red-700 border-red-200"],
+                                        ["Paid Leave (PL)", sum.pl ?? 0, "bg-blue-50 text-blue-800 border-blue-200"],
+                                        ["Unpaid Leave (UL)", sum.ul ?? 0, "bg-rose-50 text-rose-700 border-rose-200"],
+                                        ["Half Day (H)", sum.h ?? 0, "bg-amber-50 text-amber-800 border-amber-200"],
+                                        ["Casual Leave (CCL)", sum.ccl ?? 0, "bg-indigo-50 text-indigo-800 border-indigo-200"],
+                                        ["Travel (TR)", sum.tr ?? 0, "bg-teal-50 text-teal-800 border-teal-200"],
+                                        ["Weekly Off (WO)", sum.wo ?? 0, "bg-slate-50 text-slate-700 border-slate-200"],
+                                        ["Comp. Leave (CL)", sum.cl ?? 0, "bg-cyan-50 text-cyan-800 border-cyan-200"],
+                                        ["Holiday (HOL)", sum.hol ?? 0, "bg-purple-50 text-purple-800 border-purple-200"],
+                                        ["Overtime (OT)", `${sum.ot_hours ?? 0} hrs`, "bg-amber-100/70 text-amber-900 border-amber-300"],
+                                        ["Total Present", `${sum.total_present ?? 0} / ${sum.out_of ?? 0}`, "bg-slate-100 text-slate-900 border-slate-300"],
+                                    ].map(([lbl, val, cls]) => (
+                                        <div key={lbl} className={`rounded-lg border px-2.5 py-1.5 ${cls}`}>
+                                            <div className="text-[10px] font-semibold opacity-80">{lbl}</div>
+                                            <div className="text-sm font-bold tabular-nums">{val}</div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                {/* Leave Balance (Paid Leave & Casual Leave Remaining) */}
+                                {empDetailData?.leave_balance && (() => {
+                                    const plBal = empDetailData.leave_balance.paid_leave || {};
+                                    const cclBal = empDetailData.leave_balance.casual_leave || {};
+                                    const plRem = Number(plBal.available_balance ?? 0);
+                                    const cclRem = Number(cclBal.remaining_balance ?? 0);
+                                    const plUsed = Number(plBal.total_used ?? 0);
+                                    const cclUsed = Number(cclBal.total_used ?? 0);
+                                    const plTotal = Math.round((plRem + plUsed) * 100) / 100;
+                                    const cclTotal = Math.round((cclRem + cclUsed) * 100) / 100;
+                                    const totalRem = Math.round((plRem + cclRem) * 100) / 100;
+                                    const totalUsed = Math.round((plUsed + cclUsed) * 100) / 100;
+                                    return (
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                            <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-blue-900">
+                                                <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                                                    Paid Leave (PL) Remaining
+                                                </div>
+                                                <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                                                    <span className="text-base font-extrabold tabular-nums">{plRem}</span>
+                                                    <span className="text-[11px] text-blue-700/80">
+                                                        Total: {plTotal} • Used: {plUsed}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-indigo-900">
+                                                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                                                    Casual Leave (CCL) Remaining
+                                                </div>
+                                                <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                                                    <span className="text-base font-extrabold tabular-nums">{cclRem}</span>
+                                                    <span className="text-[11px] text-indigo-700/80">
+                                                        Total: {cclTotal} • Used: {cclUsed}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-emerald-900">
+                                                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                                                    Total Leave Balance (PL + CCL)
+                                                </div>
+                                                <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                                                    <span className="text-base font-extrabold tabular-nums">{totalRem}</span>
+                                                    <span className="text-[11px] text-emerald-700/80">
+                                                        Used: {totalUsed} • {detailMonthFilter === "ALL" ? `Year ${detailYear}` : `${MONTH_OPTIONS.find((m) => String(m.value) === detailMonthFilter)?.label || ""} ${detailYear}`}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+
+                                {/* Day-wise Filter Tabs */}
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {filterTabs.map(([k, label]) => (
+                                            <button
+                                                key={k}
+                                                type="button"
+                                                onClick={() => setDetailStatusFilter(k)}
+                                                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                                    detailStatusFilter === k
+                                                        ? "bg-[#183260] text-white border-[#183260]"
+                                                        : "bg-background text-muted-foreground border-border hover:text-foreground"
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <div className="max-h-72 overflow-y-auto rounded-lg border">
+                                        <table className="w-full text-xs border-collapse">
+                                            <thead className="sticky top-0 bg-muted border-b text-[11px]">
+                                                <tr>
+                                                    <th className="p-2 text-left">S.No</th>
+                                                    <th className="p-2 text-left">Date</th>
+                                                    <th className="p-2 text-left">Day</th>
+                                                    <th className="p-2 text-left">Status</th>
+                                                    <th className="p-2 text-left">Leave / Duration</th>
+                                                    <th className="p-2 text-left">Overtime (OT)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y">
+                                                {filteredRecs.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                                                            No records found for this filter.
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    filteredRecs.map((rec, i) => (
+                                                        <tr key={rec.date} className="hover:bg-muted/30">
+                                                            <td className="p-2 text-muted-foreground">{i + 1}</td>
+                                                            <td className="p-2 font-mono font-semibold">
+                                                                {new Date(rec.date).toLocaleDateString("en-IN", {
+                                                                    day: "2-digit",
+                                                                    month: "short",
+                                                                    year: "numeric",
+                                                                })}
+                                                            </td>
+                                                            <td className="p-2 text-muted-foreground">{rec.day}</td>
+                                                            <td className="p-2">
+                                                                <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                                                    rec.status === "P" ? "bg-emerald-100 text-emerald-800" :
+                                                                    rec.status === "A" ? "bg-red-100 text-red-700" :
+                                                                    ["PL", "HD", "HP"].includes(rec.status) ? "bg-blue-100 text-blue-800" :
+                                                                    rec.status === "UL" ? "bg-rose-100 text-rose-700" :
+                                                                    rec.status === "H" ? "bg-amber-100 text-amber-800" :
+                                                                    rec.status === "TR" ? "bg-teal-100 text-teal-800" :
+                                                                    rec.status === "WO" ? "bg-slate-100 text-slate-700" :
+                                                                    rec.status === "HOL" ? "bg-purple-100 text-purple-800" :
+                                                                    "bg-indigo-100 text-indigo-800"
+                                                                }`}>
+                                                                    {rec.status} — {rec.status_label}
+                                                                </span>
+                                                            </td>
+                                                            <td className="p-2 text-muted-foreground">
+                                                                {rec.leave_duration != null
+                                                                    ? (Number(rec.leave_duration) === 0.5 ? "Half Day (0.5)" : "Full Day (1.0)")
+                                                                    : (rec.status === "H" || rec.status === "HD" || rec.status === "HP" ? "Half Day (0.5)" : "—")}
+                                                            </td>
+                                                            <td className="p-2">
+                                                                {rec.ot_hours > 0 ? (
+                                                                    <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                                                                        <Clock className="h-3 w-3" />
+                                                                        {rec.ot_hours} hrs{rec.ot_remarks ? ` (${rec.ot_remarks})` : ""}
+                                                                    </span>
+                                                                ) : "—"}
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

@@ -212,9 +212,9 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                         </h3>
                         <p className="text-muted-foreground mt-2 max-w-[320px]">
                             {isHR
-                                ? "Download a complete JSON backup of HR Department data. Includes all Employee profiles, Attendance records, Attendance Closures, Salary configurations, Salaries, and Salary Audits."
+                                ? "Download a complete JSON backup of HR Department data. Includes Employee Categories, Groups, Locations, Employee profiles, Attendance records, Tracked Employees, Attendance Closures, Leave Accounts & Transactions, Salary configurations, Salaries, and Salary Audits."
                                 : isStore
-                                ? "Download a complete JSON backup of Store Purchase data. Includes all Purchase Orders, Materials Received, Stock Operations, Vendors, and Store Items."
+                                ? "Download a complete JSON backup of Store Purchase data. Includes all Purchase Orders, Work Orders, Approvals, Materials Received, Stock Operations, Vendors, Store Items, and Report Verification settings."
                                 : "Download a complete JSON backup of Marketing & Sales. Includes all Purchase Orders, Work Orders, Sales, Line Items, Dispatches, and Credit Notes."}
                         </p>
                     </div>

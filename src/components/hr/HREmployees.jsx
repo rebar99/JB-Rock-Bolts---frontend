@@ -190,7 +190,8 @@ const ActivityEntry = ({ label, by, at, color = "primary", remark }) => {
 
 export default function HREmployees() {
     const queryClient = useQueryClient();
-    const { user, applicationRole } = useAuth();
+    const { user, applicationRole, activeHRDepartment } = useAuth();
+    const isAllEmployees = activeHRDepartment === "all";
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const [groupManageOpen, setGroupManageOpen] = useState(false);
     const [locationManageOpen, setLocationManageOpen] = useState(false);
@@ -668,6 +669,7 @@ export default function HREmployees() {
             toast.success(`Employee ${deactivateModalEmployee.name} has been marked Inactive (${deactivateDate}).`);
             queryClient.invalidateQueries({ queryKey: ["hr-employees"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-categories"] });
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
             setDeactivateModalEmployee(null);
         } catch (err) {
@@ -685,6 +687,7 @@ export default function HREmployees() {
             toast.success(`Employee ${emp.name} is now Active.`);
             queryClient.invalidateQueries({ queryKey: ["hr-employees"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-categories"] });
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
         } catch (err) {
             toast.error(err.message || "Failed to activate employee");
@@ -700,6 +703,7 @@ export default function HREmployees() {
             toast.success(`Employee ${deleteConfirmEmployee.name} (${deleteConfirmEmployee.employee_code}) has been permanently deleted.`);
             queryClient.invalidateQueries({ queryKey: ["hr-employees"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-categories"] });
             queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
             setDeleteConfirmEmployee(null);
         } catch (err) {
@@ -767,6 +771,7 @@ export default function HREmployees() {
             setFormModalOpen(false);
             queryClient.invalidateQueries({ queryKey: ["hr-employees"] });
             queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-categories"] });
             queryClient.invalidateQueries({ queryKey: ["hr-meta-designations"] });
             queryClient.invalidateQueries({ queryKey: ["hr-meta-locations"] });
         } catch (err) {
@@ -784,7 +789,12 @@ export default function HREmployees() {
             {/* Header: Title and Add Button - Store / Marketing style */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b pb-3.5">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-foreground">Employee Details</h1>
+                    <div className="flex items-center gap-2.5">
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">Employee Details</h1>
+                        <span className="inline-flex items-center rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2.5 py-0.5 text-xs font-bold tabular-nums">
+                            {processedEmployees.length} {processedEmployees.length === 1 ? "Employee" : "Employees"}
+                        </span>
+                    </div>
                     <p className="text-xs text-muted-foreground mt-0.5">
                         Manage registered staff profiles, personal info, qualifications, and banking documents.
                     </p>
@@ -802,35 +812,39 @@ export default function HREmployees() {
                             Reset
                         </Button>
                     )}
-                    <Button
-                        onClick={handleSaveArrangement}
-                        disabled={!isOrderDirty || savingOrder}
-                        className={cn(
-                            "font-semibold text-xs shadow-sm transition",
-                            isOrderDirty
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse"
-                                : "bg-muted text-muted-foreground hover:bg-muted"
-                        )}
-                    >
-                        {savingOrder ? (
-                            <>
-                                <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent animate-spin rounded-full mr-1.5" />
-                                Saving...
-                            </>
-                        ) : (
-                            <>
-                                <Save className="mr-1.5 h-4 w-4" />
-                                Save Arrangement
-                            </>
-                        )}
-                    </Button>
-                    <Button
-                        onClick={handleOpenAdd}
-                        className="bg-[#183260] hover:bg-[#122548] text-white shadow-sm font-semibold"
-                    >
-                        <UserPlus className="mr-2 h-4 w-4" />
-                        Add Employee
-                    </Button>
+                    {!isAllEmployees && (
+                        <>
+                            <Button
+                                onClick={handleSaveArrangement}
+                                disabled={!isOrderDirty || savingOrder}
+                                className={cn(
+                                    "font-semibold text-xs shadow-sm transition",
+                                    isOrderDirty
+                                        ? "bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse"
+                                        : "bg-muted text-muted-foreground hover:bg-muted"
+                                )}
+                            >
+                                {savingOrder ? (
+                                    <>
+                                        <div className="h-3.5 w-3.5 border-2 border-white border-t-transparent animate-spin rounded-full mr-1.5" />
+                                        Saving...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Save className="mr-1.5 h-4 w-4" />
+                                        Save Arrangement
+                                    </>
+                                )}
+                            </Button>
+                            <Button
+                                onClick={handleOpenAdd}
+                                className="bg-[#183260] hover:bg-[#122548] text-white shadow-sm font-semibold"
+                            >
+                                <UserPlus className="mr-2 h-4 w-4" />
+                                Add Employee
+                            </Button>
+                        </>
+                    )}
                 </div>
             </div>
 
@@ -1270,15 +1284,17 @@ export default function HREmployees() {
                                                 >
                                                     <Eye className="h-3.5 w-3.5" />
                                                 </Button>
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    onClick={() => handleOpenEdit(emp)}
-                                                    className="h-7 w-7 text-muted-foreground hover:text-[#183260] hover:bg-blue-50"
-                                                    title="Edit Details"
-                                                >
-                                                    <Edit className="h-3.5 w-3.5" />
-                                                </Button>
+                                                {!isAllEmployees && (
+                                                    <Button
+                                                        size="icon"
+                                                        variant="ghost"
+                                                        onClick={() => handleOpenEdit(emp)}
+                                                        className="h-7 w-7 text-muted-foreground hover:text-[#183260] hover:bg-blue-50"
+                                                        title="Edit Details"
+                                                    >
+                                                        <Edit className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                )}
                                                 <Button
                                                     size="icon"
                                                     variant="ghost"
@@ -1288,29 +1304,33 @@ export default function HREmployees() {
                                                 >
                                                     <Download className="h-3.5 w-3.5" />
                                                 </Button>
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    onClick={() => handleToggleClick(emp)}
-                                                    className={cn(
-                                                        "h-7 w-7",
-                                                        emp.is_active
-                                                            ? "text-muted-foreground hover:text-amber-600 hover:bg-amber-50"
-                                                            : "text-muted-foreground hover:text-emerald-600 hover:bg-emerald-50"
-                                                    )}
-                                                    title={emp.is_active ? "Deactivate Employee" : "Activate Employee"}
-                                                >
-                                                    <Power className="h-3.5 w-3.5" />
-                                                </Button>
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    onClick={() => setDeleteConfirmEmployee(emp)}
-                                                    className="h-7 w-7 text-muted-foreground hover:text-red-600 hover:bg-red-50"
-                                                    title="Delete Employee"
-                                                >
-                                                    <Trash2 className="h-3.5 w-3.5 text-red-500 hover:text-red-700" />
-                                                </Button>
+                                                {!isAllEmployees && (
+                                                    <>
+                                                        <Button
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            onClick={() => handleToggleClick(emp)}
+                                                            className={cn(
+                                                                "h-7 w-7",
+                                                                emp.is_active
+                                                                    ? "text-muted-foreground hover:text-amber-600 hover:bg-amber-50"
+                                                                    : "text-muted-foreground hover:text-emerald-600 hover:bg-emerald-50"
+                                                            )}
+                                                            title={emp.is_active ? "Deactivate Employee" : "Activate Employee"}
+                                                        >
+                                                            <Power className="h-3.5 w-3.5" />
+                                                        </Button>
+                                                        <Button
+                                                            size="icon"
+                                                            variant="ghost"
+                                                            onClick={() => setDeleteConfirmEmployee(emp)}
+                                                            className="h-7 w-7 text-muted-foreground hover:text-red-600 hover:bg-red-50"
+                                                            title="Delete Employee"
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5 text-red-500 hover:text-red-700" />
+                                                        </Button>
+                                                    </>
+                                                )}
                                             </div>
                                         </td>
                                     </tr>
