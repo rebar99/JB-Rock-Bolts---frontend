@@ -580,6 +580,9 @@ const handleResizeStart = useCallback((colKey, e) => {
                         ${cloned.outerHTML}
                     </div>
                     <script>
+                        window.onafterprint = function () {
+                            window.close();
+                        };
                         window.addEventListener("load", function () {
                             var imgs = Array.from(document.images);
                             Promise.all(imgs.map(function (img) {
@@ -2187,6 +2190,41 @@ const handleResizeStart = useCallback((colKey, e) => {
                                     )}
                                 </div>
                             </div>
+
+                            {/* Payment / Bank Transfer Details */}
+                            {(slipData.payment_mode || slipData.transaction_ref || slipData.remarks) && (
+                                <div className="rounded-lg border bg-muted/30 p-3 text-[11px] space-y-2">
+                                    <div className="font-bold text-xs uppercase tracking-wider text-slate-700 border-b pb-1">
+                                        Payment &amp; Bank Transfer Details
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        {slipData.payment_date && (
+                                            <div>
+                                                <span className="text-muted-foreground font-semibold">Payment Date: </span>
+                                                <span className="font-medium text-foreground">{slipData.payment_date}</span>
+                                            </div>
+                                        )}
+                                        {slipData.payment_mode && (
+                                            <div>
+                                                <span className="text-muted-foreground font-semibold">Payment Mode: </span>
+                                                <span className="font-medium text-foreground">{slipData.payment_mode}</span>
+                                            </div>
+                                        )}
+                                        {slipData.transaction_ref && (
+                                            <div>
+                                                <span className="text-muted-foreground font-semibold">Transaction Ref / UTR: </span>
+                                                <span className="font-mono font-semibold text-foreground">{slipData.transaction_ref}</span>
+                                            </div>
+                                        )}
+                                        {slipData.remarks && (
+                                            <div>
+                                                <span className="text-muted-foreground font-semibold">Remarks: </span>
+                                                <span className="font-medium text-foreground">{slipData.remarks}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
 
                         </div>
 
