@@ -554,7 +554,8 @@ function HRDepartmentAccessTab() {
         ];
 
     const catMutation = useMutation({
-        mutationFn: ({ id, categories: cats, hr_role }) => updateHRCategoryAccess(id, cats, hr_role),
+        mutationFn: ({ id, categories: cats, hr_role, hr_can_manage_masters }) =>
+            updateHRCategoryAccess(id, cats, hr_role, hr_can_manage_masters),
         onSuccess: (updated) => {
             qc.invalidateQueries({ queryKey: ["application-access-users"] });
             toast.success(`${updated?.name || "User"} HR permissions updated.`);
@@ -594,6 +595,17 @@ function HRDepartmentAccessTab() {
         catMutation.mutate({ id: user.id, categories: current, hr_role: nextRole });
     };
 
+    const toggleManageMasters = (user) => {
+        const current = Array.isArray(user.hr_category_access) && user.hr_category_access.length > 0
+            ? user.hr_category_access
+            : [user.hr_department_access === "site" ? "site" : "head_office"];
+        catMutation.mutate({
+            id: user.id,
+            categories: current,
+            hr_can_manage_masters: !user.hr_can_manage_masters,
+        });
+    };
+
     return (
         <div className="space-y-4">
             <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-blue-950">
@@ -610,11 +622,12 @@ function HRDepartmentAccessTab() {
                             <th className="p-3 text-left">User</th>
                             <th className="p-3 text-left">HR Role</th>
                             <th className="p-3 text-left">Assigned HR Employee Categories</th>
+                            <th className="p-3 text-center">+ Manage (Group / Location)</th>
                         </tr>
                     </thead>
                     <tbody>
                         {isLoading ? (
-                            <tr><td className="p-4" colSpan="3">Loading…</td></tr>
+                            <tr><td className="p-4" colSpan="4">Loading…</td></tr>
                         ) : users.map((user) => {
                             const hrRole = user.is_super_admin ? "super_admin" : (user.application_access?.hr || "none");
                             const currentCats = user.is_super_admin
@@ -690,6 +703,24 @@ function HRDepartmentAccessTab() {
                                                     );
                                                 })}
                                             </div>
+                                        )}
+                                    </td>
+                                    <td className="p-3 text-center">
+                                        {user.is_super_admin ? (
+                                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                                                Always
+                                            </span>
+                                        ) : (
+                                            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none text-xs font-medium text-slate-700">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={Boolean(user.hr_can_manage_masters)}
+                                                    disabled={catMutation.isPending || hrRole === "none"}
+                                                    onChange={() => toggleManageMasters(user)}
+                                                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                />
+                                                <span>{user.hr_can_manage_masters ? "Allowed" : "No"}</span>
+                                            </label>
                                         )}
                                     </td>
                                 </tr>

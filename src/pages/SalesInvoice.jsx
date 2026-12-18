@@ -2414,6 +2414,17 @@ const SalesInvoice = () => {
                                                     )}
                                                 </td>
                                             </tr>
+                                            {Number(viewSale.discounting_charges || 0) > 0 && (
+                                                <tr>
+                                                    <td colSpan="4" className="p-2 text-right">Discounting Charges:</td>
+                                                    <td className="p-2 text-right">
+                                                        {inr(viewSale.discounting_charges)}
+                                                        <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                                            {viewSale.discounting_gst_type || "Without GST"}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            )}
                                             <tr className="text-primary bg-primary/5 text-sm">
                                                 <td colSpan="4" className="p-2 text-right">Grand Total:</td>
                                                 <td className="p-2 text-right">{inr(viewSale.grand_total)}</td>

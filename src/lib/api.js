@@ -577,10 +577,11 @@ export const updateApplicationAccessUserName = (id, name) => patch(`/api/applica
 export const deleteApplicationAccessUser = (id) => del(`/api/application-access/users/${id}`);
 export const updateHRDepartmentAccess = (id, hr_department_access) =>
     put(`/api/application-access/users/${id}/hr-department`, { hr_department_access });
-export const updateHRCategoryAccess = (id, categories, hr_role) =>
+export const updateHRCategoryAccess = (id, categories, hr_role, hr_can_manage_masters) =>
     put(`/api/application-access/users/${id}/hr-categories`, {
         categories,
         ...(hr_role !== undefined ? { hr_role } : {}),
+        ...(hr_can_manage_masters !== undefined ? { hr_can_manage_masters } : {}),
     });
 export const fetchStoreDashboard = () => get("/api/store-purchase/dashboard");
 export const fetchStoreInventory = () => get("/api/store-purchase/inventory");

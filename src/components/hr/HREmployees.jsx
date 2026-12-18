@@ -193,6 +193,7 @@ export default function HREmployees() {
     const { user, applicationRole, activeHRDepartment } = useAuth();
     const isAllEmployees = activeHRDepartment === "all";
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
+    const canManageMasters = Boolean(user?.is_super_admin || user?.hr_can_manage_masters);
     const [groupManageOpen, setGroupManageOpen] = useState(false);
     const [locationManageOpen, setLocationManageOpen] = useState(false);
 
@@ -1440,7 +1441,7 @@ export default function HREmployees() {
                                 <div>
                                     <div className="flex items-center justify-between">
                                         <Label className="text-xs">Group Name *</Label>
-                                        {isAdmin && (
+                                        {canManageMasters && (
                                             <button
                                                 type="button"
                                                 onClick={() => setGroupManageOpen(true)}
@@ -1671,7 +1672,7 @@ export default function HREmployees() {
                                 <div className="sm:col-span-2">
                                     <div className="flex items-center justify-between">
                                         <Label className="text-xs">Location</Label>
-                                        {isAdmin && (
+                                        {canManageMasters && (
                                             <button
                                                 type="button"
                                                 onClick={() => setLocationManageOpen(true)}
@@ -2308,7 +2309,7 @@ export default function HREmployees() {
                 </Dialog>
             )}
 
-            {isAdmin && (
+            {canManageMasters && (
                 <Dialog open={groupManageOpen} onOpenChange={setGroupManageOpen}>
                     <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                         <DialogHeader>
@@ -2322,7 +2323,7 @@ export default function HREmployees() {
                 </Dialog>
             )}
 
-            {isAdmin && (
+            {canManageMasters && (
                 <Dialog open={locationManageOpen} onOpenChange={setLocationManageOpen}>
                     <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                         <DialogHeader>

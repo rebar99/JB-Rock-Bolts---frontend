@@ -255,11 +255,12 @@ const Reports = () => {
         gst: salesFilteredRows.reduce((s, r) => s + (r.gst_amount ?? 0), 0),
         creditNote: salesFilteredRows.reduce((s, r) => s + (r.credit_note_amount ?? 0), 0),
         freight: salesFilteredRows.reduce((s, r) => s + (r.freight ?? 0), 0),
-        // Grand Total = Subtotal + Freight + GST - Credit Note.
+        discountingCharges: salesFilteredRows.reduce((s, r) => s + (r.discounting_charges ?? 0), 0),
+        // Grand Total = Subtotal + Freight + Discounting Charges + GST - Credit Note.
         // Using r.price (which clamps to 0 when CN > gross) would exclude CN
-        // deductions on zero-qty invoices. Summing sub+freight+gst−cn per row gives
+        // deductions on zero-qty invoices. Summing sub+freight+discounting+gst−cn per row gives
         // the correct net total that matches what is visible in the columns.
-        grandTotal: salesFilteredRows.reduce((s, r) => s + (r.subtotal ?? 0) + (r.freight ?? 0) + (r.gst_amount ?? 0) - (r.credit_note_amount ?? 0), 0),
+        grandTotal: salesFilteredRows.reduce((s, r) => s + (r.subtotal ?? 0) + (r.freight ?? 0) + (r.discounting_charges ?? 0) + (r.gst_amount ?? 0) - (r.credit_note_amount ?? 0), 0),
     };
     const { data: pendingData,     isLoading: pendingLoading }     = useQuery({ queryKey: ["pendingPOsReport"],                queryFn: fetchPendingPOs,                         enabled: tab === "pending" });
     const { data: completedData,   isLoading: completedLoading }   = useQuery({ queryKey: ["fulfillmentReport"],               queryFn: () => fetchFulfillmentReport({}),        enabled: tab === "completed" });
@@ -666,6 +667,14 @@ const Reports = () => {
                                                         Include Freight ({inr(r.freight)})
                                                     </div>
                                                 )}
+                                                {Number(r.discounting_charges || 0) > 0 && (
+                                                    <div
+                                                        className="mt-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400 leading-tight"
+                                                        title={`Discounting Charges: ${inr(r.discounting_charges)}`}
+                                                    >
+                                                        Include Discounting ({inr(r.discounting_charges)})
+                                                    </div>
+                                                )}
                                                 {Number(r.credit_note_amount || 0) > 0 && (
                                                     <div
                                                         className="mt-0.5 text-[10px] font-medium text-red-500 leading-tight"
@@ -693,6 +702,11 @@ const Reports = () => {
                                                 {salesTotals.freight > 0 && (
                                                     <div className="mt-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400 leading-tight">
                                                         Include Freight ({inr(salesTotals.freight)})
+                                                    </div>
+                                                )}
+                                                {salesTotals.discountingCharges > 0 && (
+                                                    <div className="mt-0.5 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 leading-tight">
+                                                        Include Discounting ({inr(salesTotals.discountingCharges)})
                                                     </div>
                                                 )}
                                                 {salesTotals.creditNote > 0 && (
@@ -999,6 +1013,17 @@ const Reports = () => {
                                                 <td colSpan="4" className="p-2 text-right">Freight:</td>
                                                 <td className="p-2 text-right">{inr(sale.freight)}</td>
                                             </tr>
+                                            {Number(sale.discounting_charges || 0) > 0 && (
+                                                <tr>
+                                                    <td colSpan="4" className="p-2 text-right">Discounting Charges:</td>
+                                                    <td className="p-2 text-right">
+                                                        {inr(sale.discounting_charges)}
+                                                        <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                                            {sale.discounting_gst_type || "Without GST"}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            )}
                                             <tr className="text-primary bg-primary/5 text-sm">
                                                 <td colSpan="4" className="p-2 text-right">Grand Total:</td>
                                                 <td className="p-2 text-right">{inr(sale.grand_total)}</td>
