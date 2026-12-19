@@ -119,12 +119,14 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
                 flatItems.push({ ...it, group_name: g.group_name });
             });
         });
-        const dailyRowsHtml = flatItems.length
-            ? flatItems
-                  .map(
-                      (it, i) => `
+        const stockItems = flatItems.filter((it) => it.stock_type !== "non_stock");
+        const nonStockItems = flatItems.filter((it) => it.stock_type === "non_stock");
+        let srCounter = 0;
+        const renderDailyItemRow = (it) => {
+            srCounter += 1;
+            return `
                     <tr>
-                        <td class="c">${i + 1}</td>
+                        <td class="c">${srCounter}</td>
                         <td class="l bold">${escapeHtml(it.item_name)}</td>
                         <td class="c">${escapeHtml(it.uom || "Nos")}</td>
                         <td class="r">${escapeHtml(qty(it.opening_quantity))}</td>
@@ -139,9 +141,16 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
                         <td class="r bold">${escapeHtml(money(it.closing_stock_amount))}</td>
                         <td class="l">${escapeHtml(it.location || "—")}</td>
                         <td class="l">${escapeHtml(it.required_for || "—")}</td>
-                    </tr>`
-                  )
-                  .join("") +
+                    </tr>`;
+        };
+        const buildSectionHtml = (label, items, cls) =>
+            items.length
+                ? `<tr class="${cls}"><td></td><td colspan="14" class="l bold">${escapeHtml(label)} (${items.length})</td></tr>` +
+                  items.map(renderDailyItemRow).join("")
+                : "";
+        const dailyRowsHtml = flatItems.length
+            ? buildSectionHtml("Stock Item", stockItems, "section-row-stock") +
+              buildSectionHtml("Non Stock Item", nonStockItems, "section-row-non-stock") +
               `
                 <tr class="total-row">
                     <td class="c"></td>
@@ -182,6 +191,8 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
     th, td { border: 1px solid #cbd5e1; padding: 4px 5px; word-wrap: break-word; overflow-wrap: break-word; font-size: 9px; line-height: 1.25; }
     thead th { background: #0f172a; color: #ffffff; font-weight: 700; text-transform: uppercase; font-size: 8px; }
     tbody tr:nth-child(even) { background: #f8fafc; }
+    tr.section-row-stock td { background: #fef3c7 !important; color: #92400e; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; font-size: 9.5px; padding: 5px 6px; }
+    tr.section-row-non-stock td { background: #fef3c7 !important; color: #92400e; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; font-size: 9.5px; padding: 5px 6px; }
     tr.total-row td { background: #e2e8f0 !important; font-weight: 700; border-top: 2px solid #64748b; }
     .c { text-align: center; } .l { text-align: left; } .r { text-align: right; } .bold { font-weight: 700; } .muted { color: #64748b; }
     .sig-row { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; page-break-inside: avoid; }
@@ -603,6 +614,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
     const [configActiveGroup, setConfigActiveGroup] = useState("");
     const [configItemSearch, setConfigItemSearch] = useState("");
     const [draftSelected, setDraftSelected] = useState({});
+    const [draftStockTypes, setDraftStockTypes] = useState({});
     const [levelsOpen, setLevelsOpen] = useState(false);
     const [levelsSearch, setLevelsSearch] = useState("");
     const [draftLevels, setDraftLevels] = useState({});
@@ -680,6 +692,12 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
             }
         });
         setDraftSelected(normalized);
+        const savedTypes = dailyConfig?.item_stock_types || {};
+        const normalizedTypes = {};
+        Object.entries(savedTypes).forEach(([k, v]) => {
+            if (k) normalizedTypes[k] = v === "non_stock" ? "non_stock" : "stock";
+        });
+        setDraftStockTypes(normalizedTypes);
         setConfigItemSearch("");
     }, [configOpen, dailyConfig]);
 
@@ -781,6 +799,19 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
         });
         return rows;
     }, [isDailyMode, allGroups, activeGroup, itemFilter, searchText]);
+
+    const { stockDailyItems, nonStockDailyItems } = useMemo(() => {
+        const stock = [];
+        const nonStock = [];
+        allDailyItems.forEach((it) => {
+            if (it.stock_type === "non_stock") {
+                nonStock.push(it);
+            } else {
+                stock.push(it);
+            }
+        });
+        return { stockDailyItems: stock, nonStockDailyItems: nonStock };
+    }, [allDailyItems]);
 
     const filteredDetailItems = useMemo(() => {
         if (!activeGroup) return [];
@@ -1347,37 +1378,69 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
                                             {allDailyItems.length > 0 ? (
-                                                allDailyItems.map((it, idx) => (
-                                                    <tr key={`${it.group_name}-${it.id || idx}`} className="hover:bg-slate-50/90">
-                                                        <td className="px-3 py-2.5 text-center font-medium text-slate-500">{idx + 1}</td>
-                                                        <td className="px-3 py-2.5 font-semibold text-slate-900">{it.item_name}</td>
-                                                        <td className="px-3 py-2.5 text-center">
-                                                            <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                                                                {it.uom}
-                                                            </span>
-                                                        </td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{qty(it.opening_quantity)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{qty(it.inward_quantity)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 font-semibold">{qty(it.total_quantity)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-medium">{qty(it.issue_quantity)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-950 font-bold">{qty(it.closing_quantity)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.min_level > 0 ? qty(it.min_level) : "—"}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.max_level > 0 ? qty(it.max_level) : "—"}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums font-bold">
-                                                            {it.qty_to_buy > 0 ? (
-                                                                <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
-                                                                    {qty(it.qty_to_buy)}
-                                                                </span>
-                                                            ) : (
-                                                                <span className="text-slate-400">—</span>
+                                                (() => {
+                                                    let srCounter = 0;
+                                                    const renderDailyRow = (it, idx) => {
+                                                        srCounter += 1;
+                                                        return (
+                                                            <tr key={`${it.group_name}-${it.id || idx}`} className="hover:bg-slate-50/90">
+                                                                <td className="px-3 py-2.5 text-center font-medium text-slate-500">{srCounter}</td>
+                                                                <td className="px-3 py-2.5 font-semibold text-slate-900">{it.item_name}</td>
+                                                                <td className="px-3 py-2.5 text-center">
+                                                                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                                                                        {it.uom}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{qty(it.opening_quantity)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{qty(it.inward_quantity)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 font-semibold">{qty(it.total_quantity)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-medium">{qty(it.issue_quantity)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-950 font-bold">{qty(it.closing_quantity)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.min_level > 0 ? qty(it.min_level) : "—"}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.max_level > 0 ? qty(it.max_level) : "—"}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums font-bold">
+                                                                    {it.qty_to_buy > 0 ? (
+                                                                        <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
+                                                                            {qty(it.qty_to_buy)}
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="text-slate-400">—</span>
+                                                                    )}
+                                                                </td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{money(it.rate)}</td>
+                                                                <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#8B0000]">{money(it.closing_stock_amount)}</td>
+                                                                <td className="px-3 py-2.5 text-slate-600">{it.location}</td>
+                                                                <td className="px-3 py-2.5 text-slate-600">{it.required_for}</td>
+                                                            </tr>
+                                                        );
+                                                    };
+                                                    return (
+                                                        <>
+                                                            {stockDailyItems.length > 0 && (
+                                                                <>
+                                                                    <tr className="bg-amber-100/80 border-y border-amber-300">
+                                                                        <td className="px-3 py-2"></td>
+                                                                        <td colSpan={14} className="px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                                                                            Stock Item ({stockDailyItems.length})
+                                                                        </td>
+                                                                    </tr>
+                                                                    {stockDailyItems.map((it, idx) => renderDailyRow(it, idx))}
+                                                                </>
                                                             )}
-                                                        </td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{money(it.rate)}</td>
-                                                        <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#8B0000]">{money(it.closing_stock_amount)}</td>
-                                                        <td className="px-3 py-2.5 text-slate-600">{it.location}</td>
-                                                        <td className="px-3 py-2.5 text-slate-600">{it.required_for}</td>
-                                                    </tr>
-                                                ))
+                                                            {nonStockDailyItems.length > 0 && (
+                                                                <>
+                                                                    <tr className="bg-amber-100/80 border-y border-amber-300">
+                                                                        <td className="px-3 py-2"></td>
+                                                                        <td colSpan={14} className="px-3 py-2 text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                                                                            Non Stock Item ({nonStockDailyItems.length})
+                                                                        </td>
+                                                                    </tr>
+                                                                    {nonStockDailyItems.map((it, idx) => renderDailyRow(it, idx))}
+                                                                </>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()
                                             ) : (
                                                 <tr>
                                                     <td colSpan={15} className="p-10 text-center text-slate-500">
@@ -1754,20 +1817,62 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                 <div className="flex-1 overflow-y-auto p-2 space-y-1">
                                                     {visibleItems.length > 0 ? visibleItems.map((it) => {
                                                         const checked = selectedSet.has(it.item_name);
+                                                        const itemKey = String(
+                                                            it.id || `${currentGroup.group_name.toLowerCase()}::${(it.item_name || "").toLowerCase()}`
+                                                        );
+                                                        const stockType = draftStockTypes[itemKey] === "non_stock" ? "non_stock" : "stock";
                                                         return (
-                                                            <label
+                                                            <div
                                                                 key={it.id || it.item_name}
-                                                                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs cursor-pointer transition ${
+                                                                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs transition ${
                                                                     checked ? "bg-cyan-50/70 text-slate-900 font-medium" : "hover:bg-slate-50 text-slate-700"
                                                                 }`}
                                                             >
-                                                                <Checkbox
-                                                                    checked={checked}
-                                                                    onCheckedChange={() => toggleConfigItem(currentGroup.group_name, it.item_name)}
-                                                                />
-                                                                <span className="flex-1 truncate">{it.item_name}</span>
-                                                                <span className="text-[11px] text-slate-400">{it.uom}</span>
-                                                            </label>
+                                                                <label className="flex flex-1 min-w-0 items-center gap-2.5 cursor-pointer">
+                                                                    <Checkbox
+                                                                        checked={checked}
+                                                                        onCheckedChange={() => toggleConfigItem(currentGroup.group_name, it.item_name)}
+                                                                    />
+                                                                    <span className="flex-1 truncate">{it.item_name}</span>
+                                                                    <span className="text-[11px] text-slate-400 shrink-0">{it.uom}</span>
+                                                                </label>
+                                                                {checked && (
+                                                                    <div className="inline-flex shrink-0 rounded-md border border-slate-200 bg-white p-0.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setDraftStockTypes((prev) => ({
+                                                                                    ...prev,
+                                                                                    [itemKey]: "stock",
+                                                                                }))
+                                                                            }
+                                                                            className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                                                                                stockType === "stock"
+                                                                                    ? "bg-slate-900 text-white"
+                                                                                    : "text-slate-600 hover:bg-slate-100"
+                                                                            }`}
+                                                                        >
+                                                                            Stock Item
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setDraftStockTypes((prev) => ({
+                                                                                    ...prev,
+                                                                                    [itemKey]: "non_stock",
+                                                                                }))
+                                                                            }
+                                                                            className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                                                                                stockType === "non_stock"
+                                                                                    ? "bg-amber-600 text-white"
+                                                                                    : "text-slate-600 hover:bg-slate-100"
+                                                                            }`}
+                                                                        >
+                                                                            Non Stock Item
+                                                                        </button>
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                         );
                                                     }) : (
                                                         <p className="p-6 text-center text-xs text-muted-foreground">No items match your search.</p>
@@ -1792,7 +1897,12 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                 <Button
                                     type="button"
                                     disabled={saveDailyConfigMut.isPending}
-                                    onClick={() => saveDailyConfigMut.mutate({ selected_groups: draftSelected })}
+                                    onClick={() =>
+                                        saveDailyConfigMut.mutate({
+                                            selected_groups: draftSelected,
+                                            item_stock_types: draftStockTypes,
+                                        })
+                                    }
                                 >
                                     {saveDailyConfigMut.isPending ? "Saving..." : "Save Selection"}
                                 </Button>
