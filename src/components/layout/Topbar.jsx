@@ -28,6 +28,10 @@ const ENTITY_COLORS = {
     HREmployee:         { bg: "bg-blue-500/15",    text: "text-blue-600 dark:text-blue-400",      dot: "bg-blue-500"   },
     HRAttendance:       { bg: "bg-emerald-500/15", text: "text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500" },
     HRAttendanceClose:  { bg: "bg-purple-500/15",  text: "text-purple-600 dark:text-purple-400",  dot: "bg-purple-500" },
+    HRAttendanceTrackedEmployee: { bg: "bg-indigo-500/15", text: "text-indigo-600 dark:text-indigo-400", dot: "bg-indigo-500" },
+    HRGroup:            { bg: "bg-cyan-500/15",    text: "text-cyan-600 dark:text-cyan-400",      dot: "bg-cyan-500"   },
+    HRLocation:         { bg: "bg-teal-500/15",    text: "text-teal-600 dark:text-teal-400",      dot: "bg-teal-500"   },
+    HRLeave:            { bg: "bg-rose-500/15",    text: "text-rose-600 dark:text-rose-400",      dot: "bg-rose-500"   },
     HRSalary:           { bg: "bg-amber-500/15",   text: "text-amber-600 dark:text-amber-400",    dot: "bg-amber-500"  },
     HRSalaryConfig:     { bg: "bg-pink-500/15",    text: "text-pink-600 dark:text-pink-400",      dot: "bg-pink-500"   },
 };
@@ -69,22 +73,30 @@ function LogItem({ log, isNew }) {
                     {log.changed_fields}
                 </div>
             )}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] text-muted-foreground">
                     By: <span className="font-medium text-foreground/80">{log.user || "System"}</span>
                 </span>
-                {log.status && log.status !== "Success" && (
-                    <span className="text-[10px] font-medium text-destructive">{log.status}</span>
-                )}
+                <div className="flex items-center gap-1.5">
+                    {log.workspace && log.workspace.startsWith("HR") && (
+                        <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                            {log.workspace}
+                        </span>
+                    )}
+                    {log.status && log.status !== "Success" && (
+                        <span className="text-[10px] font-medium text-destructive">{log.status}</span>
+                    )}
+                </div>
             </div>
         </div>
     );
 }
 
 // ── Online User Row ───────────────────────────────────────────────────────────
-function OnlineUserRow({ session, isCurrentUser, showWorkspace = false }) {
+function OnlineUserRow({ session, isCurrentUser, showWorkspace = false, preferHrLabel = false }) {
     const initials = (session.user_name || "?")
         .split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
+    const badgeLabel = preferHrLabel ? (session.hr_label || session.workspace) : session.workspace;
 
     return (
         <div className="flex items-start gap-3 px-3 py-2.5 border-b border-border last:border-0 hover:bg-muted/40 transition-colors">
@@ -112,9 +124,9 @@ function OnlineUserRow({ session, isCurrentUser, showWorkspace = false }) {
                             You
                         </span>
                     )}
-                    {showWorkspace && session.workspace && (
+                    {showWorkspace && badgeLabel && (
                         <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                            {session.workspace}
+                            {badgeLabel}
                         </span>
                     )}
                 </div>
@@ -180,11 +192,16 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                 title.toLowerCase().includes("head office department") ||
                 title.toLowerCase().includes("site department")
             ) {
+                if (activeHRDepartment === "all") return "HR";
                 return activeHRDepartment === "site" ? "HR - Site" : "HR - Head Office";
             }
         }
         return "Marketing";
     }, [title, activeHRDepartment]);
+
+    const isHRWorkspace = currentWorkspace === "HR" || currentWorkspace.startsWith("HR -");
+    const canViewAllHR = Boolean(user?.is_super_admin || hrDepartmentAccess === "both");
+    const hrLogWorkspace = isHRWorkspace && canViewAllHR ? "HR" : currentWorkspace;
 
     const canViewHistory = Boolean(
         user?.is_super_admin ||
@@ -197,15 +214,15 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
 
     // ── Polled logs (workspace-filtered to match the SSE stream) ─────────────
     const { data: queryLogs = [] } = useQuery({
-        queryKey: ["system_logs", currentWorkspace],
-        queryFn: () => fetchLogs(100, currentWorkspace),
+        queryKey: ["system_logs", hrLogWorkspace],
+        queryFn: () => fetchLogs(100, hrLogWorkspace),
         refetchInterval: 30_000,
         staleTime: 25_000,
         enabled: !!user,
     });
 
     // ── Online users (SSE-tracked, polled every 10 s as fallback) ─────────────
-    // All users see who is online; only super admin sees which workspace they are in.
+    // All users see who is online; admins/HR users see which workspace they are in.
     const { data: apiOnline = [] } = useQuery({
         queryKey: ["online_users"],
         queryFn: fetchOnlineUsers,
@@ -216,11 +233,10 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
     });
 
     // ── Recent Logins (polled every 60s, workspace-filtered by backend) ─────────
-    // Backend uses system_logs to decide which workspace each user logged into.
-    // Users with access to this workspace appear in the History tab.
+    // Backend uses system_logs & permissions to decide which workspace each user belongs to.
     const { data: recentLogins = [] } = useQuery({
-        queryKey: ["recent_logins", currentWorkspace],
-        queryFn: () => fetchRecentLogins(currentWorkspace),
+        queryKey: ["recent_logins", hrLogWorkspace],
+        queryFn: () => fetchRecentLogins(hrLogWorkspace),
         refetchInterval: 60_000,
         staleTime: 30_000,
         enabled: !!canViewHistory,
@@ -251,28 +267,29 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                 // Refresh the online list AND history whenever any user logs in or out
                 if (log.entity_type === "User" && canViewHistory) {
                     queryClient.invalidateQueries({ queryKey: ["online_users"] });
-                    queryClient.invalidateQueries({ queryKey: ["recent_logins", currentWorkspace] });
+                    queryClient.invalidateQueries({ queryKey: ["recent_logins", hrLogWorkspace] });
                 }
             },
             null,
             user,   // <── registers this browser as online via SSE query params
             currentWorkspace,
+            isHRWorkspace && canViewAllHR,
         );
 
         // Also trigger an immediate refresh after the SSE connection is established
         // (tiny delay to let the server process the new connection)
         const t = setTimeout(() => {
             queryClient.invalidateQueries({ queryKey: ["online_users"] });
-            queryClient.invalidateQueries({ queryKey: ["recent_logins", currentWorkspace] });
+            queryClient.invalidateQueries({ queryKey: ["recent_logins", hrLogWorkspace] });
         }, 800);
 
         return () => {
             clearTimeout(t);
             es.close();
         };
-    // Re-run when the logged-in user changes OR when workspace changes (Marketing ↔ Store)
+    // Re-run when the logged-in user changes OR when workspace changes (Marketing ↔ Store ↔ HR)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.id, currentWorkspace]);
+    }, [user?.id, currentWorkspace, hrLogWorkspace]);
 
 
     // ── Always show current user even before server confirms ──────────────────
@@ -280,10 +297,19 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
     // deduplicate once the API confirms the SSE connection is registered.
     const activeSessions = useMemo(() => {
         if (!user) return [];
-        // Only show users who are in the same workspace
-        const filtered = apiOnline.filter(s => {
-            const ws = s.workspace || "Marketing";
-            return ws === currentWorkspace;
+        const isHRWs = (ws) => ws === "HR" || ws.startsWith("HR -");
+        // Only show users who are in the same workspace (or any HR workspace for multi-HR users)
+        const filtered = apiOnline.filter((s) => {
+            const wsList = Array.isArray(s.workspaces) && s.workspaces.length > 0
+                ? s.workspaces
+                : [s.workspace || "Marketing"];
+            if (isHRWorkspace && canViewAllHR) {
+                return wsList.some(isHRWs);
+            }
+            if (isHRWorkspace) {
+                return wsList.includes(currentWorkspace) || wsList.includes("HR");
+            }
+            return wsList.includes(currentWorkspace);
         });
         const alreadyIn = filtered.some((s) => s.user_id === user.id);
         if (alreadyIn) return filtered;
@@ -291,7 +317,7 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
             { user_id: user.id, user_name: user.name, user_email: user.email, connected_at: null, is_active: true, workspace: currentWorkspace },
             ...filtered,
         ];
-    }, [apiOnline, user, currentWorkspace]);
+    }, [apiOnline, user, currentWorkspace, isHRWorkspace, canViewAllHR]);
 
     // ── Merged log list ───────────────────────────────────────────────────────
     const logs = useMemo(() => {
@@ -450,7 +476,8 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                                             {activeSessions.map((s) => (
                                                 <OnlineUserRow key={s.user_id} session={s}
                                                     isCurrentUser={s.user_id === user?.id}
-                                                    showWorkspace={!!canViewHistory} />
+                                                    showWorkspace={!!canViewHistory || isHRWorkspace}
+                                                    preferHrLabel={isHRWorkspace} />
                                             ))}
                                         </div>
                                     }
@@ -467,7 +494,8 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                                     : <div className="flex flex-col">
                                         {loginList.map((s) => (
                                             <OnlineUserRow key={s.id} session={s}
-                                                isCurrentUser={s.user_id === user?.id} />
+                                                isCurrentUser={s.user_id === user?.id}
+                                                showWorkspace={!!canViewHistory} />
                                         ))}
                                     </div>;
                             })()}
@@ -483,7 +511,8 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                                 const sInitials = (session.user_name || "?")
                                     .split(" ").map((n) => n[0]).filter(Boolean).slice(0, 2).join("").toUpperCase() || "?";
                                 const isCur = session.user_id === user?.id;
-                                const wsLabel = (user?.is_super_admin && session.workspace) ? ` - in ${session.workspace}` : '';
+                                const displayWs = isHRWorkspace ? (session.hr_label || session.workspace) : session.workspace;
+                                const wsLabel = ((user?.is_super_admin || canViewHistory) && displayWs) ? ` - ${displayWs}` : '';
                                 return (
                                     <div key={session.user_id} 
                                          className={`relative h-8 w-8 rounded-full border-2 border-background grid place-items-center text-[10px] font-bold text-white shadow-sm hover:z-10 hover:scale-110 transition-transform cursor-default ${

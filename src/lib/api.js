@@ -847,12 +847,13 @@ export const fetchRecentLogins = (workspace = "") => get("/api/users/recent-logi
  * @param {{ id, name, email }} [user]       - current authenticated user (for presence tracking)
  * @returns {EventSource} call .close() to disconnect
  */
-export function openLogStream(onLog, onError, user = null, workspace = "") {
+export function openLogStream(onLog, onError, user = null, workspace = "", hrAll = false) {
     const params = new URLSearchParams();
     if (user?.id)    params.set("user_id",    user.id);
     if (user?.name)  params.set("user_name",  user.name);
     if (user?.email) params.set("user_email", user.email);
     if (workspace)   params.set("workspace",  workspace);
+    if (hrAll)       params.set("hr_all",     "1");
     const token = getToken();
     if (token) params.set("token", token);
 
