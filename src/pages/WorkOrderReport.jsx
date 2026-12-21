@@ -8,13 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/StatusBadge";
-import { fetchWorkOrderReport, fetchWorkOrder, openWODocument, fetchWorkOrderSalesReport, exportCombinedWorkOrderReport, importCombinedWorkOrderReport, fetchWorkOrderSale, fetchWOSalesFilterOptions, fetchCreditNotesByWOSale } from "@/lib/api";
+import { fetchWorkOrderReport, fetchWorkOrder, openWODocument, fetchWorkOrderSalesReport, exportCombinedWorkOrderReport, importCombinedWorkOrderReport, fetchWorkOrderSale, fetchWOSalesFilterOptions, fetchCreditNotesByWOSale, resolveFileUrl } from "@/lib/api";
 import { inr, fmtDate, fmtDateTime, round2 } from "@/lib/format";
 import { getCurrentUser } from "@/lib/currentUser";
-import { Download, Upload, UploadCloud, FileText, Search, ClipboardList, CheckCircle2, Clock, TrendingUp, Eye, BarChart3, IndianRupee, Printer } from "lucide-react";
+import { Download, Upload, UploadCloud, FileText, Search, ClipboardList, CheckCircle2, Clock, TrendingUp, Eye, BarChart3, IndianRupee, Printer, ChevronDown, X } from "lucide-react";
 import { toast } from "sonner";
 import { useSortableRows } from "@/hooks/useSortableRows";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
@@ -24,6 +25,60 @@ import { FilterableHeader } from "@/components/FilterableHeader";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
 
 const roundQty = round2;
+
+const parseDDMMYYYY = (str) => {
+    if (!str || typeof str !== "string") return null;
+    const parts = str.trim().split("-");
+    if (parts.length !== 3) return null;
+    const [dd, mm, yyyy] = parts.map(Number);
+    if (!dd || !mm || !yyyy) return null;
+    const d = new Date(yyyy, mm - 1, dd);
+    return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const getUploadedDocs = (row) => {
+    const docs = [];
+    const add = (raw, label) => {
+        if (!raw) return;
+        const urls = String(raw).split(";").map((u) => u.trim()).filter(Boolean);
+        urls.forEach((url, i) => {
+            const name = urls.length > 1 ? `${label} ${i + 1}` : label;
+            const fileName = url.split("/").pop()?.split("?")[0] || name;
+            docs.push({ label: name, url, fileName });
+        });
+    };
+    add(row?.invoice_url, "Invoice");
+    add(row?.e_way_bill_url, "e-Way Bill");
+    add(row?.delivery_challan_url, "Challan");
+    return docs;
+};
+
+const downloadUploadedFile = async (url, fileName) => {
+    const fullUrl = resolveFileUrl(url);
+    if (!fullUrl) return;
+    try {
+        const res = await fetch(fullUrl);
+        if (!res.ok) throw new Error("Download failed");
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = fileName || "document";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+    } catch {
+        const a = document.createElement("a");
+        a.href = fullUrl;
+        a.download = fileName || "document";
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+};
 
 // Pill-style UOM filter tab — same look as the Purchase Order Report's
 // Completed/Pending UOM sub-tabs, duplicated locally (small, self-contained).
@@ -41,7 +96,7 @@ const SHEET_OPTIONS = [
 ];
 
 const COMPLETED_WOR_WIDTHS = { sno: 56, wo_date: 100, client_name: 150, project: 130, wo_number: 130, item: 160, total_quantity: 110, completed_quantity: 110 };
-const SALES_WOR_WIDTHS = { sno: 56, date: 100, invoice_number: 130, wo_number: 130, client_name: 150, subtotal: 110, gst_amount: 110, grand_total: 120, payment_status: 100 };
+const SALES_WOR_WIDTHS = { sno: 56, date: 100, invoice_number: 130, wo_number: 130, client_name: 150, subtotal: 110, gst_amount: 110, grand_total: 120, action: 96, payment_status: 100 };
 const PENDING_WOR_WIDTHS = { sno: 56, wo_date: 100, wo_number: 130, client_name: 140, project: 120, item: 160, total_quantity: 100, completed_quantity: 100, pending_quantity: 100, status: 110 };
 
 const CompletedWORColumnAccessors = {
@@ -113,6 +168,13 @@ const WorkOrderReport = () => {
     const [tab, setTab] = useState(() => ["completed", "pending", "sales"].includes(searchParams.get("tab")) ? searchParams.get("tab") : "completed");
     const [completedUomTab, setCompletedUomTab] = useState("all");
     const [pendingUomTab, setPendingUomTab] = useState("all");
+    const [pendingFrom, setPendingFrom] = useState("");
+    const [pendingTo, setPendingTo] = useState("");
+    const [pendingProduct, setPendingProduct] = useState("all");
+    const [pendingSelectedClients, setPendingSelectedClients] = useState([]);
+    const [pendingClientDropdownOpen, setPendingClientDropdownOpen] = useState(false);
+    const [pendingClientSearch, setPendingClientSearch] = useState("");
+    const [selectedClientForPending, setSelectedClientForPending] = useState(null);
 
     // ── Completed WO tab ────────────────────────────────────────────────────
     const completedRowsAll = useMemo(() => {
@@ -139,7 +201,7 @@ const WorkOrderReport = () => {
         queryKey: ["woSalesFilterOptions"],
         queryFn: fetchWOSalesFilterOptions,
     });
-    const stripMsWO = (s) => (s || "").replace(/^m\/s\.?\s*/i, "").trim();
+    const stripMsWO = (s) => (s || "").replace(/^(m\/s\.?\s*)+/i, "").trim();
 
     const woClientOptions = useMemo(() => {
         const raw = woFilterOptions?.clients ?? [];
@@ -189,10 +251,95 @@ const WorkOrderReport = () => {
     const { sortedRows: sortedSalesRows, sortConfig: salesSortConfig, setSort: setSalesSort } = useSortableRows(salesFilteredRows);
 
     // ── Pending WO tab (anything not yet Completed) ─────────────────────────
+    const pendingBaseRows = useMemo(() => searchedRows.filter((r) => r.status !== "Completed"), [searchedRows]);
+
+    const pendingWOClientOptions = useMemo(() => {
+        const seen = new Set();
+        return pendingBaseRows
+            .map((r) => (r.client_name || "").trim())
+            .filter((c) => {
+                const key = stripMsWO(c).toLowerCase();
+                if (!key || seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            })
+            .sort((a, b) => stripMsWO(a).localeCompare(stripMsWO(b)));
+    }, [pendingBaseRows]);
+
+    const filteredPendingWOClientOptions = useMemo(() => {
+        const q = pendingClientSearch.trim().toLowerCase();
+        if (!q) return pendingWOClientOptions;
+        return pendingWOClientOptions.filter((c) => c.toLowerCase().includes(q));
+    }, [pendingWOClientOptions, pendingClientSearch]);
+
+    const togglePendingWOClientSelection = (clientName) => {
+        setPendingSelectedClients((prev) =>
+            prev.includes(clientName)
+                ? prev.filter((c) => c !== clientName)
+                : [...prev, clientName]
+        );
+    };
+
+    const pendingWOProductOptions = useMemo(() => {
+        const set = new Set();
+        pendingBaseRows.forEach((r) => {
+            const raw = (r.item || "").trim();
+            if (!raw || raw === "—") return;
+            raw.split(",").forEach((part) => {
+                const p = part.trim();
+                if (p) set.add(p);
+            });
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }, [pendingBaseRows]);
+
+    const pendingRowsByTopFilters = useMemo(() => {
+        const fromD = pendingFrom ? new Date(pendingFrom + "T00:00:00") : null;
+        const toD = pendingTo ? new Date(pendingTo + "T23:59:59") : null;
+        const selectedKeys = new Set(pendingSelectedClients.map((c) => stripMsWO(c).toLowerCase()));
+        const prodLower = pendingProduct !== "all" ? pendingProduct.toLowerCase() : null;
+
+        return pendingBaseRows.filter((r) => {
+            if (fromD || toD) {
+                const rowDate = parseDDMMYYYY(r.wo_date);
+                if (!rowDate) return false;
+                if (fromD && rowDate < fromD) return false;
+                if (toD && rowDate > toD) return false;
+            }
+            if (selectedKeys.size > 0) {
+                const rowClientKey = stripMsWO(r.client_name || "").toLowerCase();
+                if (!selectedKeys.has(rowClientKey)) return false;
+            }
+            if (prodLower) {
+                const rowItem = (r.item || "").toLowerCase();
+                if (!rowItem.includes(prodLower)) return false;
+            }
+            return true;
+        });
+    }, [pendingBaseRows, pendingFrom, pendingTo, pendingSelectedClients, pendingProduct]);
+
     const pendingRowsAll = useMemo(() => {
-        const base = searchedRows.filter((r) => r.status !== "Completed");
-        return pendingUomTab === "all" ? base : base.filter((r) => (r.uom || "").trim().toLowerCase() === pendingUomTab);
-    }, [searchedRows, pendingUomTab]);
+        return pendingUomTab === "all"
+            ? pendingRowsByTopFilters
+            : pendingRowsByTopFilters.filter((r) => (r.uom || "").trim().toLowerCase() === pendingUomTab);
+    }, [pendingRowsByTopFilters, pendingUomTab]);
+
+    const selectedClientPendingWOs = useMemo(() => {
+        if (!selectedClientForPending) return [];
+        const key = stripMsWO(selectedClientForPending).toLowerCase();
+        if (!key) return [];
+        return allRows
+            .filter((r) => r.status !== "Completed")
+            .filter((r) => stripMsWO(r.client_name).toLowerCase() === key);
+    }, [allRows, selectedClientForPending]);
+
+    const selectedClientPendingWOTotals = useMemo(() => ({
+        count: selectedClientPendingWOs.length,
+        totalQty: roundQty(selectedClientPendingWOs.reduce((s, r) => s + (r.total_quantity ?? 0), 0)),
+        completedQty: roundQty(selectedClientPendingWOs.reduce((s, r) => s + (r.completed_quantity ?? 0), 0)),
+        pendingQty: roundQty(selectedClientPendingWOs.reduce((s, r) => s + (r.pending_quantity ?? 0), 0)),
+        value: selectedClientPendingWOs.reduce((s, r) => s + (r.grand_total ?? 0), 0),
+    }), [selectedClientPendingWOs]);
     const { filters: pendingFilters, setFilter: setPendingFilter } = useColumnFilters();
     const pendingFilteredRows = applyColumnFilters(pendingRowsAll, pendingFilters, PendingWORColumnAccessors);
     const pendingTotals = {
@@ -493,11 +640,12 @@ const WorkOrderReport = () => {
                                         <FilterableHeader label="Subtotal" columnKey="subtotal" type="number" align="right" accessor={SalesWORColumnAccessors.subtotal} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.subtotal} onResizeStart={startSalesResize("subtotal")} rows={salesRowsAll} filterValue={salesFilters.subtotal} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="GST Amount" columnKey="gst_amount" type="number" align="right" accessor={SalesWORColumnAccessors.gst_amount} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.gst_amount} onResizeStart={startSalesResize("gst_amount")} rows={salesRowsAll} filterValue={salesFilters.gst_amount} onApplyFilter={setSalesFilter} />
                                         <FilterableHeader label="Grand Total" columnKey="grand_total" type="number" align="right" accessor={SalesWORColumnAccessors.grand_total} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.grand_total} onResizeStart={startSalesResize("grand_total")} rows={salesRowsAll} filterValue={salesFilters.grand_total} onApplyFilter={setSalesFilter} />
+                                        <SortableHeader label="Action" width={salesWidths.action} onResizeStart={startSalesResize("action")} />
                                         <FilterableHeader label="Payment" columnKey="payment_status" accessor={SalesWORColumnAccessors.payment_status} sortConfig={salesSortConfig} setSort={setSalesSort} width={salesWidths.payment_status} onResizeStart={startSalesResize("payment_status")} rows={salesRowsAll} filterValue={salesFilters.payment_status} onApplyFilter={setSalesFilter} />
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {salesLoading && <tr><td colSpan={9} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
+                                    {salesLoading && <tr><td colSpan={10} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
                                     {sortedSalesRows.map((r, idx) => (
                                         <tr key={r.id} className="border-t border-border hover:bg-muted/30 transition-colors text-[12.5px]">
                                             <td className="px-2 py-3 text-center text-muted-foreground">{idx + 1}</td>
@@ -510,7 +658,17 @@ const WorkOrderReport = () => {
                                                 ) : "—"}
                                             </td>
                                             <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.wo_number}>{r.wo_number || "—"}</td>
-                                            <td className="px-2 py-3 text-center font-semibold text-foreground truncate" title={r.client_name}>{r.client_name || "—"}</td>
+                                            <td className="px-2 py-3 text-center font-semibold text-foreground truncate" title={r.client_name ? `Click to view pending WOs for ${r.client_name}` : undefined}>
+                                                {r.client_name ? (
+                                                    <button
+                                                        type="button"
+                                                        className="text-center w-full font-semibold text-foreground hover:text-primary hover:underline focus:outline-none truncate"
+                                                        onClick={() => setSelectedClientForPending(r.client_name)}
+                                                    >
+                                                        {r.client_name}
+                                                    </button>
+                                                ) : "—"}
+                                            </td>
                                             <td className="px-2 py-3 text-center font-medium">{inr(r.subtotal)}</td>
                                             <td className="px-2 py-3 text-center font-medium text-blue-500">{inr(r.gst_amount)}</td>
                                             <td className="px-2 py-3 text-center font-bold text-foreground">
@@ -532,11 +690,96 @@ const WorkOrderReport = () => {
                                                     </div>
                                                 )}
                                             </td>
+                                            <td className="px-2 py-3 text-center">
+                                                {(() => {
+                                                    const docs = getUploadedDocs(r);
+                                                    if (docs.length === 0) {
+                                                        return <span className="text-muted-foreground text-xs" title="No uploaded file">—</span>;
+                                                    }
+                                                    if (docs.length === 1) {
+                                                        const doc = docs[0];
+                                                        return (
+                                                            <div className="flex items-center justify-center gap-1">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                    title={`View ${doc.label}`}
+                                                                    onClick={() => window.open(resolveFileUrl(doc.url), "_blank", "noopener,noreferrer")}
+                                                                >
+                                                                    <Eye className="h-4 w-4" />
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="icon"
+                                                                    className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                                                    title={`Download ${doc.label}`}
+                                                                    onClick={() => downloadUploadedFile(doc.url, doc.fileName)}
+                                                                >
+                                                                    <Download className="h-4 w-4" />
+                                                                </Button>
+                                                            </div>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <Popover>
+                                                            <PopoverTrigger asChild>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="h-7 px-2 text-[11px] gap-1"
+                                                                    title={`${docs.length} uploaded files`}
+                                                                >
+                                                                    <FileText className="h-3.5 w-3.5" />
+                                                                    <span>{docs.length}</span>
+                                                                </Button>
+                                                            </PopoverTrigger>
+                                                            <PopoverContent className="w-64 p-2" align="end">
+                                                                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-2 pb-1.5 border-b border-border mb-1">
+                                                                    Uploaded Files ({docs.length})
+                                                                </div>
+                                                                <div className="space-y-1 max-h-60 overflow-y-auto">
+                                                                    {docs.map((doc, i) => (
+                                                                        <div key={i} className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-muted/60 text-xs">
+                                                                            <span className="truncate font-medium" title={doc.fileName}>{doc.label}</span>
+                                                                            <div className="flex items-center gap-0.5 shrink-0">
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                                                    title={`View ${doc.label}`}
+                                                                                    onClick={() => window.open(resolveFileUrl(doc.url), "_blank", "noopener,noreferrer")}
+                                                                                >
+                                                                                    <Eye className="h-3.5 w-3.5" />
+                                                                                </Button>
+                                                                                <Button
+                                                                                    type="button"
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="h-6 w-6 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                                                                    title={`Download ${doc.label}`}
+                                                                                    onClick={() => downloadUploadedFile(doc.url, doc.fileName)}
+                                                                                >
+                                                                                    <Download className="h-3.5 w-3.5" />
+                                                                                </Button>
+                                                                            </div>
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            </PopoverContent>
+                                                        </Popover>
+                                                    );
+                                                })()}
+                                            </td>
                                             <td className="px-2 py-3 text-center text-muted-foreground text-[11px]">{r.payment_status}</td>
                                         </tr>
                                     ))}
                                     {!salesLoading && sortedSalesRows.length === 0 && (
-                                        <tr><td colSpan={9} className="px-5 py-12 text-center text-muted-foreground">No work order sales match the filters.</td></tr>
+                                        <tr><td colSpan={10} className="px-5 py-12 text-center text-muted-foreground">No work order sales match the filters.</td></tr>
                                     )}
                                 </tbody>
                                 {!salesLoading && salesFilteredRows.length > 0 && (
@@ -559,6 +802,7 @@ const WorkOrderReport = () => {
                                                 )}
                                             </td>
                                             <td className="px-2 py-3"></td>
+                                            <td className="px-2 py-3"></td>
                                         </tr>
                                     </tfoot>
                                 )}
@@ -569,6 +813,123 @@ const WorkOrderReport = () => {
 
                 {/* ── Pending WO Tab ───────────────────────────────────────────── */}
                 <TabsContent value="pending" className="space-y-6">
+                    <Card className="p-5 shadow-card">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="space-y-2">
+                                <Label>From Date</Label>
+                                <Input type="date" value={pendingFrom} onChange={(e) => setPendingFrom(e.target.value)} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>To Date</Label>
+                                <Input type="date" value={pendingTo} onChange={(e) => setPendingTo(e.target.value)} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Client Name</Label>
+                                <Popover open={pendingClientDropdownOpen} onOpenChange={setPendingClientDropdownOpen}>
+                                    <PopoverTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            role="combobox"
+                                            aria-expanded={pendingClientDropdownOpen}
+                                            className="w-full justify-between font-normal h-10 px-3"
+                                        >
+                                            <span className="truncate text-left">
+                                                {pendingSelectedClients.length === 0
+                                                    ? "All"
+                                                    : pendingSelectedClients.length === 1
+                                                        ? pendingSelectedClients[0]
+                                                        : `${pendingSelectedClients.length} clients selected`}
+                                            </span>
+                                            <ChevronDown className="h-4 w-4 shrink-0 opacity-50 ml-2" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-[320px] p-0" align="start">
+                                        <div className="p-2 border-b border-border flex items-center gap-2">
+                                            <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+                                            <Input
+                                                value={pendingClientSearch}
+                                                onChange={(e) => setPendingClientSearch(e.target.value)}
+                                                placeholder="Search clients..."
+                                                className="h-8 border-0 p-0 focus-visible:ring-0 shadow-none text-sm"
+                                            />
+                                            {pendingClientSearch && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPendingClientSearch("")}
+                                                    className="text-muted-foreground hover:text-foreground"
+                                                >
+                                                    <X className="h-3.5 w-3.5" />
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="max-h-64 overflow-y-auto p-1">
+                                            <div
+                                                onClick={() => setPendingSelectedClients([])}
+                                                className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer hover:bg-accent"
+                                            >
+                                                <Checkbox
+                                                    checked={pendingSelectedClients.length === 0}
+                                                    onCheckedChange={() => setPendingSelectedClients([])}
+                                                />
+                                                <span className="font-medium">All</span>
+                                            </div>
+                                            {filteredPendingWOClientOptions.map((c) => {
+                                                const checked = pendingSelectedClients.includes(c);
+                                                return (
+                                                    <div
+                                                        key={c}
+                                                        onClick={() => togglePendingWOClientSelection(c)}
+                                                        className="flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm cursor-pointer hover:bg-accent"
+                                                    >
+                                                        <Checkbox
+                                                            checked={checked}
+                                                            onCheckedChange={() => togglePendingWOClientSelection(c)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        />
+                                                        <span className="truncate" title={c}>{c}</span>
+                                                    </div>
+                                                );
+                                            })}
+                                            {filteredPendingWOClientOptions.length === 0 && (
+                                                <div className="py-4 text-center text-xs text-muted-foreground">
+                                                    No clients found
+                                                </div>
+                                            )}
+                                        </div>
+                                        {pendingSelectedClients.length > 0 && (
+                                            <div className="p-2 border-t border-border flex items-center justify-between text-xs bg-muted/30">
+                                                <span className="text-muted-foreground">
+                                                    {pendingSelectedClients.length} selected
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-6 px-2 text-xs"
+                                                    onClick={() => setPendingSelectedClients([])}
+                                                >
+                                                    Clear
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </PopoverContent>
+                                </Popover>
+                            </div>
+                            <div className="space-y-2">
+                                <Label>Product</Label>
+                                <Select value={pendingProduct} onValueChange={setPendingProduct}>
+                                    <SelectTrigger><SelectValue placeholder="All" /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="all">All</SelectItem>
+                                        {pendingWOProductOptions.map((p) => (
+                                            <SelectItem key={p} value={p}>{p}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                    </Card>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <Card className="p-5 shadow-card border-l-4 border-warning">
                             <div className="flex items-center gap-3">
@@ -656,6 +1017,105 @@ const WorkOrderReport = () => {
                     </Card>
                 </TabsContent>
             </Tabs>
+
+            {/* ── Client Pending WOs Dialog ──────────────────────────────────── */}
+            <Dialog open={!!selectedClientForPending} onOpenChange={(open) => !open && setSelectedClientForPending(null)}>
+                <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="flex flex-wrap items-center gap-2">
+                            <span>Pending WOs — {selectedClientForPending}</span>
+                            {!isLoading && (
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800">
+                                    {selectedClientPendingWOTotals.count} Pending
+                                </span>
+                            )}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {isLoading ? (
+                        <div className="py-10 text-center text-muted-foreground text-sm">Loading pending work orders…</div>
+                    ) : selectedClientPendingWOs.length === 0 ? (
+                        <div className="py-10 text-center space-y-1">
+                            <CheckCircle2 className="h-8 w-8 mx-auto text-emerald-500" />
+                            <div className="text-sm font-medium text-foreground">No pending work orders for this client</div>
+                            <div className="text-xs text-muted-foreground">All work orders for {selectedClientForPending} are completed.</div>
+                        </div>
+                    ) : (
+                        <div className="space-y-4 py-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="rounded-lg border border-border bg-muted/20 p-3 text-center">
+                                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Pending WOs</div>
+                                    <div className="text-lg font-bold text-foreground">{selectedClientPendingWOTotals.count}</div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/20 p-3 text-center">
+                                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Total Pending Qty</div>
+                                    <div className="text-lg font-bold text-orange-600">{selectedClientPendingWOTotals.pendingQty}</div>
+                                </div>
+                                <div className="rounded-lg border border-border bg-muted/20 p-3 text-center">
+                                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Total Value</div>
+                                    <div className="text-lg font-bold text-red-600">{inr(selectedClientPendingWOTotals.value)}</div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-lg border border-border overflow-x-auto">
+                                <table className="w-full text-xs text-left">
+                                    <thead className="bg-muted text-muted-foreground font-semibold uppercase tracking-wider border-b border-border">
+                                        <tr>
+                                            <th className="p-2.5 text-center w-12">S.No.</th>
+                                            <th className="p-2.5 whitespace-nowrap">WO Date</th>
+                                            <th className="p-2.5 whitespace-nowrap">WO Number</th>
+                                            <th className="p-2.5">Project</th>
+                                            <th className="p-2.5">Item</th>
+                                            <th className="p-2.5 text-right whitespace-nowrap">Total Qty</th>
+                                            <th className="p-2.5 text-right whitespace-nowrap">Completed Qty</th>
+                                            <th className="p-2.5 text-right whitespace-nowrap">Pending Qty</th>
+                                            <th className="p-2.5 text-center">Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {selectedClientPendingWOs.map((wo, idx) => (
+                                            <tr key={wo.id} className="border-t border-border/60 hover:bg-muted/30">
+                                                <td className="p-2.5 text-center text-muted-foreground">{idx + 1}</td>
+                                                <td className="p-2.5 whitespace-nowrap text-muted-foreground">{wo.wo_date}</td>
+                                                <td className="p-2.5 font-semibold whitespace-nowrap">
+                                                    <button
+                                                        type="button"
+                                                        className="text-primary hover:underline focus:outline-none"
+                                                        onClick={() => setSelectedId(wo.id)}
+                                                    >
+                                                        {wo.wo_number}
+                                                    </button>
+                                                </td>
+                                                <td className="p-2.5 text-muted-foreground max-w-[160px] truncate" title={wo.project}>{wo.project || "—"}</td>
+                                                <td className="p-2.5 font-medium max-w-[200px] truncate" title={wo.item}>{wo.item || "—"}</td>
+                                                <td className="p-2.5 text-right whitespace-nowrap">{wo.total_quantity} <span className="text-[10px] text-muted-foreground">{wo.uom || ""}</span></td>
+                                                <td className="p-2.5 text-right whitespace-nowrap text-emerald-600 font-semibold">{wo.completed_quantity || 0} <span className="text-[10px] text-muted-foreground">{wo.uom || ""}</span></td>
+                                                <td className="p-2.5 text-right whitespace-nowrap text-orange-600 font-bold">{wo.pending_quantity} <span className="text-[10px] text-muted-foreground">{wo.uom || ""}</span></td>
+                                                <td className="p-2.5 text-center">
+                                                    <div className="flex justify-center">
+                                                        <StatusBadge status={wo.status} label={wo.status} />
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr className="border-t-2 border-primary/40 bg-muted/40 font-bold">
+                                            <td colSpan={5} className="p-2.5 text-right">TOTAL</td>
+                                            <td className="p-2.5 text-right whitespace-nowrap">{selectedClientPendingWOTotals.totalQty}</td>
+                                            <td className="p-2.5 text-right whitespace-nowrap text-emerald-600">{selectedClientPendingWOTotals.completedQty}</td>
+                                            <td className="p-2.5 text-right whitespace-nowrap text-orange-600">{selectedClientPendingWOTotals.pendingQty}</td>
+                                            <td className="p-2.5"></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setSelectedClientForPending(null)}>Close</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             {/* ── View Details Dialog ─────────────────────────────────────────── */}
             <Dialog open={!!selectedId} onOpenChange={(open) => !open && setSelectedId(null)}>

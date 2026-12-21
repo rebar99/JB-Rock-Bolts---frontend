@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
             const stored = localStorage.getItem(USER_KEY);
             const parsed = stored ? JSON.parse(stored) : null;
             if (parsed && parsed.is_super_admin) {
-                parsed.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin" };
+                parsed.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin", production: "admin" };
             }
             if (parsed && (parsed.is_super_admin || parsed.application_access?.marketing === "admin")) {
                 parsed.is_admin = true;

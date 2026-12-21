@@ -4,12 +4,13 @@ import { useNavigate } from "react-router-dom";
 import {
     fetchApplicationAccessUsers, updateApplicationAccess, updateApplicationAccessUserName, deleteApplicationAccessUser,
     fetchPendingUsers, approveUser, rejectUser, updateUserWorkspace, updateHRDepartmentAccess, updateHRCategoryAccess, fetchHRCategories,
+    fetchProdUserPermissions, updateProdUserPermissions,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import {
     ShieldCheck, UserCheck, UserX, Mail, Clock, Megaphone,
-    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark, Check, X, Building2, HardHat,
+    Warehouse, LayoutGrid, ArrowLeft, Users, ClipboardList, PenLine, Landmark, Check, X, Building2, HardHat, Factory,
 } from "lucide-react";
 import { fmtDateTime } from "@/lib/format";
 
@@ -25,15 +26,18 @@ const INDIVIDUAL_WORKSPACES = [
     { value: "store", label: "Store", icon: Warehouse, color: "from-cyan-600 to-blue-700", bg: "bg-cyan-50", text: "text-cyan-700" },
     { value: "accounts", label: "Accounts", icon: Landmark, color: "from-emerald-600 to-teal-700", bg: "bg-emerald-50", text: "text-emerald-700" },
     { value: "hr", label: "HR", icon: Users, color: "from-blue-600 to-indigo-800", bg: "bg-blue-50", text: "text-blue-700" },
+    { value: "production", label: "Production", icon: Factory, color: "from-amber-500 to-orange-600", bg: "bg-amber-50", text: "text-amber-700" },
 ];
 
+const ALL_WORKSPACE_KEYS = ["marketing", "store", "accounts", "hr", "production"];
+
 function parseWorkspaceValue(val) {
-    if (!val) return new Set(["marketing", "store", "accounts", "hr"]);
+    if (!val) return new Set(ALL_WORKSPACE_KEYS);
     if (val instanceof Set) return new Set(val);
     if (Array.isArray(val)) return new Set(val);
     const raw = String(val).toLowerCase().trim();
     if (raw === "all" || raw === "both") {
-        return new Set(["marketing", "store", "accounts", "hr"]);
+        return new Set(ALL_WORKSPACE_KEYS);
     }
     const parts = raw.split(/[,+]/).map(s => s.trim()).filter(Boolean);
     return new Set(parts);
@@ -41,8 +45,8 @@ function parseWorkspaceValue(val) {
 
 function normalizeWs(val) {
     const s = parseWorkspaceValue(val);
-    const list = ["marketing", "store", "accounts", "hr"].filter(w => s.has(w));
-    return list.length === 4 ? "all" : list.join(",");
+    const list = ALL_WORKSPACE_KEYS.filter(w => s.has(w));
+    return list.length === ALL_WORKSPACE_KEYS.length ? "all" : list.join(",");
 }
 
 // Derive current workspace combination from application_access
@@ -52,8 +56,9 @@ function getWorkspace(access) {
     if (access?.store_purchase && access.store_purchase !== "none") set.add("store");
     if (access?.accounts && access.accounts !== "none") set.add("accounts");
     if (access?.hr && access.hr !== "none") set.add("hr");
-    const list = ["marketing", "store", "accounts", "hr"].filter(w => set.has(w));
-    if (list.length === 4) return "all";
+    if (access?.production && access.production !== "none") set.add("production");
+    const list = ALL_WORKSPACE_KEYS.filter(w => set.has(w));
+    if (list.length === ALL_WORKSPACE_KEYS.length) return "all";
     if (list.length === 0) return "all";
     return list.join(",");
 }
@@ -65,25 +70,27 @@ function getWorkspaceLabel(val) {
     if (set.has("store")) names.push("Store");
     if (set.has("accounts")) names.push("Accounts");
     if (set.has("hr")) names.push("HR");
-    if (names.length === 4) return "All (Marketing + Store + Accounts + HR)";
+    if (set.has("production")) names.push("Production");
+    if (names.length === ALL_WORKSPACE_KEYS.length) return "All (Marketing + Store + Accounts + HR + Production)";
     if (names.length === 0) return "No Access";
     return names.join(" + ");
 }
 
 function getWorkspaceBadgeClass(val) {
     const set = parseWorkspaceValue(val);
-    if (set.size === 4) return "bg-slate-900 text-white";
+    if (set.size === ALL_WORKSPACE_KEYS.length) return "bg-slate-900 text-white";
     if (set.size > 1) return "bg-indigo-100 text-indigo-800 border border-indigo-200";
     if (set.has("marketing")) return "bg-violet-100 text-violet-700 border border-violet-200";
     if (set.has("store")) return "bg-cyan-100 text-cyan-700 border border-cyan-200";
     if (set.has("accounts")) return "bg-emerald-100 text-emerald-700 border border-emerald-200";
     if (set.has("hr")) return "bg-blue-100 text-blue-700 border border-blue-200";
+    if (set.has("production")) return "bg-amber-100 text-amber-700 border border-amber-200";
     return "bg-slate-100 text-slate-700";
 }
 
 function WorkspacePicker({ selected, onChange }) {
     const currentSet = parseWorkspaceValue(selected);
-    const isAll = currentSet.size === 4;
+    const isAll = currentSet.size === ALL_WORKSPACE_KEYS.length;
 
     const toggle = (val) => {
         const next = new Set(currentSet);
@@ -138,7 +145,7 @@ function WorkspacePicker({ selected, onChange }) {
                         ? "bg-slate-900 text-white border-slate-900 shadow-sm ring-2 ring-offset-1 ring-slate-800"
                         : "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200"
                 }`}
-                title={isAll ? "Deselect all (reset to Marketing)" : "Select all 4 workspaces"}
+                title={isAll ? "Deselect all (reset to Marketing)" : "Select all 5 workspaces"}
             >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 {isAll ? "All Workspaces ✓" : "All Workspaces"}
@@ -311,6 +318,7 @@ function AccessTab() {
                 store_purchase: user.application_access?.store_purchase === "admin" ? "admin" : "user",
                 accounts: user.application_access?.accounts === "admin" ? "admin" : "user",
                 hr: user.application_access?.hr === "admin" ? "admin" : "user",
+                production: user.application_access?.production || "none",
                 is_super_admin: !!user.is_super_admin,
                 [field]: value,
             },
@@ -335,7 +343,7 @@ function AccessTab() {
     return (
         <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-                Change workspace access (Marketing / Store / Accounts / HR / All) or adjust admin roles per application.
+                Change workspace access (Marketing / Store / Accounts / HR / Production / All) or adjust admin roles per application.
             </p>
             <div className="overflow-x-auto rounded-xl border bg-card">
                 <table className="w-full text-sm">
@@ -347,13 +355,14 @@ function AccessTab() {
                             <th className="p-3 text-left">Store Role</th>
                             <th className="p-3 text-left">Accounts Role</th>
                             <th className="p-3 text-left">HR Role</th>
+                            <th className="p-3 text-left">Production Role</th>
                             <th className="p-3 text-left">Super Admin</th>
                             <th className="p-3 text-center">Delete</th>
                         </tr>
                     </thead>
                     <tbody>
                         {isLoading ? (
-                            <tr><td className="p-4" colSpan="7">Loading…</td></tr>
+                            <tr><td className="p-4" colSpan="9">Loading…</td></tr>
                         ) : users.map((user) => {
                             // dbWs = what the database currently says for this user
                             const dbWs = getWorkspace(user.application_access);
@@ -474,6 +483,12 @@ function AccessTab() {
                                         <RoleSelect
                                             value={user.application_access?.hr}
                                             onChange={(v) => changeRole(user, "hr", v)}
+                                        />
+                                    </td>
+                                    <td className="p-3">
+                                        <RoleSelect
+                                            value={user.application_access?.production}
+                                            onChange={(v) => changeRole(user, "production", v)}
                                         />
                                     </td>
                                     <td className="p-3 text-center">
@@ -733,6 +748,82 @@ function HRDepartmentAccessTab() {
     );
 }
 
+// ── Production Role Permissions Tab ──────────────────────────────────────────
+function ProductionRolePermissionsTab() {
+    const qc = useQueryClient();
+    const { data: userPerms = [], isLoading } = useQuery({
+        queryKey: ["prod-user-perms"],
+        queryFn: fetchProdUserPermissions,
+    });
+    const permMut = useMutation({
+        mutationFn: ({ userId, body }) => updateProdUserPermissions(userId, body),
+        onSuccess: () => {
+            toast.success("Production role permissions updated.");
+            qc.invalidateQueries({ queryKey: ["prod-user-perms"] });
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    if (isLoading) return <div className="p-8 text-center text-sm text-muted-foreground">Loading production permissions...</div>;
+
+    return (
+        <div className="rounded-xl border bg-card shadow-card overflow-hidden">
+            <div className="border-b px-4 py-3 bg-muted/30">
+                <p className="font-semibold text-sm">Production Department — User Role Permissions (Super Admin Only)</p>
+                <p className="text-xs text-muted-foreground">Assign Production roles and granular module permissions per user.</p>
+            </div>
+            <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                    <thead className="bg-slate-900 text-white uppercase">
+                        <tr>
+                            <th className="px-3 py-2.5 text-left">User</th>
+                            <th className="px-3 py-2.5 text-left">Production Role</th>
+                            <th className="px-2 py-2.5 text-center">Machines</th>
+                            <th className="px-2 py-2.5 text-center">Plans</th>
+                            <th className="px-2 py-2.5 text-center">Entry</th>
+                            <th className="px-2 py-2.5 text-center">QC</th>
+                            <th className="px-2 py-2.5 text-center">Packing</th>
+                            <th className="px-2 py-2.5 text-center">Approve</th>
+                            <th className="px-2 py-2.5 text-center">Correct</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                        {userPerms.map((u) => (
+                            <tr key={u.user_id} className="hover:bg-muted/30">
+                                <td className="px-3 py-2.5 font-semibold">{u.name} <span className="text-muted-foreground">({u.email})</span></td>
+                                <td className="px-3 py-2.5">
+                                    <select
+                                        disabled={u.is_super_admin}
+                                        value={u.prod_role}
+                                        onChange={(e) => permMut.mutate({ userId: u.user_id, body: { ...u, prod_role: e.target.value } })}
+                                        className="h-7 rounded border px-1.5 bg-background text-[11px]"
+                                    >
+                                        <option value="admin">Admin</option>
+                                        <option value="production_manager">Production Manager</option>
+                                        <option value="machine_operator">Machine Operator</option>
+                                        <option value="quality_inspector">Quality Inspector</option>
+                                        <option value="packing_operator">Packing Operator</option>
+                                    </select>
+                                </td>
+                                {["can_manage_machines", "can_create_plan", "can_enter_production", "can_quality_inspect", "can_packing", "can_approve_entries", "can_correct_entries"].map((pk) => (
+                                    <td key={pk} className="px-2 py-2.5 text-center">
+                                        <input
+                                            type="checkbox"
+                                            disabled={u.is_super_admin}
+                                            checked={Boolean(u[pk])}
+                                            onChange={(e) => permMut.mutate({ userId: u.user_id, body: { ...u, [pk]: e.target.checked } })}
+                                        />
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
 // ── Main Page ──────────────────────────────────────────────────────────────────
 export default function ApplicationAccessManagement() {
     const [tab, setTab] = useState("approvals");
@@ -747,6 +838,7 @@ export default function ApplicationAccessManagement() {
         { id: "approvals", label: "Approvals", icon: ClipboardList, badge: pendingUsers.length },
         { id: "access", label: "Access Management", icon: Users },
         { id: "hr-department", label: "HR Department Access Management", icon: Building2 },
+        { id: "production-roles", label: "Production Role Permissions", icon: Factory },
     ];
 
     return (
@@ -797,6 +889,7 @@ export default function ApplicationAccessManagement() {
                 {tab === "approvals" && <ApprovalsTab />}
                 {tab === "access" && <AccessTab />}
                 {tab === "hr-department" && <HRDepartmentAccessTab />}
+                {tab === "production-roles" && <ProductionRolePermissionsTab />}
             </div>
         </main>
     );

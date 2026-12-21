@@ -1171,3 +1171,186 @@ export const fetchDataVerificationPermissions = () => get("/api/data-verificatio
 export const fetchDataVerificationEligibleUsers = () => get("/api/data-verification/eligible-users");
 export const grantDataVerificationPermission = (user_id) => post("/api/data-verification/permissions", { user_id });
 export const revokeDataVerificationPermission = (user_id) => del(`/api/data-verification/permissions/${user_id}`);
+
+// ---------------------------------------------------------------------------
+// Production Management Workspace – Rebar Couplers India Pvt. Ltd.
+// ---------------------------------------------------------------------------
+export const fetchProdMyPermissions = () => get("/api/production/permissions/me");
+export const fetchProdUserPermissions = () => get("/api/production/permissions");
+export const updateProdUserPermissions = (userId, body) => put(`/api/production/permissions/${userId}`, body);
+
+export const fetchProdSettings = () => get("/api/production/settings");
+export const updateProdSettings = (body) => put("/api/production/settings", body);
+
+export const fetchProdDashboard = (targetDate) => get("/api/production/dashboard", targetDate ? { target_date: targetDate } : {});
+
+export const fetchProdSizes = (activeOnly = false) => get("/api/production/sizes", activeOnly ? { active_only: true } : {});
+export const createProdSize = (body) => post("/api/production/sizes", body);
+export const updateProdSize = (id, body) => put(`/api/production/sizes/${id}`, body);
+
+export const fetchProdMachines = (params = {}) => get("/api/production/machines", params);
+export const createProdMachine = (body) => post("/api/production/machines", body);
+export const updateProdMachine = (id, body) => put(`/api/production/machines/${id}`, body);
+export const deleteProdMachine = (id) => del(`/api/production/machines/${id}`);
+
+export const fetchProdDowntime = (machineId) => get("/api/production/downtime", machineId ? { machine_id: machineId } : {});
+export const createProdDowntime = (body) => post("/api/production/downtime", body);
+
+export const fetchProdHREmployees = () => get("/api/production/hr-employees");
+export const fetchProdShifts = () => get("/api/production/shifts");
+export const updateProdShift = (id, body) => put(`/api/production/shifts/${id}`, body);
+export const toggleCloseProdShift = (id, reopen = false) => post(`/api/production/shifts/${id}/close?reopen=${reopen ? "true" : "false"}`, {});
+
+export const fetchProdAssignments = (params = {}) => get("/api/production/assignments", params);
+export const createProdAssignment = (body) => post("/api/production/assignments", body);
+export const deactivateProdAssignment = (id) => del(`/api/production/assignments/${id}`);
+
+export const fetchProdCustomerOrders = () => get("/api/production/customer-orders");
+export const fetchProdStoreRawMaterials = () => get("/api/production/store-raw-materials");
+
+export const fetchProdPlans = (params = {}) => get("/api/production/plans", params);
+export const createProdPlan = (body) => post("/api/production/plans", body);
+export const updateProdPlanStatus = (id, status) => patch(`/api/production/plans/${id}/status?status=${encodeURIComponent(status)}`, {});
+
+export const fetchProdRawMaterials = () => get("/api/production/raw-materials");
+export const createProdRawMaterialBatch = (body) => post("/api/production/raw-materials", body);
+export const issueProdRawMaterial = (body) => post("/api/production/raw-materials/issue", body);
+export const updateProdRawMaterialIssue = (id, body) => put(`/api/production/raw-materials/issue/${id}`, body);
+
+export const fetchProdStageStock = () => get("/api/production/stage-stock");
+export const fetchProdStageLedger = (params = {}) => get("/api/production/stage-stock/ledger", params);
+
+export const fetchProdEntries = (params = {}) => get("/api/production/entries", params);
+export const createProdEntry = (body) => post("/api/production/entries", body);
+export const approveProdEntry = (id) => post(`/api/production/entries/${id}/approve`, {});
+export const correctProdEntry = (id, body) => put(`/api/production/entries/${id}/correct`, body);
+
+export const fetchProdQualityInspections = () => get("/api/production/quality-inspections");
+export const createProdQualityInspection = (body) => post("/api/production/quality-inspections", body);
+
+export const fetchProdRejections = (reworkStatus) => get("/api/production/rejections", reworkStatus ? { rework_status: reworkStatus } : {});
+export const updateProdRejectionRework = (id, body) => post(`/api/production/rejections/${id}/rework`, body);
+
+export const fetchProdPacking = () => get("/api/production/packing");
+export const createProdPacking = (body) => post("/api/production/packing", body);
+
+export const fetchProdAuditLogs = (entityType) => get("/api/production/audit-logs", entityType ? { entity_type: entityType } : {});
+
+export const fetchProdReport = (reportType, params = {}) => get(`/api/production/reports/${reportType}`, params);
+export const exportProdReportExcel = async (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+    });
+    const url = `${BASE}/api/production/reports/${reportType}/export/excel${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const token = getToken();
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to export Excel report");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `production_${reportType}_report.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
+
+// ---------------------------------------------------------------------------
+// Micropile Production Workspace API
+// ---------------------------------------------------------------------------
+export const fetchMPHREmployees = () => get("/api/production/micropile/hr-employees");
+export const fetchMPDashboard = () => get("/api/production/micropile/dashboard");
+
+export const fetchMPMachines = (params = {}) => get("/api/production/micropile/machines", params);
+export const createMPMachine = (body) => post("/api/production/micropile/machines", body);
+export const updateMPMachine = (id, body) => put(`/api/production/micropile/machines/${id}`, body);
+export const fetchMPMaintenance = (params = {}) => get("/api/production/micropile/machines/maintenance", params);
+export const createMPMaintenance = (body) => post("/api/production/micropile/machines/maintenance", body);
+
+export const fetchMPShifts = () => get("/api/production/micropile/shifts");
+export const createMPShift = (body) => post("/api/production/micropile/shifts", body);
+export const updateMPShift = (id, body) => put(`/api/production/micropile/shifts/${id}`, body);
+export const fetchMPAssignments = () => get("/api/production/micropile/assignments");
+export const createMPAssignment = (body) => post("/api/production/micropile/assignments", body);
+export const deleteMPAssignment = (id) => del(`/api/production/micropile/assignments/${id}`);
+
+export const fetchMPRawMaterials = () => get("/api/production/micropile/raw-materials");
+export const createMPRawMaterial = (body) => post("/api/production/micropile/raw-materials", body);
+export const updateMPRawMaterial = (id, body) => put(`/api/production/micropile/raw-materials/${id}`, body);
+
+export const fetchMPStageStock = (params = {}) => get("/api/production/micropile/stage-stock", params);
+
+export const fetchMPCutting = () => get("/api/production/micropile/cutting");
+export const createMPCutting = (body) => post("/api/production/micropile/cutting", body);
+export const fetchMPThreading = () => get("/api/production/micropile/threading");
+export const createMPThreading = (body) => post("/api/production/micropile/threading", body);
+export const fetchMPCNC = () => get("/api/production/micropile/cnc");
+export const createMPCNC = (body) => post("/api/production/micropile/cnc", body);
+export const fetchMPPainting = () => get("/api/production/micropile/painting");
+export const createMPPainting = (body) => post("/api/production/micropile/painting", body);
+export const fetchMPDispatches = () => get("/api/production/micropile/dispatches");
+export const createMPDispatch = (body) => post("/api/production/micropile/dispatches", body);
+
+export const fetchMPReport = (reportType, params = {}) => get(`/api/production/micropile/reports/${reportType}`, params);
+export const exportMPReportExcel = async (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.append(k, String(v));
+    });
+    const url = `${BASE}/api/production/micropile/reports/${reportType}/export/excel${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const token = getToken();
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to export Micropile Excel report");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `micropile_${reportType}_report.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
+
+// ---------------------------------------------------------------------------
+// DCP Anchor Production Workspace API
+// ---------------------------------------------------------------------------
+export const fetchDCPHREmployees = () => get("/api/production/dcp/hr-employees");
+export const fetchDCPDashboard = () => get("/api/production/dcp/dashboard");
+export const fetchDCPSettings = () => get("/api/production/dcp/settings");
+export const saveDCPSettings = (values) => put("/api/production/dcp/settings", { values });
+
+export const fetchDCPMachines = (params = {}) => get("/api/production/dcp/machines", params);
+export const createDCPMachine = (body) => post("/api/production/dcp/machines", body);
+export const updateDCPMachine = (id, body) => put(`/api/production/dcp/machines/${id}`, body);
+export const fetchDCPMaintenance = () => get("/api/production/dcp/machines/maintenance");
+export const createDCPMaintenance = (body) => post("/api/production/dcp/machines/maintenance", body);
+
+export const fetchDCPShifts = () => get("/api/production/dcp/shifts");
+export const updateDCPShift = (id, body) => put(`/api/production/dcp/shifts/${id}`, body);
+export const fetchDCPAssignments = () => get("/api/production/dcp/assignments");
+export const createDCPAssignment = (body) => post("/api/production/dcp/assignments", body);
+export const deleteDCPAssignment = (id) => del(`/api/production/dcp/assignments/${id}`);
+
+export const fetchDCPRawMaterials = () => get("/api/production/dcp/raw-materials");
+export const createDCPRawMaterial = (body) => post("/api/production/dcp/raw-materials", body);
+export const updateDCPRawMaterial = (id, body) => put(`/api/production/dcp/raw-materials/${id}`, body);
+
+export const fetchDCPStageStock = (params = {}) => get("/api/production/dcp/stage-stock", params);
+export const fetchDCPEntries = (params = {}) => get("/api/production/dcp/entries", params);
+export const createDCPEntry = (body) => post("/api/production/dcp/entries", body);
+
+export const fetchDCPReport = (reportType, params = {}) => get(`/api/production/dcp/reports/${reportType}`, params);
+export const exportDCPReportExcel = async (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.append(k, String(v));
+    });
+    const url = `${BASE}/api/production/dcp/reports/${reportType}/export/excel${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const token = getToken();
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to export DCP Anchor Excel report");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `dcp_anchor_${reportType}_report.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
+
