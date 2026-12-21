@@ -487,10 +487,10 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
             setBillError("");
             return;
         }
-        if (file.size > 50 * 1024) {
+        if (file.size > 200 * 1024) {
             setBill(null);
-            setBillError("Max file size allowed is 50 KB.");
-            toast.error("Max file size allowed is 50 KB.");
+            setBillError("Max file size allowed is 200 KB.");
+            toast.error("Max file size allowed is 200 KB.");
             e.target.value = "";
             return;
         }
@@ -857,7 +857,7 @@ export default function CashPurchaseForm({ admin = false, editingReceipt = null,
                                     />
                                 </label>
                             )}
-                            <p className="mt-1 text-[10px] text-muted-foreground">Max file size: 50 KB (PDF / Image / Excel)</p>
+                            <p className="mt-1 text-[10px] text-muted-foreground">Max file size: 200 KB (PDF / Image / Excel)</p>
                             {billError && <p className="mt-1 text-xs text-rose-600">{billError}</p>}
                         </Field>
                     </div>
