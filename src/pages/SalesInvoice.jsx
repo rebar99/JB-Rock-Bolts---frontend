@@ -1825,7 +1825,7 @@ const SalesInvoice = () => {
                                                                         </select>
                                                                     </div>
                                                                     <div className="flex items-center gap-2">
-                                                                        <span className="text-muted-foreground whitespace-nowrap">Discounting Charges:</span>
+                                                                        <span className="text-muted-foreground whitespace-nowrap">Add Miscellaneous:</span>
                                                                         <Input
                                                                             type="number"
                                                                             className="h-7 w-20 text-[11px] py-0 px-2"
@@ -2002,7 +2002,7 @@ const SalesInvoice = () => {
                                                     </select>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-muted-foreground whitespace-nowrap">Discounting Charges:</span>
+                                                    <span className="text-muted-foreground whitespace-nowrap">Add Miscellaneous:</span>
                                                     <Input
                                                         type="number"
                                                         className="h-7 w-20 text-right text-[11px] bg-background"
@@ -2416,7 +2416,7 @@ const SalesInvoice = () => {
                                             </tr>
                                             {Number(viewSale.discounting_charges || 0) > 0 && (
                                                 <tr>
-                                                    <td colSpan="4" className="p-2 text-right">Discounting Charges:</td>
+                                                    <td colSpan="4" className="p-2 text-right">Miscellaneous:</td>
                                                     <td className="p-2 text-right">
                                                         {inr(viewSale.discounting_charges)}
                                                         <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
@@ -2749,6 +2749,7 @@ const SalesInvoice = () => {
                                         );
                                     })()}
                                     <Field label="Freight" value={inr(sale.freight)} />
+                                    <Field label="Miscellaneous" value={inr(sale.discounting_charges || 0)} />
                                     <Field label="Dispatched Through" value={sale.dispatched_through} />
                                     <Field label="HSN/SAC" value={sale.hsn_code} />
 

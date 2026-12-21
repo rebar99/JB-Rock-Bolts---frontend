@@ -1506,7 +1506,7 @@ const Reports = () => {
                                             </tr>
                                             {Number(sale.discounting_charges || 0) > 0 && (
                                                 <tr>
-                                                    <td colSpan="4" className="p-2 text-right">Discounting Charges:</td>
+                                                    <td colSpan="4" className="p-2 text-right">Miscellaneous:</td>
                                                     <td className="p-2 text-right">
                                                         {inr(sale.discounting_charges)}
                                                         <span className="ml-1.5 text-xs font-semibold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
