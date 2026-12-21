@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import QualityInspection from "./QualityInspection";
 import RejectionManagement from "./RejectionManagement";
 import PackingManagement from "./PackingManagement";
+import DispatchManagement from "./DispatchManagement";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -31,6 +32,7 @@ const STAGES = [
     { key: "quality", label: "Quality Inspection", isComponent: true },
     { key: "punching", label: "Punching Machine", machineType: "Punching Machine", prevStage: "punching_pending" },
     { key: "packing", label: "Packing Management", isComponent: true },
+    { key: "dispatch", label: "Final Dispatch", isComponent: true },
     { key: "rejections", label: "Rejection Management", isComponent: true },
 ];
 
@@ -174,6 +176,8 @@ export default function ProductionEntry() {
                 <QualityInspection />
             ) : stage === "packing" ? (
                 <PackingManagement />
+            ) : stage === "dispatch" ? (
+                <DispatchManagement />
             ) : stage === "rejections" ? (
                 <RejectionManagement />
             ) : (

@@ -125,15 +125,17 @@ export default function MicropileEntry() {
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-slate-100 p-1">
-                {TABS.map(({ key, label, Icon }) => (
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-slate-100 p-1.5">
+                {TABS.map(({ key, label }) => (
                     <button
                         key={key}
                         type="button"
                         onClick={() => setTab(key)}
-                        className={`flex items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold ${tab === key ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-200"}`}
+                        className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                            tab === key ? "bg-slate-900 text-white shadow-sm" : "text-slate-700 hover:bg-slate-200"
+                        }`}
                     >
-                        <Icon className="h-3.5 w-3.5" /> {label}
+                        {label}
                     </button>
                 ))}
             </div>

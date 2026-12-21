@@ -1216,6 +1216,8 @@ export const fetchProdRawMaterials = () => get("/api/production/raw-materials");
 export const createProdRawMaterialBatch = (body) => post("/api/production/raw-materials", body);
 export const issueProdRawMaterial = (body) => post("/api/production/raw-materials/issue", body);
 export const updateProdRawMaterialIssue = (id, body) => put(`/api/production/raw-materials/issue/${id}`, body);
+export const fetchProdDispatches = () => get("/api/production/dispatches");
+export const createProdDispatch = (body) => post("/api/production/dispatches", body);
 
 export const fetchProdStageStock = () => get("/api/production/stage-stock");
 export const fetchProdStageLedger = (params = {}) => get("/api/production/stage-stock/ledger", params);
@@ -1335,6 +1337,8 @@ export const updateDCPRawMaterial = (id, body) => put(`/api/production/dcp/raw-m
 export const fetchDCPStageStock = (params = {}) => get("/api/production/dcp/stage-stock", params);
 export const fetchDCPEntries = (params = {}) => get("/api/production/dcp/entries", params);
 export const createDCPEntry = (body) => post("/api/production/dcp/entries", body);
+export const fetchDCPDispatches = () => get("/api/production/dcp/dispatches");
+export const createDCPDispatch = (body) => post("/api/production/dcp/dispatches", body);
 
 export const fetchDCPReport = (reportType, params = {}) => get(`/api/production/dcp/reports/${reportType}`, params);
 export const exportDCPReportExcel = async (reportType, params = {}) => {

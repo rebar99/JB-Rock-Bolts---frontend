@@ -41,12 +41,12 @@ const COUPLER_TITLES = {
 };
 
 const MICROPILE_TITLES = {
-    "": ["Micropile — Production Dashboard", "Live Overview: Raw Pipe → Cutting → Threading → CNC → Painting → Dispatch"],
-    planning: ["Micropile — Production Planning & Raw Material", "Raw Material Pipe Received (KG & NOS) & Stage Pending Stock"],
-    machines: ["Micropile — Machine Management", "Pipe Cutting / Grinder, Threading & CNC Machines + Maintenance"],
-    entry: ["Micropile — Production Entry", "Pipe Cutting → Threading → CNC → Painting → Final Dispatch"],
-    shifts: ["Micropile — Shift Management", "Day & Night Shift Timings and HR Employee-Machine Assignments"],
-    reports: ["Micropile — Production Reports", "13 Micropile Reports with Filters, Excel & PDF Export"],
+    "": ["Micropile/Umbrellapipes — Production Dashboard", "Live Overview: Raw Pipe → Cutting → Threading → CNC → Painting → Dispatch"],
+    planning: ["Micropile/Umbrellapipes — Production Planning & Raw Material", "Raw Material Pipe Received (KG & NOS) & Stage Pending Stock"],
+    machines: ["Micropile/Umbrellapipes — Machine Management", "Pipe Cutting / Grinder, Threading & CNC Machines + Maintenance"],
+    entry: ["Micropile/Umbrellapipes — Production Entry", "Pipe Cutting → Threading → CNC → Painting → Final Dispatch"],
+    shifts: ["Micropile/Umbrellapipes — Shift Management", "Day & Night Shift Timings and HR Employee-Machine Assignments"],
+    reports: ["Micropile/Umbrellapipes — Production Reports", "13 Micropile/Umbrellapipes Reports with Filters, Excel & PDF Export"],
 };
 
 const SECTION_LABELS = {

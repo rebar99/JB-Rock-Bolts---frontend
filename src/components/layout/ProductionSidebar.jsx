@@ -27,7 +27,7 @@ const SUB_MENUS = [
 
 const PRODUCTS = [
     { id: "coupler", label: "Coupler", basePath: "/production" },
-    { id: "micropile", label: "Micropile", basePath: "/production/micropile" },
+    { id: "micropile", label: "Micropile/Umbrellapipes", basePath: "/production/micropile" },
     { id: "dcp", label: "DCP Anchor", basePath: "/production/dcp" },
 ];
 

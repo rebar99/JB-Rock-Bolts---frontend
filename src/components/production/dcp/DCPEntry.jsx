@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    createDCPDispatch,
     createDCPEntry,
+    fetchDCPDispatches,
     fetchDCPEntries,
     fetchDCPHREmployees,
     fetchDCPMachines,
@@ -16,15 +18,16 @@ import { toast } from "sonner";
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 const STAGES = [
-    { key: "cutting", label: "1. Cutting", next: "Chemical Washing" },
-    { key: "chemical_washing", label: "2. Chemical Washing", next: "Zinc Coating" },
-    { key: "zinc_coating", label: "3. Zinc Coating", next: "First Oven" },
-    { key: "first_oven", label: "4. First Oven", next: "Green Epoxy" },
-    { key: "green_epoxy", label: "5. Green Epoxy", next: "Second Oven" },
-    { key: "second_oven", label: "6. Second Oven", next: "Pipe Filling" },
-    { key: "pipe_filling", label: "7. Pipe Filling", next: "Cement Grouting" },
-    { key: "cement_grouting", label: "8. Cement Grouting", next: "Final Packing" },
-    { key: "packing", label: "9. Final Packing", next: "Finished Goods" },
+    { key: "cutting", label: "Cutting", next: "Chemical Washing" },
+    { key: "chemical_washing", label: "Chemical Washing", next: "Zinc Coating" },
+    { key: "zinc_coating", label: "Zinc Coating", next: "First Oven" },
+    { key: "first_oven", label: "First Oven", next: "Green Epoxy" },
+    { key: "green_epoxy", label: "Green Epoxy", next: "Second Oven" },
+    { key: "second_oven", label: "Second Oven", next: "Pipe Filling" },
+    { key: "pipe_filling", label: "Pipe Filling", next: "Cement Grouting" },
+    { key: "cement_grouting", label: "Cement Grouting", next: "Final Packing" },
+    { key: "packing", label: "Final Packing", next: "Finished Goods" },
+    { key: "dispatch", label: "Final Dispatch", next: "Customer" },
 ];
 
 const EXTRA_FIELDS = {
@@ -106,8 +109,44 @@ export default function DCPEntry() {
     const { data: hrEmps = [] } = useQuery({ queryKey: ["dcp-hr-emps"], queryFn: fetchDCPHREmployees });
     const { data: rawMaterials = [] } = useQuery({ queryKey: ["dcp-raw"], queryFn: fetchDCPRawMaterials });
     const { data: stageStock = [] } = useQuery({ queryKey: ["dcp-stage-stock"], queryFn: () => fetchDCPStageStock() });
-    const { data: entries = [] } = useQuery({ queryKey: ["dcp-entries", stage], queryFn: () => fetchDCPEntries({ stage }) });
+    const { data: entries = [] } = useQuery({ queryKey: ["dcp-entries", stage], queryFn: () => fetchDCPEntries({ stage }), enabled: stage !== "dispatch" });
+    const { data: dispatches = [] } = useQuery({ queryKey: ["dcp-dispatches"], queryFn: fetchDCPDispatches, enabled: stage === "dispatch" });
     const { data: settings = {} } = useQuery({ queryKey: ["dcp-settings"], queryFn: fetchDCPSettings });
+
+    const [dispForm, setDispForm] = useState({
+        dispatch_date: todayISO(),
+        customer_name: "",
+        customer_po_number: "",
+        product_name: "DCP Anchor",
+        stock_key: "",
+        dispatch_qty: "",
+        vehicle_number: "",
+        transporter_name: "",
+        challan_number: "",
+        remarks: "",
+    });
+
+    const dispMut = useMutation({
+        mutationFn: createDCPDispatch,
+        onSuccess: () => {
+            toast.success("Material dispatched & Finished Goods stock updated.");
+            ["dcp-dispatches", "dcp-stage-stock", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            setDispForm((f) => ({
+                ...f,
+                customer_name: "",
+                customer_po_number: "",
+                stock_key: "",
+                dispatch_qty: "",
+                vehicle_number: "",
+                transporter_name: "",
+                challan_number: "",
+                remarks: "",
+            }));
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const readyStock = stageStock.filter((s) => s.stage === "finished_goods" && Number(s.pending_qty || 0) > 0);
 
     useEffect(() => {
         if (stage === "first_oven") {
@@ -171,19 +210,71 @@ export default function DCPEntry() {
 
     return (
         <div className="space-y-5">
-            <div className="flex flex-wrap gap-1.5 rounded-lg border bg-slate-100 p-1">
+            <div className="flex flex-wrap gap-1.5 rounded-xl border bg-slate-100 p-1.5">
                 {STAGES.map((s) => (
                     <button
                         key={s.key}
                         type="button"
                         onClick={() => { setStage(s.key); setForm((f) => ({ ...f, machine_id: "", stock_key: "", extra: {} })); }}
-                        className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${stage === s.key ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-200"}`}
+                        className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                            stage === s.key ? "bg-slate-900 text-white shadow-sm" : "text-slate-700 hover:bg-slate-200"
+                        }`}
                     >
                         {s.label}
                     </button>
                 ))}
             </div>
 
+            {stage === "dispatch" ? (
+                <div className="space-y-4">
+                    <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
+                        <h3 className="text-sm font-bold text-slate-900">Final Dispatch Entry <span className="text-xs font-normal text-slate-500">(Only packed Finished Goods stock)</span></h3>
+                        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                            <label className="space-y-1"><span className="font-semibold">Dispatch Date *</span><input type="date" value={dispForm.dispatch_date} onChange={(e) => setDispForm((f) => ({ ...f, dispatch_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Customer Name *</span><input value={dispForm.customer_name} onChange={(e) => setDispForm((f) => ({ ...f, customer_name: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Customer PO Number</span><input value={dispForm.customer_po_number} onChange={(e) => setDispForm((f) => ({ ...f, customer_po_number: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Finished Stock (Size / Batch) *</span><select value={dispForm.stock_key} onChange={(e) => setDispForm((f) => ({ ...f, stock_key: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white"><option value="">-- Select Ready Stock --</option>{readyStock.map((s) => <option key={s.id} value={`${s.product_size}|||${s.batch_number}`}>{s.product_size} | {s.batch_number || "—"} (Ready: {s.pending_qty})</option>)}</select></label>
+                            <label className="space-y-1"><span className="font-semibold">Dispatch Qty *</span><input type="number" value={dispForm.dispatch_qty} onChange={(e) => setDispForm((f) => ({ ...f, dispatch_qty: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Vehicle Number</span><input value={dispForm.vehicle_number} onChange={(e) => setDispForm((f) => ({ ...f, vehicle_number: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Transporter Name</span><input value={dispForm.transporter_name} onChange={(e) => setDispForm((f) => ({ ...f, transporter_name: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="space-y-1"><span className="font-semibold">Challan Number</span><input value={dispForm.challan_number} onChange={(e) => setDispForm((f) => ({ ...f, challan_number: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                            <label className="col-span-2 sm:col-span-4 space-y-1"><span className="font-semibold">Dispatch Remarks</span><input value={dispForm.remarks} onChange={(e) => setDispForm((f) => ({ ...f, remarks: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
+                        </div>
+                        <div className="flex justify-end">
+                            <Button size="sm" disabled={dispMut.isPending} onClick={() => {
+                                const [product_size = "", batch_number = ""] = (dispForm.stock_key || "").split("|||");
+                                dispMut.mutate({
+                                    dispatch_date: dispForm.dispatch_date,
+                                    customer_name: dispForm.customer_name,
+                                    customer_po_number: dispForm.customer_po_number || null,
+                                    product_name: dispForm.product_name || "DCP Anchor",
+                                    product_size,
+                                    batch_number,
+                                    dispatch_qty: Number(dispForm.dispatch_qty || 0),
+                                    vehicle_number: dispForm.vehicle_number || null,
+                                    transporter_name: dispForm.transporter_name || null,
+                                    challan_number: dispForm.challan_number || null,
+                                    remarks: dispForm.remarks || null,
+                                });
+                            }}>Dispatch Material</Button>
+                        </div>
+                    </div>
+
+                    <div className="rounded-xl border bg-white shadow-sm overflow-x-auto">
+                        <table className="w-full text-xs">
+                            <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
+                                <tr><th className="px-3 py-2 text-left">Date</th><th className="px-3 py-2 text-left">Customer / PO</th><th className="px-3 py-2 text-left">Size / Batch</th><th className="px-3 py-2 text-right">Dispatched</th><th className="px-3 py-2 text-right">Remaining</th><th className="px-3 py-2 text-left">Vehicle / Transporter</th><th className="px-3 py-2 text-left">Challan</th><th className="px-3 py-2 text-left">By</th></tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {dispatches.length ? dispatches.map((r) => (
+                                    <tr key={r.id}><td className="px-3 py-2">{r.dispatch_date}</td><td className="px-3 py-2"><p className="font-semibold">{r.customer_name}</p><p className="text-[11px] text-slate-500">{r.customer_po_number || "—"}</p></td><td className="px-3 py-2">{r.product_size} / {r.batch_number || "—"}</td><td className="px-3 py-2 text-right tabular-nums text-emerald-700 font-bold">{r.dispatch_qty}</td><td className="px-3 py-2 text-right tabular-nums">{r.pending_qty}</td><td className="px-3 py-2">{r.vehicle_number || "—"} / {r.transporter_name || "—"}</td><td className="px-3 py-2">{r.challan_number || "—"}</td><td className="px-3 py-2 text-slate-500">{r.created_by || "—"}</td></tr>
+                                )) : <tr><td colSpan={8} className="p-6 text-center text-slate-400">No dispatches recorded yet.</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            ) : (
+            <>
             <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
                 <h3 className="text-sm font-bold text-slate-900">
                     {stageMeta?.label} Entry <span className="text-xs font-normal text-slate-500">(Accepted → {stageMeta?.next})</span>
@@ -242,6 +333,8 @@ export default function DCPEntry() {
                     </tbody>
                 </table>
             </div>
+            </>
+            )}
         </div>
     );
 }
