@@ -23,6 +23,7 @@ import { useColumnFilters } from "@/hooks/useColumnFilters";
 import { SortableHeader } from "@/components/SortableHeader";
 import { FilterableHeader } from "@/components/FilterableHeader";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
+import { WorkOrderDetailsDialog } from "@/components/WorkOrderDetailsDialog";
 
 const roundQty = round2;
 
@@ -97,7 +98,7 @@ const SHEET_OPTIONS = [
 
 const COMPLETED_WOR_WIDTHS = { sno: 56, wo_date: 100, client_name: 150, project: 130, wo_number: 130, item: 160, total_quantity: 110, completed_quantity: 110 };
 const SALES_WOR_WIDTHS = { sno: 56, date: 100, invoice_number: 130, wo_number: 130, client_name: 150, subtotal: 110, gst_amount: 110, grand_total: 120, action: 96, payment_status: 100 };
-const PENDING_WOR_WIDTHS = { sno: 56, wo_date: 100, wo_number: 130, client_name: 140, project: 120, item: 160, total_quantity: 100, completed_quantity: 100, pending_quantity: 100, status: 110 };
+const PENDING_WOR_WIDTHS = { sno: 56, wo_date: 100, wo_number: 130, client_name: 140, project: 120, item: 160, total_quantity: 100, completed_quantity: 100, pending_quantity: 100, action: 72, status: 110 };
 
 const CompletedWORColumnAccessors = {
     wo_date: (r) => r.wo_date,
@@ -353,6 +354,7 @@ const WorkOrderReport = () => {
     const { sortedRows: sortedPendingRows, sortConfig: pendingSortConfig, setSort: setPendingSort } = useSortableRows(pendingFilteredRows);
 
     const [selectedId, setSelectedId] = useState(null);
+    const [viewWODetailId, setViewWODetailId] = useState(null);
     const { data: selected, isLoading: selectedLoading } = useQuery({
         queryKey: ["work-order-view", selectedId],
         queryFn: () => fetchWorkOrder(selectedId),
@@ -657,7 +659,18 @@ const WorkOrderReport = () => {
                                                     </button>
                                                 ) : "—"}
                                             </td>
-                                            <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.wo_number}>{r.wo_number || "—"}</td>
+                                            <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.wo_number}>
+                                                {r.wo_number && r.wo_id ? (
+                                                    <button
+                                                        type="button"
+                                                        className="text-center w-full text-primary font-medium hover:underline focus:outline-none truncate"
+                                                        title={`View WO ${r.wo_number}`}
+                                                        onClick={() => setViewWODetailId(r.wo_id)}
+                                                    >
+                                                        {r.wo_number}
+                                                    </button>
+                                                ) : (r.wo_number || "—")}
+                                            </td>
                                             <td className="px-2 py-3 text-center font-semibold text-foreground truncate" title={r.client_name ? `Click to view pending WOs for ${r.client_name}` : undefined}>
                                                 {r.client_name ? (
                                                     <button
@@ -971,11 +984,12 @@ const WorkOrderReport = () => {
                                         <FilterableHeader label="Total Qty" columnKey="total_quantity" type="number" align="right" accessor={PendingWORColumnAccessors.total_quantity} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.total_quantity} onResizeStart={startPendingResize("total_quantity")} rows={pendingRowsAll} filterValue={pendingFilters.total_quantity} onApplyFilter={setPendingFilter} />
                                         <FilterableHeader label="Completed Qty" columnKey="completed_quantity" type="number" align="right" accessor={PendingWORColumnAccessors.completed_quantity} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.completed_quantity} onResizeStart={startPendingResize("completed_quantity")} rows={pendingRowsAll} filterValue={pendingFilters.completed_quantity} onApplyFilter={setPendingFilter} />
                                         <FilterableHeader label="Pending Qty" columnKey="pending_quantity" type="number" align="right" accessor={PendingWORColumnAccessors.pending_quantity} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.pending_quantity} onResizeStart={startPendingResize("pending_quantity")} rows={pendingRowsAll} filterValue={pendingFilters.pending_quantity} onApplyFilter={setPendingFilter} />
+                                        <SortableHeader label="Action" width={pendingWidths.action} onResizeStart={startPendingResize("action")} />
                                         <FilterableHeader label="Status" columnKey="status" accessor={PendingWORColumnAccessors.status} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.status} onResizeStart={startPendingResize("status")} rows={pendingRowsAll} filterValue={pendingFilters.status} onApplyFilter={setPendingFilter} />
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {isLoading && <tr><td colSpan={9} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
+                                    {isLoading && <tr><td colSpan={11} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
                                     {sortedPendingRows.map((r, idx) => (
                                         <tr key={r.id} className="border-t border-border hover:bg-muted/30 transition-colors text-[12.5px]">
                                             <td className="px-2 py-3 text-center text-muted-foreground">{idx + 1}</td>
@@ -995,11 +1009,25 @@ const WorkOrderReport = () => {
                                             <td className="px-2 py-3 text-center font-medium whitespace-nowrap">{r.total_quantity} <span className="text-[10px] text-muted-foreground">{r.uom}</span></td>
                                             <td className="px-2 py-3 text-center font-bold text-success whitespace-nowrap">{r.completed_quantity} <span className="text-[10px] text-muted-foreground">{r.uom}</span></td>
                                             <td className="px-2 py-3 text-center font-bold text-warning whitespace-nowrap">{r.pending_quantity} <span className="text-[10px] text-muted-foreground">{r.uom}</span></td>
+                                            <td className="px-2 py-3 text-center">
+                                                <div className="flex items-center justify-center">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                        title={`View WO ${r.wo_number}`}
+                                                        onClick={() => setViewWODetailId(r.id)}
+                                                    >
+                                                        <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            </td>
                                             <td className="px-2 py-3 text-center"><StatusBadge status={r.status} label={r.status} /></td>
                                         </tr>
                                     ))}
                                     {!isLoading && sortedPendingRows.length === 0 && (
-                                        <tr><td colSpan={9} className="px-5 py-12 text-center text-muted-foreground">No pending work orders match the filters.</td></tr>
+                                        <tr><td colSpan={11} className="px-5 py-12 text-center text-muted-foreground">No pending work orders match the filters.</td></tr>
                                     )}
                                 </tbody>
                                 {!isLoading && pendingFilteredRows.length > 0 && (
@@ -1009,6 +1037,8 @@ const WorkOrderReport = () => {
                                             <td className="px-2 py-3 text-center font-bold text-primary whitespace-nowrap">{pendingTotals.total} <span className="text-[10px] font-normal text-muted-foreground">{pendingTotals.uom}</span></td>
                                             <td className="px-2 py-3 text-center font-bold text-success whitespace-nowrap">{pendingTotals.completed} <span className="text-[10px] font-normal text-muted-foreground">{pendingTotals.uom}</span></td>
                                             <td className="px-2 py-3 text-center font-bold text-warning whitespace-nowrap">{pendingTotals.pending} <span className="text-[10px] font-normal text-muted-foreground">{pendingTotals.uom}</span></td>
+                                            <td className="px-2 py-3"></td>
+                                            <td className="px-2 py-3"></td>
                                         </tr>
                                     </tfoot>
                                 )}
@@ -1190,6 +1220,9 @@ const WorkOrderReport = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* 🔥 Work Order Details Dialog (same view as Work Orders page) 🔥 */}
+            <WorkOrderDetailsDialog woId={viewWODetailId} onClose={() => setViewWODetailId(null)} />
 
             {/* 🔥 Work Order Sale Details Dialog 🔥 */}
             <Dialog open={!!selectedSaleId} onOpenChange={(open) => !open && setSelectedSaleId(null)}>

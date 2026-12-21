@@ -26,6 +26,7 @@ import { StickyScrollArea } from "@/components/StickyScrollArea";
 import WorkOrderReport from "@/pages/WorkOrderReport";
 import OverviewReport from "@/pages/OverviewReport";
 import DataVerificationBadge from "@/components/DataVerificationBadge";
+import { PurchaseOrderDetailsDialog } from "@/components/PurchaseOrderDetailsDialog";
 
 // Guards footer quantity totals against floating-point drift from repeated
 // addition (e.g. 0.1 + 0.2 producing 0.30000000000000004).
@@ -98,7 +99,7 @@ const pillTabClass =
     "data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:border-primary data-[state=active]:shadow-md";
 
 const SALES_WIDTHS = { sno: 56, date: 100, invoice_number: 130, po_number: 130, client_name: 150, project: 140, subtotal: 110, gst_amount: 110, price: 120, action: 96, payment_status: 100 };
-const PENDING_WIDTHS = { sno: 56, date: 100, invoice_number: 140, po_number: 130, client_name: 140, project: 120, item: 160, total_qty: 100, delivered_qty: 100, pending_qty: 100, delivered_payment: 130, pending_total: 130, status: 110 };
+const PENDING_WIDTHS = { sno: 56, date: 100, invoice_number: 140, po_number: 130, client_name: 140, project: 120, item: 160, total_qty: 100, delivered_qty: 100, pending_qty: 100, delivered_payment: 130, pending_total: 130, action: 72, status: 110 };
 const COMPLETED_WIDTHS = { sno: 56, date: 100, client_name: 140, project: 120, po_number: 130, item: 160, total_required: 110, delivered: 110 };
 
 // Column accessors shared by sorting and the Excel-style filter checklists —
@@ -455,6 +456,7 @@ const Reports = () => {
     const { sortedRows: sortedCompletedRows, sortConfig: completedSortConfig, setSort: setCompletedSort } = useSortableRows(completedFilteredRows);
 
     const [selectedPOId, setSelectedPOId] = useState(null);
+    const [viewPODetailId, setViewPODetailId] = useState(null);
     const { data: selectedPO, isLoading: selectedPOLoading } = useQuery({
         queryKey: ["po-fulfillment-summary", selectedPOId],
         queryFn: () => fetchPOFulfillmentSummary(selectedPOId),
@@ -796,7 +798,18 @@ const Reports = () => {
                                                     </button>
                                                 ) : "—"}
                                             </td>
-                                            <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.po_number}>{r.po_number || "—"}</td>
+                                            <td className="px-2 py-3 text-center text-muted-foreground truncate" title={r.po_number}>
+                                                {r.po_number && r.po_id ? (
+                                                    <button
+                                                        type="button"
+                                                        className="text-center w-full text-primary font-medium hover:underline focus:outline-none truncate"
+                                                        title={`View PO ${r.po_number}`}
+                                                        onClick={() => setViewPODetailId(r.po_id)}
+                                                    >
+                                                        {r.po_number}
+                                                    </button>
+                                                ) : (r.po_number || "—")}
+                                            </td>
                                             <td className="px-2 py-3 text-center font-semibold text-foreground truncate" title={r.client_name ? `Click to view pending POs for ${r.client_name}` : undefined}>
                                                 {r.client_name ? (
                                                     <button
@@ -1126,11 +1139,12 @@ const Reports = () => {
                                         <FilterableHeader label="Pending Qty" columnKey="pending_qty" type="number" align="right" accessor={PendingColumnAccessors.pending_qty} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.pending_qty} onResizeStart={startPendingResize("pending_qty")} rows={pendingRows} filterValue={pendingFilters.pending_qty} onApplyFilter={setPendingFilter} />
                                         <FilterableHeader label="Delivered Payment" columnKey="delivered_payment" type="number" align="right" accessor={PendingColumnAccessors.delivered_payment} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.delivered_payment} onResizeStart={startPendingResize("delivered_payment")} rows={pendingRows} filterValue={pendingFilters.delivered_payment} onApplyFilter={setPendingFilter} />
                                         <FilterableHeader label="Pending Payment" columnKey="pending_total" type="number" align="right" accessor={PendingColumnAccessors.pending_total} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.pending_total} onResizeStart={startPendingResize("pending_total")} rows={pendingRows} filterValue={pendingFilters.pending_total} onApplyFilter={setPendingFilter} />
+                                        <SortableHeader label="Action" width={pendingWidths.action} onResizeStart={startPendingResize("action")} />
                                         <FilterableHeader label="Status" columnKey="status" accessor={PendingColumnAccessors.status} sortConfig={pendingSortConfig} setSort={setPendingSort} width={pendingWidths.status} onResizeStart={startPendingResize("status")} rows={pendingRows} filterValue={pendingFilters.status} onApplyFilter={setPendingFilter} />
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {pendingLoading && <tr><td colSpan={12} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
+                                    {pendingLoading && <tr><td colSpan={13} className="px-5 py-12 text-center text-muted-foreground">Loading...</td></tr>}
                                     {sortedPendingRows.map((r, idx) => (
                                         <tr key={r.id} className={`border-t border-border hover:bg-muted/30 transition-colors text-[12.5px]${r.remark ? " bg-amber-50 dark:bg-amber-950/20" : ""}`}>
                                             <td className="px-2 py-3 text-center text-muted-foreground">{idx + 1}</td>
@@ -1160,11 +1174,25 @@ const Reports = () => {
                                             <td className="px-2 py-3 text-center font-bold whitespace-nowrap">{r.pending_qty} <span className="text-[10px] text-muted-foreground">{r.uom || ''}</span></td>
                                             <td className="px-2 py-3 text-center font-bold" style={{color:"var(--success)"}}>{inr(r.delivered_payment)}</td>
                                             <td className="px-2 py-3 text-center font-bold text-orange-500">{inr(r.pending_total)}</td>
+                                            <td className="px-2 py-3 text-center">
+                                                <div className="flex items-center justify-center">
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                                                        title={`View PO ${r.po_number}`}
+                                                        onClick={() => setViewPODetailId(r.id)}
+                                                    >
+                                                        <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            </td>
                                             <td className="px-2 py-3 text-center"><div className="flex justify-center"><StatusBadge status={r.status} label={r.status} /></div></td>
                                         </tr>
                                     ))}
                                     {!pendingLoading && sortedPendingRows.length === 0 && (
-                                        <tr><td colSpan={12} className="px-5 py-12 text-center text-muted-foreground">
+                                        <tr><td colSpan={13} className="px-5 py-12 text-center text-muted-foreground">
                                             {pendingRowsAll.length > 0 ? "No pending POs match this UOM or filter." : "No pending POs found."}
                                         </td></tr>
                                     )}
@@ -1186,6 +1214,7 @@ const Reports = () => {
                                             </td>
                                             <td className="px-2 py-3 text-center font-bold text-green-600">{inr(pendingTotals.deliveredPayment)}</td>
                                             <td className="px-2 py-3 text-center font-bold text-red-600">{inr(pendingTotals.pendingPayment)}</td>
+                                            <td className="px-2 py-3"></td>
                                             <td className="px-2 py-3"></td>
                                         </tr>
                                     </tfoot>
@@ -1417,6 +1446,9 @@ const Reports = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* ── Purchase Order Details Dialog (same view as Purchase Orders page) ── */}
+            <PurchaseOrderDetailsDialog poId={viewPODetailId} onClose={() => setViewPODetailId(null)} />
 
             {/* ── Sale Details Dialog ────────────────────────────────────────────── */}
             <Dialog open={!!selectedSaleId} onOpenChange={(open) => !open && closeViewingSale()}>
