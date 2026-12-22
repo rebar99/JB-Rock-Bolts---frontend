@@ -1223,6 +1223,7 @@ export const createProdRawMaterialBatch = (body) => post("/api/production/raw-ma
 export const deleteProdRawMaterialBatch = (id) => del(`/api/production/raw-materials/${id}`);
 export const issueProdRawMaterial = (body) => post("/api/production/raw-materials/issue", body);
 export const updateProdRawMaterialIssue = (id, body) => put(`/api/production/raw-materials/issue/${id}`, body);
+export const deleteProdRawMaterialIssue = (id) => del(`/api/production/raw-materials/issue/${id}`);
 export const fetchProdDispatches = () => get("/api/production/dispatches");
 export const createProdDispatch = (body) => post("/api/production/dispatches", body);
 
@@ -1288,6 +1289,7 @@ export const updateMPRawMaterial = (id, body) => put(`/api/production/micropile/
 export const fetchMPRawMaterialIssues = () => get("/api/production/micropile/raw-materials/issues");
 export const issueMPRawMaterial = (body) => post("/api/production/micropile/raw-materials/issue", body);
 export const updateMPRawMaterialIssue = (id, body) => put(`/api/production/micropile/raw-materials/issue/${id}`, body);
+export const deleteMPRawMaterialIssue = (id) => del(`/api/production/micropile/raw-materials/issue/${id}`);
 
 export const fetchMPStageStock = (params = {}) => get("/api/production/micropile/stage-stock", params);
 
@@ -1346,6 +1348,7 @@ export const updateDCPRawMaterial = (id, body) => put(`/api/production/dcp/raw-m
 export const fetchDCPRawMaterialIssues = () => get("/api/production/dcp/raw-materials/issues");
 export const issueDCPRawMaterial = (body) => post("/api/production/dcp/raw-materials/issue", body);
 export const updateDCPRawMaterialIssue = (id, body) => put(`/api/production/dcp/raw-materials/issue/${id}`, body);
+export const deleteDCPRawMaterialIssue = (id) => del(`/api/production/dcp/raw-materials/issue/${id}`);
 
 export const fetchDCPStageStock = (params = {}) => get("/api/production/dcp/stage-stock", params);
 export const fetchDCPEntries = (params = {}) => get("/api/production/dcp/entries", params);

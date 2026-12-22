@@ -4,6 +4,7 @@ import {
     approveProdEntry,
     correctProdEntry,
     createProdEntry,
+    deleteProdRawMaterialIssue,
     fetchProdEntries,
     fetchProdMachines,
     fetchProdMyPermissions,
@@ -18,7 +19,7 @@ import {
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CheckCircle2, Edit3, Lock, Plus, History, ArrowRightLeft, Pencil } from "lucide-react";
+import { CheckCircle2, Edit3, Lock, Plus, History, ArrowRightLeft, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import QualityInspection from "./QualityInspection";
 import RejectionManagement from "./RejectionManagement";
@@ -156,6 +157,16 @@ export default function ProductionEntry() {
             qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
             setIssueOpen(false);
             setEditingIssueId(null);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const deleteIssueMut = useMutation({
+        mutationFn: deleteProdRawMaterialIssue,
+        onSuccess: (res) => {
+            toast.success(res?.message || "Issued raw material deleted.");
+            qc.invalidateQueries({ queryKey: ["prod-raw-materials"] });
+            qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
         },
         onError: (e) => toast.error(e.message),
     });
@@ -607,15 +618,32 @@ export default function ProductionEntry() {
                                             </td>
                                             <td className="px-3 py-2.5 text-slate-600">{iss.issued_by || "—"}</td>
                                             <td className="px-3 py-2.5 text-center">
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-7 px-2 text-[11px]"
-                                                    onClick={() => openEditIssue(iss)}
-                                                >
-                                                    <Pencil className="mr-1 h-3 w-3" /> Edit
-                                                </Button>
+                                                <div className="inline-flex items-center gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 px-2 text-[11px]"
+                                                        onClick={() => openEditIssue(iss)}
+                                                    >
+                                                        <Pencil className="mr-1 h-3 w-3" /> Edit
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                                        title="Delete Issued Record"
+                                                        disabled={deleteIssueMut.isPending}
+                                                        onClick={() => {
+                                                            if (window.confirm(`Delete this issued record (${iss.issued_rods_nos} Nos) and restore stock?`)) {
+                                                                deleteIssueMut.mutate(iss.id);
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );

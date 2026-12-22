@@ -6,6 +6,7 @@ import {
     createMPDispatch,
     createMPPainting,
     createMPThreading,
+    deleteMPRawMaterialIssue,
     fetchMPCNC,
     fetchMPCutting,
     fetchMPDispatches,
@@ -23,7 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { ArrowRightLeft, Cog, History, Paintbrush, Pencil, Scissors, Truck, Wrench } from "lucide-react";
+import { ArrowRightLeft, Cog, History, Paintbrush, Pencil, Scissors, Trash2, Truck, Wrench } from "lucide-react";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -89,6 +90,15 @@ export default function MicropileEntry() {
             invalidateAll();
             setIssueOpen(false);
             setEditingIssueId(null);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const deleteIssueMut = useMutation({
+        mutationFn: deleteMPRawMaterialIssue,
+        onSuccess: (res) => {
+            toast.success(res?.message || "Issued raw material deleted.");
+            invalidateAll();
         },
         onError: (e) => toast.error(e.message),
     });
@@ -511,15 +521,32 @@ export default function MicropileEntry() {
                                         </td>
                                         <td className="px-3 py-2.5 text-slate-600">{iss.issued_by || "—"}</td>
                                         <td className="px-3 py-2.5 text-center">
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-7 px-2 text-[11px]"
-                                                onClick={() => openEditIssue(iss)}
-                                            >
-                                                <Pencil className="mr-1 h-3 w-3" /> Edit
-                                            </Button>
+                                            <div className="inline-flex items-center gap-1">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 px-2 text-[11px]"
+                                                    onClick={() => openEditIssue(iss)}
+                                                >
+                                                    <Pencil className="mr-1 h-3 w-3" /> Edit
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                                    title="Delete Issued Record"
+                                                    disabled={deleteIssueMut.isPending}
+                                                    onClick={() => {
+                                                        if (window.confirm(`Delete this issued record (${iss.issued_qty_nos} Nos) and restore stock?`)) {
+                                                            deleteIssueMut.mutate(iss.id);
+                                                        }
+                                                    }}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </div>
                                         </td>
                                     </tr>
                                 )) : (
