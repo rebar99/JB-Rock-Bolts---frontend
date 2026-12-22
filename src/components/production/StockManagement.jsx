@@ -62,6 +62,8 @@ export default function StockManagement({ unit = "coupler" }) {
     const qc = useQueryClient();
     const meta = UNIT_META[unit] || UNIT_META.coupler;
     const [search, setSearch] = useState("");
+    const [fromDate, setFromDate] = useState("");
+    const [toDate, setToDate] = useState("");
     const [openModal, setOpenModal] = useState(false);
     const [editingRow, setEditingRow] = useState(null);
     const [editOpeningQty, setEditOpeningQty] = useState("");
@@ -74,10 +76,15 @@ export default function StockManagement({ unit = "coupler" }) {
     // DCP opening form
     const [dcpForm, setDcpForm] = useState({ product_size: "", batch_number: "OPENING", quantity: "", stock_date: todayISO(), remarks: "" });
 
+    const dateParams = useMemo(
+        () => ({ from_date: fromDate || undefined, to_date: toDate || undefined }),
+        [fromDate, toDate]
+    );
+
     // Unit-isolated queries (auto-fetch every 15s)
     const { data: couplerFG = [], isError: couplerFGError, isFetching: couplerFetching, refetch: refetchCouplerFG } = useQuery({
-        queryKey: ["prod-fg-summary"],
-        queryFn: fetchProdFGSummary,
+        queryKey: ["prod-fg-summary", fromDate, toDate],
+        queryFn: () => fetchProdFGSummary(dateParams),
         enabled: unit === "coupler",
         refetchInterval: 15_000,
         retry: false,
@@ -101,8 +108,8 @@ export default function StockManagement({ unit = "coupler" }) {
     });
 
     const { data: mpFG = [], isError: mpFGError, isFetching: mpFetching, refetch: refetchMpFG } = useQuery({
-        queryKey: ["mp-fg-summary"],
-        queryFn: fetchMPFGSummary,
+        queryKey: ["mp-fg-summary", fromDate, toDate],
+        queryFn: () => fetchMPFGSummary(dateParams),
         enabled: unit === "micropile",
         refetchInterval: 15_000,
         retry: false,
@@ -121,8 +128,8 @@ export default function StockManagement({ unit = "coupler" }) {
     });
 
     const { data: dcpFG = [], isError: dcpFGError, isFetching: dcpFetching, refetch: refetchDcpFG } = useQuery({
-        queryKey: ["dcp-fg-summary"],
-        queryFn: fetchDCPFGSummary,
+        queryKey: ["dcp-fg-summary", fromDate, toDate],
+        queryFn: () => fetchDCPFGSummary(dateParams),
         enabled: unit === "dcp",
         refetchInterval: 15_000,
         retry: false,
@@ -355,7 +362,49 @@ export default function StockManagement({ unit = "coupler" }) {
                     <h2 className="text-lg font-bold text-slate-900">{meta.title}</h2>
                     <p className="text-xs text-slate-500">{meta.subtitle}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 h-8 text-xs">
+                        <span className="text-[11px] font-semibold text-slate-500">From</span>
+                        <input
+                            type="date"
+                            value={fromDate}
+                            onChange={(e) => setFromDate(e.target.value)}
+                            className="bg-transparent text-xs text-slate-800 outline-none"
+                        />
+                        <span className="text-[11px] font-semibold text-slate-500 ml-1">To</span>
+                        <input
+                            type="date"
+                            value={toDate}
+                            onChange={(e) => setToDate(e.target.value)}
+                            className="bg-transparent text-xs text-slate-800 outline-none"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const now = new Date();
+                                const y = now.getFullYear();
+                                const m = now.getMonth() + 1;
+                                const lastDay = new Date(y, m, 0).getDate();
+                                setFromDate(`${y}-${String(m).padStart(2, "0")}-01`);
+                                setToDate(`${y}-${String(m).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`);
+                            }}
+                            className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-200"
+                        >
+                            This Month
+                        </button>
+                        {(fromDate || toDate) && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFromDate("");
+                                    setToDate("");
+                                }}
+                                className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600 hover:bg-rose-100"
+                            >
+                                Clear
+                            </button>
+                        )}
+                    </div>
                     <div className="relative">
                         <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-slate-400" />
                         <input
