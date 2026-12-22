@@ -51,7 +51,14 @@ export default function DCPMachines() {
         };
     }), [machines]);
 
-    const visibleMachines = useMemo(() => (selectedCategory ? machines.filter((m) => m.category === selectedCategory) : machines), [machines, selectedCategory]);
+    const visibleMachines = useMemo(() => {
+        const list = selectedCategory ? machines.filter((m) => m.category === selectedCategory) : [...machines];
+        return [...list].sort((a, b) => {
+            const byCode = (a.machine_code || "").localeCompare(b.machine_code || "", undefined, { numeric: true, sensitivity: "base" });
+            if (byCode !== 0) return byCode;
+            return (a.machine_name || "").localeCompare(b.machine_name || "", undefined, { numeric: true, sensitivity: "base" });
+        });
+    }, [machines, selectedCategory]);
 
     const saveMachineMut = useMutation({
         mutationFn: (payload) => (editingId ? updateDCPMachine(editingId, payload) : createDCPMachine(payload)),
@@ -127,11 +134,12 @@ export default function DCPMachines() {
                         <div className="overflow-x-auto">
                             <table className="w-full text-xs">
                                 <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
-                                    <tr><th className="px-3 py-3 text-left">Code</th><th className="px-3 py-3 text-left">Machine Name</th><th className="px-3 py-3 text-left">Capacity / Location</th><th className="px-3 py-3 text-left">Install Date</th><th className="px-3 py-3 text-center">Status</th><th className="px-3 py-3 text-left">Maintenance Details</th><th className="px-3 py-3 text-center">Action</th></tr>
+                                    <tr><th className="px-3 py-3 text-left">S.No.</th><th className="px-3 py-3 text-left">Code</th><th className="px-3 py-3 text-left">Machine Name</th><th className="px-3 py-3 text-left">Capacity / Location</th><th className="px-3 py-3 text-left">Install Date</th><th className="px-3 py-3 text-center">Status</th><th className="px-3 py-3 text-left">Maintenance Details</th><th className="px-3 py-3 text-center">Action</th></tr>
                                 </thead>
                                 <tbody className="divide-y">
-                                    {visibleMachines.length ? visibleMachines.map((m) => (
+                                    {visibleMachines.length ? visibleMachines.map((m, idx) => (
                                         <tr key={m.id} className="hover:bg-slate-50">
+                                            <td className="px-3 py-2.5 text-slate-500 font-medium tabular-nums">{idx + 1}</td>
                                             <td className="px-3 py-2.5 font-mono font-semibold">{m.machine_code}</td>
                                             <td className="px-3 py-2.5 font-bold">{m.machine_name}</td>
                                             <td className="px-3 py-2.5">{m.capacity || "—"} / {m.location || "—"}</td>
@@ -140,7 +148,7 @@ export default function DCPMachines() {
                                             <td className="px-3 py-2.5 text-slate-600">{m.maintenance_details || "—"}</td>
                                             <td className="px-3 py-2.5 text-center"><Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => openEdit(m)}><Pencil className="mr-1 h-3 w-3" /> Edit</Button></td>
                                         </tr>
-                                    )) : <tr><td colSpan={7} className="p-8 text-center text-slate-400">No machines in this category yet.</td></tr>}
+                                    )) : <tr><td colSpan={8} className="p-8 text-center text-slate-400">No machines in this category yet.</td></tr>}
                                 </tbody>
                             </table>
                         </div>

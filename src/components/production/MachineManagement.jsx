@@ -72,10 +72,14 @@ export default function MachineManagement() {
         });
     }, [machineCategories, machines]);
 
-    const visibleMachines = useMemo(
-        () => (selectedCategory ? machines.filter((m) => m.machine_type === selectedCategory) : machines),
-        [machines, selectedCategory]
-    );
+    const visibleMachines = useMemo(() => {
+        const list = selectedCategory ? machines.filter((m) => m.machine_type === selectedCategory) : [...machines];
+        return [...list].sort((a, b) => {
+            const byCode = (a.machine_code || "").localeCompare(b.machine_code || "", undefined, { numeric: true, sensitivity: "base" });
+            if (byCode !== 0) return byCode;
+            return (a.machine_name || "").localeCompare(b.machine_name || "", undefined, { numeric: true, sensitivity: "base" });
+        });
+    }, [machines, selectedCategory]);
 
     const saveMut = useMutation({
         mutationFn: (payload) => (editingId ? updateProdMachine(editingId, payload) : createProdMachine(payload)),
@@ -229,6 +233,7 @@ export default function MachineManagement() {
                         <table className="w-full text-xs">
                             <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
                                 <tr>
+                                    <th className="px-3 py-3 text-left">S.No.</th>
                                     <th className="px-3 py-3 text-left">Code</th>
                                     <th className="px-3 py-3 text-left">Machine Name</th>
                                     <th className="px-3 py-3 text-left">Category</th>
@@ -240,8 +245,9 @@ export default function MachineManagement() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y">
-                                {visibleMachines.length ? visibleMachines.map((m) => (
+                                {visibleMachines.length ? visibleMachines.map((m, idx) => (
                                     <tr key={m.id} className="hover:bg-slate-50">
+                                        <td className="px-3 py-2.5 text-slate-500 font-medium tabular-nums">{idx + 1}</td>
                                         <td className="px-3 py-2.5 font-mono font-semibold">{m.machine_code}</td>
                                         <td className="px-3 py-2.5 font-bold text-slate-900 flex items-center gap-1.5">
                                             <Cog className="h-3.5 w-3.5 text-slate-400" /> {m.machine_name}
@@ -280,7 +286,7 @@ export default function MachineManagement() {
                                         </td>
                                     </tr>
                                 )) : (
-                                    <tr><td colSpan={8} className="p-8 text-center text-slate-400">No machines added in this category yet.</td></tr>
+                                    <tr><td colSpan={9} className="p-8 text-center text-slate-400">No machines added in this category yet.</td></tr>
                                 )}
                             </tbody>
                         </table>
