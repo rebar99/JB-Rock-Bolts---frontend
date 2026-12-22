@@ -1027,6 +1027,8 @@ export const fetchHREmployeeLeaveDetails = (employeeId, params = {}) =>
     get(`/api/hr/leave/employee/${employeeId}`, params);
 export const adjustHREmployeeLeave = (body) => post("/api/hr/leave/adjust", body);
 export const manualEditHRLeaveBalance = (body) => post("/api/hr/leave/manual-edit", body);
+export const encashHRPaidLeave = (body) => post("/api/hr/leave/encash", body);
+export const fetchHREncashmentHistory = (params = {}) => get("/api/hr/leave/encashment-history", params);
 export const fetchHRAttendanceReport = (params = {}) => get("/api/hr/attendance/report", params);
 export const fetchHRAttendanceReportEmployeeDetails = (empId, params = {}) =>
     get(`/api/hr/attendance/report/employee/${empId}`, params);

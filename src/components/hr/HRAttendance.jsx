@@ -2141,6 +2141,20 @@ export default function HRAttendance() {
                                                 <p className="text-[10px] text-muted-foreground">Current Month Earned Leave</p>
                                                 <p className="text-sm font-bold text-emerald-600">{pl.current_month_earned ?? 0}</p>
                                             </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">PL Working Days Progress</p>
+                                                <p className="text-sm font-bold font-mono text-blue-700 dark:text-blue-300">
+                                                    {pl.working_days_display || "0/20"}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[10px] text-muted-foreground">Next PL Credit</p>
+                                                <p className="text-xs font-semibold">
+                                                    {pl.next_credit_remaining_days > 0
+                                                        ? `${pl.next_credit_remaining_days} working day(s) for +0.5 PL`
+                                                        : "Annual maximum reached"}
+                                                </p>
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="grid grid-cols-2 gap-2.5 bg-indigo-50/50 dark:bg-indigo-950/20 p-3 rounded-xl border border-indigo-200 dark:border-indigo-900">
@@ -2157,14 +2171,16 @@ export default function HRAttendance() {
                                                 <p className="text-sm font-bold text-indigo-700 dark:text-indigo-300">{bal}</p>
                                             </div>
                                             <div>
-                                                <p className="text-[10px] text-muted-foreground">Eligible Days Completed</p>
-                                                <p className="text-sm font-bold">{ccl.eligible_days_completed ?? 0}</p>
+                                                <p className="text-[10px] text-muted-foreground">CL Working Days Progress</p>
+                                                <p className="text-sm font-bold font-mono text-teal-700 dark:text-teal-300">
+                                                    {ccl.working_days_display || "0/52"}
+                                                </p>
                                             </div>
                                             <div className="col-span-2">
                                                 <p className="text-[10px] text-muted-foreground">Next Casual Leave Credit Remaining Days</p>
                                                 <p className="text-xs font-semibold">
                                                     {ccl.next_credit_remaining_days > 0
-                                                        ? `${ccl.next_credit_remaining_days} eligible day(s) remaining for next +1 CL`
+                                                        ? `${ccl.next_credit_remaining_days} working day(s) remaining for next +0.5 CL`
                                                         : "Annual maximum (7 CL) reached"}
                                                 </p>
                                             </div>
