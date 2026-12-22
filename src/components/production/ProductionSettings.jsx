@@ -97,7 +97,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                             setEditId(null);
                             setSizeForm({
                                 product_name: "Rebar Coupler",
-                                product_category: (settings.product_categories || ["Standard Coupler"])[0],
+                                product_category: "Standard Coupler",
                                 coupler_size: "",
                                 required_rod_diameter: "",
                                 cutting_length: "",
@@ -296,7 +296,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                         <label className="space-y-1">
                             <span className="font-semibold">Product Category</span>
                             <select value={sizeForm.product_category} onChange={(e) => setSizeForm((f) => ({ ...f, product_category: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                {(settings.product_categories || ["Standard Coupler"]).map((c) => <option key={c} value={c}>{c}</option>)}
+                                {["Standard Coupler", "Non Standard Coupler"].map((c) => <option key={c} value={c}>{c}</option>)}
                             </select>
                         </label>
                         <label className="space-y-1">

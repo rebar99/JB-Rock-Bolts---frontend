@@ -1220,6 +1220,7 @@ export const updateProdPlanStatus = (id, status) => patch(`/api/production/plans
 
 export const fetchProdRawMaterials = () => get("/api/production/raw-materials");
 export const createProdRawMaterialBatch = (body) => post("/api/production/raw-materials", body);
+export const deleteProdRawMaterialBatch = (id) => del(`/api/production/raw-materials/${id}`);
 export const issueProdRawMaterial = (body) => post("/api/production/raw-materials/issue", body);
 export const updateProdRawMaterialIssue = (id, body) => put(`/api/production/raw-materials/issue/${id}`, body);
 export const fetchProdDispatches = () => get("/api/production/dispatches");
@@ -1284,6 +1285,9 @@ export const deleteMPAssignment = (id) => del(`/api/production/micropile/assignm
 export const fetchMPRawMaterials = () => get("/api/production/micropile/raw-materials");
 export const createMPRawMaterial = (body) => post("/api/production/micropile/raw-materials", body);
 export const updateMPRawMaterial = (id, body) => put(`/api/production/micropile/raw-materials/${id}`, body);
+export const fetchMPRawMaterialIssues = () => get("/api/production/micropile/raw-materials/issues");
+export const issueMPRawMaterial = (body) => post("/api/production/micropile/raw-materials/issue", body);
+export const updateMPRawMaterialIssue = (id, body) => put(`/api/production/micropile/raw-materials/issue/${id}`, body);
 
 export const fetchMPStageStock = (params = {}) => get("/api/production/micropile/stage-stock", params);
 
@@ -1339,6 +1343,9 @@ export const deleteDCPAssignment = (id) => del(`/api/production/dcp/assignments/
 export const fetchDCPRawMaterials = () => get("/api/production/dcp/raw-materials");
 export const createDCPRawMaterial = (body) => post("/api/production/dcp/raw-materials", body);
 export const updateDCPRawMaterial = (id, body) => put(`/api/production/dcp/raw-materials/${id}`, body);
+export const fetchDCPRawMaterialIssues = () => get("/api/production/dcp/raw-materials/issues");
+export const issueDCPRawMaterial = (body) => post("/api/production/dcp/raw-materials/issue", body);
+export const updateDCPRawMaterialIssue = (id, body) => put(`/api/production/dcp/raw-materials/issue/${id}`, body);
 
 export const fetchDCPStageStock = (params = {}) => get("/api/production/dcp/stage-stock", params);
 export const fetchDCPEntries = (params = {}) => get("/api/production/dcp/entries", params);

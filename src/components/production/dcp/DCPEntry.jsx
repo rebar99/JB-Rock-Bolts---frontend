@@ -7,12 +7,17 @@ import {
     fetchDCPEntries,
     fetchDCPHREmployees,
     fetchDCPMachines,
+    fetchDCPRawMaterialIssues,
     fetchDCPRawMaterials,
     fetchDCPSettings,
     fetchDCPShifts,
     fetchDCPStageStock,
+    issueDCPRawMaterial,
+    updateDCPRawMaterialIssue,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ArrowRightLeft, History, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -112,6 +117,71 @@ export default function DCPEntry() {
     const { data: entries = [] } = useQuery({ queryKey: ["dcp-entries", stage], queryFn: () => fetchDCPEntries({ stage }), enabled: stage !== "dispatch" });
     const { data: dispatches = [] } = useQuery({ queryKey: ["dcp-dispatches"], queryFn: fetchDCPDispatches, enabled: stage === "dispatch" });
     const { data: settings = {} } = useQuery({ queryKey: ["dcp-settings"], queryFn: fetchDCPSettings });
+    const { data: rawIssues = [] } = useQuery({ queryKey: ["dcp-raw-issues"], queryFn: fetchDCPRawMaterialIssues, enabled: stage === "cutting" });
+
+    const [issueOpen, setIssueOpen] = useState(false);
+    const [historyOpen, setHistoryOpen] = useState(false);
+    const [editingIssueId, setEditingIssueId] = useState(null);
+    const [issueForm, setIssueForm] = useState({
+        raw_material_id: "",
+        machine_id: "",
+        shift_id: "",
+        issue_date: todayISO(),
+        issued_qty_nos: "",
+        issued_weight_kg: "",
+        remarks: "",
+    });
+
+    const issueMut = useMutation({
+        mutationFn: issueDCPRawMaterial,
+        onSuccess: () => {
+            toast.success("Raw material issued to DCP Cutting.");
+            ["dcp-raw", "dcp-raw-issues", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            setIssueOpen(false);
+            setEditingIssueId(null);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const updateIssueMut = useMutation({
+        mutationFn: ({ id, body }) => updateDCPRawMaterialIssue(id, body),
+        onSuccess: () => {
+            toast.success("Issued raw material updated.");
+            ["dcp-raw", "dcp-raw-issues", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            setIssueOpen(false);
+            setEditingIssueId(null);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const openNewIssue = () => {
+        setEditingIssueId(null);
+        setIssueForm({
+            raw_material_id: "",
+            machine_id: "",
+            shift_id: "",
+            issue_date: todayISO(),
+            issued_qty_nos: "",
+            issued_weight_kg: "",
+            remarks: "",
+        });
+        setIssueOpen(true);
+    };
+
+    const openEditIssue = (iss) => {
+        setEditingIssueId(iss.id);
+        setIssueForm({
+            raw_material_id: String(iss.raw_material_id || ""),
+            machine_id: iss.machine_id ? String(iss.machine_id) : "",
+            shift_id: iss.shift_id ? String(iss.shift_id) : "",
+            issue_date: iss.issue_date || todayISO(),
+            issued_qty_nos: String(iss.issued_qty_nos ?? ""),
+            issued_weight_kg: String(iss.issued_weight_kg ?? ""),
+            remarks: iss.remarks || "",
+        });
+        setHistoryOpen(false);
+        setIssueOpen(true);
+    };
 
     const [dispForm, setDispForm] = useState({
         dispatch_date: todayISO(),
@@ -276,9 +346,21 @@ export default function DCPEntry() {
             ) : (
             <>
             <div className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-slate-900">
-                    {stageMeta?.label} Entry <span className="text-xs font-normal text-slate-500">(Accepted → {stageMeta?.next})</span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+                    <h3 className="text-sm font-bold text-slate-900">
+                        {stageMeta?.label} Entry <span className="text-xs font-normal text-slate-500">(Accepted → {stageMeta?.next})</span>
+                    </h3>
+                    {stage === "cutting" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button type="button" size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
+                                <History className="mr-1.5 h-4 w-4" /> Issued Raw Material History
+                            </Button>
+                            <Button type="button" size="sm" onClick={openNewIssue}>
+                                <ArrowRightLeft className="mr-1.5 h-4 w-4" /> Issue Raw Material
+                            </Button>
+                        </div>
+                    )}
+                </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
                     <label className="space-y-1"><span className="font-semibold">Date *</span><input type="date" value={form.production_date} onChange={(e) => setForm((f) => ({ ...f, production_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>
                     <label className="space-y-1"><span className="font-semibold">Shift *</span><select value={form.shift_id} onChange={(e) => setForm((f) => ({ ...f, shift_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white"><option value="">-- Select Shift --</option>{shifts.map((s) => <option key={s.id} value={s.id}>{s.shift_name}</option>)}</select></label>
@@ -335,6 +417,140 @@ export default function DCPEntry() {
             </div>
             </>
             )}
+
+            {/* Issued Raw Material History Dialog */}
+            <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+                <DialogContent className="max-w-4xl">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <History className="h-4 w-4 text-blue-600" /> Issued Raw Material History
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="max-h-[65vh] overflow-auto rounded-lg border">
+                        <table className="w-full text-xs">
+                            <thead className="sticky top-0 bg-slate-200 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
+                                <tr>
+                                    <th className="px-3 py-2.5 text-left">Issue Date</th>
+                                    <th className="px-3 py-2.5 text-left">Batch &amp; Material</th>
+                                    <th className="px-3 py-2.5 text-left">Machine</th>
+                                    <th className="px-3 py-2.5 text-left">Shift</th>
+                                    <th className="px-3 py-2.5 text-right">Issued (Nos / KG)</th>
+                                    <th className="px-3 py-2.5 text-left">Issued By</th>
+                                    <th className="px-3 py-2.5 text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {rawIssues.length ? rawIssues.map((iss) => (
+                                    <tr key={iss.id} className="hover:bg-slate-50">
+                                        <td className="px-3 py-2.5 whitespace-nowrap">{iss.issue_date}</td>
+                                        <td className="px-3 py-2.5">
+                                            <p className="font-bold">{iss.batch_number || `Batch #${iss.raw_material_id}`}</p>
+                                            <p className="text-[11px] text-slate-500">{iss.material_name || ""}</p>
+                                        </td>
+                                        <td className="px-3 py-2.5 font-medium">{iss.machine_name || "—"}</td>
+                                        <td className="px-3 py-2.5">{iss.shift_name || "—"}</td>
+                                        <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
+                                            {iss.issued_qty_nos} Nos / {iss.issued_weight_kg} KG
+                                        </td>
+                                        <td className="px-3 py-2.5 text-slate-600">{iss.issued_by || "—"}</td>
+                                        <td className="px-3 py-2.5 text-center">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-7 px-2 text-[11px]"
+                                                onClick={() => openEditIssue(iss)}
+                                            >
+                                                <Pencil className="mr-1 h-3 w-3" /> Edit
+                                            </Button>
+                                        </td>
+                                    </tr>
+                                )) : (
+                                    <tr><td colSpan={7} className="p-8 text-center text-slate-400">No raw material issued yet.</td></tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setHistoryOpen(false)}>Close</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Issue / Edit Raw Material Dialog */}
+            <Dialog open={issueOpen} onOpenChange={(open) => { setIssueOpen(open); if (!open) setEditingIssueId(null); }}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader><DialogTitle>{editingIssueId ? "Edit Issued Raw Material" : "Issue Raw Material to Production"}</DialogTitle></DialogHeader>
+                    <div className="grid gap-3 text-xs">
+                        <label className="space-y-1">
+                            <span className="font-semibold">Select Batch *</span>
+                            <select value={issueForm.raw_material_id} onChange={(e) => setIssueForm((f) => ({ ...f, raw_material_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
+                                <option value="">-- Select Batch --</option>
+                                {rawMaterials.filter((b) => b.available_qty_nos > 0 || (editingIssueId && String(b.id) === String(issueForm.raw_material_id))).map((b) => (
+                                    <option key={b.id} value={b.id}>{b.batch_number} ({b.material_diameter}) — Avail: {b.available_qty_nos} Nos / {b.available_weight_kg} KG</option>
+                                ))}
+                            </select>
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="space-y-1">
+                                <span className="font-semibold">Machine</span>
+                                <select value={issueForm.machine_id} onChange={(e) => setIssueForm((f) => ({ ...f, machine_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
+                                    <option value="">-- Optional --</option>
+                                    {machines.filter((m) => m.category === "cutting").map((m) => <option key={m.id} value={m.id}>{m.machine_name}</option>)}
+                                </select>
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Shift</span>
+                                <select value={issueForm.shift_id} onChange={(e) => setIssueForm((f) => ({ ...f, shift_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
+                                    <option value="">-- Optional --</option>
+                                    {shifts.map((s) => <option key={s.id} value={s.id}>{s.shift_name}</option>)}
+                                </select>
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Issue Qty (NOS) *</span>
+                                <input type="number" value={issueForm.issued_qty_nos} onChange={(e) => setIssueForm((f) => ({ ...f, issued_qty_nos: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Issue Weight (KG) *</span>
+                                <input type="number" value={issueForm.issued_weight_kg} onChange={(e) => setIssueForm((f) => ({ ...f, issued_weight_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Issue Date</span>
+                                <input type="date" value={issueForm.issue_date} onChange={(e) => setIssueForm((f) => ({ ...f, issue_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Remarks</span>
+                                <input value={issueForm.remarks} onChange={(e) => setIssueForm((f) => ({ ...f, remarks: e.target.value }))} placeholder="Optional note" className="h-9 w-full rounded-md border px-2" />
+                            </label>
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => { setIssueOpen(false); setEditingIssueId(null); }}>Cancel</Button>
+                        <Button
+                            type="button"
+                            disabled={issueMut.isPending || updateIssueMut.isPending}
+                            onClick={() => {
+                                const payload = {
+                                    raw_material_id: Number(issueForm.raw_material_id),
+                                    machine_id: issueForm.machine_id ? Number(issueForm.machine_id) : null,
+                                    shift_id: issueForm.shift_id ? Number(issueForm.shift_id) : null,
+                                    issue_date: issueForm.issue_date,
+                                    issued_qty_nos: Number(issueForm.issued_qty_nos),
+                                    issued_weight_kg: Number(issueForm.issued_weight_kg || 0),
+                                    remarks: issueForm.remarks || null,
+                                };
+                                if (editingIssueId) {
+                                    updateIssueMut.mutate({ id: editingIssueId, body: payload });
+                                } else {
+                                    issueMut.mutate(payload);
+                                }
+                            }}
+                        >
+                            {editingIssueId ? "Save Changes" : "Issue Material"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

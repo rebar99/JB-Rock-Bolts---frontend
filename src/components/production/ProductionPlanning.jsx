@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     createProdPlan,
     createProdRawMaterialBatch,
+    deleteProdRawMaterialBatch,
     fetchProdCustomerOrders,
     fetchProdMachines,
     fetchProdPlans,
@@ -10,13 +11,11 @@ import {
     fetchProdShifts,
     fetchProdSizes,
     fetchProdStoreRawMaterials,
-    issueProdRawMaterial,
     updateProdPlanStatus,
-    updateProdRawMaterialIssue,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Layers, PackagePlus, ArrowRightLeft, Pencil, History } from "lucide-react";
+import { Plus, Layers, PackagePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ProductionSettings from "./ProductionSettings";
 
@@ -27,9 +26,6 @@ export default function ProductionPlanning() {
     const [tab, setTab] = useState("raw");
     const [planOpen, setPlanOpen] = useState(false);
     const [batchOpen, setBatchOpen] = useState(false);
-    const [issueOpen, setIssueOpen] = useState(false);
-    const [historyOpen, setHistoryOpen] = useState(false);
-    const [editingIssueId, setEditingIssueId] = useState(null);
 
     const [planForm, setPlanForm] = useState({
         production_type: "customer_order",
@@ -60,24 +56,11 @@ export default function ProductionPlanning() {
         remarks: "",
     });
 
-    const [issueForm, setIssueForm] = useState({
-        batch_id: "",
-        plan_id: "",
-        machine_id: "",
-        shift_id: "",
-        issue_date: todayISO(),
-        issued_rods_nos: "",
-        issued_weight_kg: "",
-        remarks: "",
-    });
-
     const { data: plans = [] } = useQuery({ queryKey: ["prod-plans"], queryFn: () => fetchProdPlans() });
     const { data: sizes = [] } = useQuery({ queryKey: ["prod-sizes", true], queryFn: () => fetchProdSizes(true) });
     const { data: customerOrders = [] } = useQuery({ queryKey: ["prod-customer-orders"], queryFn: fetchProdCustomerOrders });
     const { data: rawData = { batches: [], issues: [] } } = useQuery({ queryKey: ["prod-raw-materials"], queryFn: fetchProdRawMaterials });
     const { data: storeItems = [] } = useQuery({ queryKey: ["prod-store-raw"], queryFn: fetchProdStoreRawMaterials });
-    const { data: machines = [] } = useQuery({ queryKey: ["prod-machines"], queryFn: () => fetchProdMachines({ active_only: true }) });
-    const { data: shifts = [] } = useQuery({ queryKey: ["prod-shifts"], queryFn: fetchProdShifts });
 
     const createPlanMut = useMutation({
         mutationFn: createProdPlan,
@@ -108,57 +91,15 @@ export default function ProductionPlanning() {
         onError: (e) => toast.error(e.message),
     });
 
-    const issueMut = useMutation({
-        mutationFn: issueProdRawMaterial,
-        onSuccess: () => {
-            toast.success("Raw material issued to production.");
+    const deleteBatchMut = useMutation({
+        mutationFn: deleteProdRawMaterialBatch,
+        onSuccess: (res) => {
+            toast.success(res?.message || "Raw material batch deleted.");
             qc.invalidateQueries({ queryKey: ["prod-raw-materials"] });
-            setIssueOpen(false);
-            setEditingIssueId(null);
+            qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
         },
         onError: (e) => toast.error(e.message),
     });
-
-    const updateIssueMut = useMutation({
-        mutationFn: ({ id, body }) => updateProdRawMaterialIssue(id, body),
-        onSuccess: () => {
-            toast.success("Issued raw material updated.");
-            qc.invalidateQueries({ queryKey: ["prod-raw-materials"] });
-            setIssueOpen(false);
-            setEditingIssueId(null);
-        },
-        onError: (e) => toast.error(e.message),
-    });
-
-    const openNewIssue = () => {
-        setEditingIssueId(null);
-        setIssueForm({
-            batch_id: "",
-            plan_id: "",
-            machine_id: "",
-            shift_id: "",
-            issue_date: todayISO(),
-            issued_rods_nos: "",
-            issued_weight_kg: "",
-            remarks: "",
-        });
-        setIssueOpen(true);
-    };
-
-    const openEditIssue = (iss) => {
-        setEditingIssueId(iss.id);
-        setIssueForm({
-            batch_id: String(iss.batch_id || ""),
-            plan_id: iss.plan_id ? String(iss.plan_id) : "",
-            machine_id: iss.machine_id ? String(iss.machine_id) : "",
-            shift_id: iss.shift_id ? String(iss.shift_id) : "",
-            issue_date: iss.issue_date || todayISO(),
-            issued_rods_nos: String(iss.issued_rods_nos ?? ""),
-            issued_weight_kg: String(iss.issued_weight_kg ?? ""),
-            remarks: iss.remarks || "",
-        });
-        setIssueOpen(true);
-    };
 
     const handleSelectCustomerOrder = (idxStr) => {
         if (idxStr === "") return;
@@ -219,17 +160,9 @@ export default function ProductionPlanning() {
                         </Button>
                     )}
                     {tab === "raw" && (
-                        <>
-                            <Button size="sm" variant="outline" onClick={() => setBatchOpen(true)}>
-                                <PackagePlus className="mr-1.5 h-4 w-4" /> Add Raw Material Batch
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => setHistoryOpen(true)}>
-                                <History className="mr-1.5 h-4 w-4" /> Issued Raw Material History
-                            </Button>
-                            <Button size="sm" onClick={openNewIssue}>
-                                <ArrowRightLeft className="mr-1.5 h-4 w-4" /> Issue Raw Material
-                            </Button>
-                        </>
+                        <Button size="sm" variant="outline" onClick={() => setBatchOpen(true)}>
+                            <PackagePlus className="mr-1.5 h-4 w-4" /> Add Raw Material Batch
+                        </Button>
                     )}
                 </div>
             </div>
@@ -320,6 +253,7 @@ export default function ProductionPlanning() {
                                         <th className="px-3 py-2.5 text-right">Wastage (KG)</th>
                                         <th className="px-3 py-2.5 text-right">Available (Nos / KG)</th>
                                         <th className="px-3 py-2.5 text-center">Status</th>
+                                        <th className="px-3 py-2.5 text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
@@ -337,9 +271,26 @@ export default function ProductionPlanning() {
                                             <td className="px-3 py-2.5 text-right tabular-nums text-rose-700">{b.wastage_kg} KG</td>
                                             <td className="px-3 py-2.5 text-right tabular-nums font-bold text-emerald-700">{b.available_rods_nos} Nos / {b.available_weight_kg} KG</td>
                                             <td className="px-3 py-2.5 text-center">{b.status === "Exhausted" ? "Complete" : b.status}</td>
+                                            <td className="px-3 py-2.5 text-center">
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    className="h-7 w-7 p-0 text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                                    title="Delete Raw Material Batch"
+                                                    disabled={deleteBatchMut.isPending}
+                                                    onClick={() => {
+                                                        if (window.confirm(`Delete raw material batch "${b.batch_number}" (${b.material_name})?`)) {
+                                                            deleteBatchMut.mutate(b.id);
+                                                        }
+                                                    }}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </td>
                                         </tr>
                                     )) : (
-                                        <tr><td colSpan={9} className="p-8 text-center text-slate-400">No raw material batches added yet.</td></tr>
+                                        <tr><td colSpan={10} className="p-8 text-center text-slate-400">No raw material batches added yet.</td></tr>
                                     )}
                                 </tbody>
                             </table>
@@ -509,19 +460,87 @@ export default function ProductionPlanning() {
                         <div className="grid grid-cols-2 gap-3">
                             <label className="space-y-1">
                                 <span className="font-semibold">Material Name *</span>
-                                <input value={batchForm.material_name} onChange={(e) => setBatchForm((b) => ({ ...b, material_name: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                                <input
+                                    value={batchForm.material_name}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, material_name: e.target.value }))}
+                                    placeholder="e.g. TMT / Alloy Steel Rod"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
                             </label>
                             <label className="space-y-1">
-                                <span className="font-semibold">Batch Number *</span>
-                                <input value={batchForm.batch_number} onChange={(e) => setBatchForm((b) => ({ ...b, batch_number: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                                <span className="font-semibold">Material Grade</span>
+                                <input
+                                    value={batchForm.material_grade}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, material_grade: e.target.value }))}
+                                    placeholder="e.g. Fe500D / EN8"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
                             </label>
                             <label className="space-y-1">
                                 <span className="font-semibold">Rod Diameter *</span>
-                                <input value={batchForm.rod_diameter} onChange={(e) => setBatchForm((b) => ({ ...b, rod_diameter: e.target.value }))} placeholder="e.g. 32 mm" className="h-9 w-full rounded-md border px-2" />
+                                <input
+                                    value={batchForm.rod_diameter}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, rod_diameter: e.target.value }))}
+                                    placeholder="e.g. 32 mm"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
                             </label>
                             <label className="space-y-1">
-                                <span className="font-semibold">Total Rods (NOS) *</span>
-                                <input type="number" value={batchForm.total_rods_nos} onChange={(e) => setBatchForm((b) => ({ ...b, total_rods_nos: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                                <span className="font-semibold">Rod Length *</span>
+                                <input
+                                    value={batchForm.rod_length}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, rod_length: e.target.value }))}
+                                    placeholder="6 mtr"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Batch Number *</span>
+                                <input
+                                    value={batchForm.batch_number}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, batch_number: e.target.value }))}
+                                    placeholder="e.g. B-101"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Received Date *</span>
+                                <input
+                                    type="date"
+                                    value={batchForm.received_date}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, received_date: e.target.value }))}
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Received Qty (NOS) *</span>
+                                <input
+                                    type="number"
+                                    value={batchForm.total_rods_nos}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, total_rods_nos: e.target.value }))}
+                                    placeholder="0"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
+                            </label>
+                            <label className="space-y-1">
+                                <span className="font-semibold">Total Weight (KG) *</span>
+                                <input
+                                    type="number"
+                                    step="0.01"
+                                    value={batchForm.total_weight_kg}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, total_weight_kg: e.target.value }))}
+                                    placeholder="0"
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
+                            </label>
+                            <label className="col-span-2 space-y-1">
+                                <span className="font-semibold">Remarks</span>
+                                <input
+                                    value={batchForm.remarks}
+                                    onChange={(e) => setBatchForm((b) => ({ ...b, remarks: e.target.value }))}
+                                    placeholder="Optional remarks..."
+                                    className="h-9 w-full rounded-md border px-2"
+                                />
                             </label>
                         </div>
                     </div>
@@ -532,148 +551,12 @@ export default function ProductionPlanning() {
                             onClick={() => createBatchMut.mutate({
                                 ...batchForm,
                                 store_item_id: batchForm.store_item_id ? Number(batchForm.store_item_id) : null,
-                                material_grade: null,
+                                material_grade: batchForm.material_grade || null,
                                 total_rods_nos: Number(batchForm.total_rods_nos),
-                                total_weight_kg: 0,
+                                total_weight_kg: Number(batchForm.total_weight_kg || 0),
                             })}
                         >
                             Save Batch
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Issued Raw Material History Dialog */}
-            <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
-                <DialogContent className="max-w-4xl">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <History className="h-4 w-4 text-blue-600" /> Issued Raw Material History
-                        </DialogTitle>
-                    </DialogHeader>
-                    <div className="max-h-[65vh] overflow-auto rounded-lg border">
-                        <table className="w-full text-xs">
-                            <thead className="sticky top-0 bg-slate-200 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
-                                <tr>
-                                    <th className="px-3 py-2.5 text-left">Issue Date</th>
-                                    <th className="px-3 py-2.5 text-left">Batch & Material</th>
-                                    <th className="px-3 py-2.5 text-left">Machine</th>
-                                    <th className="px-3 py-2.5 text-left">Shift</th>
-                                    <th className="px-3 py-2.5 text-right">Issued (Nos / KG)</th>
-                                    <th className="px-3 py-2.5 text-left">Issued By</th>
-                                    <th className="px-3 py-2.5 text-center">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y">
-                                {rawData.issues?.length ? rawData.issues.map((iss) => {
-                                    const machineLabel = iss.machine_name || machines.find((m) => m.id === iss.machine_id)?.machine_name || "—";
-                                    const shiftLabel = iss.shift_name || shifts.find((s) => s.id === iss.shift_id)?.shift_name || "—";
-                                    return (
-                                        <tr key={iss.id} className="hover:bg-slate-50">
-                                            <td className="px-3 py-2.5 whitespace-nowrap">{iss.issue_date}</td>
-                                            <td className="px-3 py-2.5">
-                                                <p className="font-bold">{iss.batch_number || `Batch #${iss.batch_id}`}</p>
-                                                <p className="text-[11px] text-slate-500">{iss.material_name || ""}</p>
-                                            </td>
-                                            <td className="px-3 py-2.5 font-medium">{machineLabel}</td>
-                                            <td className="px-3 py-2.5">{shiftLabel}</td>
-                                            <td className="px-3 py-2.5 text-right tabular-nums font-semibold">
-                                                {iss.issued_rods_nos} Nos / {iss.issued_weight_kg} KG
-                                            </td>
-                                            <td className="px-3 py-2.5 text-slate-600">{iss.issued_by || "—"}</td>
-                                            <td className="px-3 py-2.5 text-center">
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="h-7 px-2 text-[11px]"
-                                                    onClick={() => openEditIssue(iss)}
-                                                >
-                                                    <Pencil className="mr-1 h-3 w-3" /> Edit
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    );
-                                }) : (
-                                    <tr><td colSpan={7} className="p-8 text-center text-slate-400">No raw material issued yet.</td></tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setHistoryOpen(false)}>Close</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Issue / Edit Raw Material Dialog */}
-            <Dialog open={issueOpen} onOpenChange={(open) => { setIssueOpen(open); if (!open) setEditingIssueId(null); }}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader><DialogTitle>{editingIssueId ? "Edit Issued Raw Material" : "Issue Raw Material to Production"}</DialogTitle></DialogHeader>
-                    <div className="grid gap-3 text-xs">
-                        <label className="space-y-1">
-                            <span className="font-semibold">Select Batch *</span>
-                            <select value={issueForm.batch_id} onChange={(e) => setIssueForm((f) => ({ ...f, batch_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                <option value="">-- Select Batch --</option>
-                                {(rawData.batches || []).filter((b) => b.available_rods_nos > 0 || (editingIssueId && String(b.id) === String(issueForm.batch_id))).map((b) => (
-                                    <option key={b.id} value={b.id}>{b.batch_number} ({b.rod_diameter}) — Avail: {b.available_rods_nos} Nos / {b.available_weight_kg} KG</option>
-                                ))}
-                            </select>
-                        </label>
-                        <div className="grid grid-cols-2 gap-3">
-                            <label className="space-y-1">
-                                <span className="font-semibold">Machine</span>
-                                <select value={issueForm.machine_id} onChange={(e) => setIssueForm((f) => ({ ...f, machine_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Optional --</option>
-                                    {machines.map((m) => <option key={m.id} value={m.id}>{m.machine_name}</option>)}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Shift</span>
-                                <select value={issueForm.shift_id} onChange={(e) => setIssueForm((f) => ({ ...f, shift_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Optional --</option>
-                                    {shifts.map((s) => <option key={s.id} value={s.id}>{s.shift_name}</option>)}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Issue Rods (NOS) *</span>
-                                <input type="number" value={issueForm.issued_rods_nos} onChange={(e) => setIssueForm((f) => ({ ...f, issued_rods_nos: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Issue Weight (KG) *</span>
-                                <input type="number" value={issueForm.issued_weight_kg} onChange={(e) => setIssueForm((f) => ({ ...f, issued_weight_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Issue Date</span>
-                                <input type="date" value={issueForm.issue_date} onChange={(e) => setIssueForm((f) => ({ ...f, issue_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Remarks</span>
-                                <input value={issueForm.remarks} onChange={(e) => setIssueForm((f) => ({ ...f, remarks: e.target.value }))} placeholder="Optional note" className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => { setIssueOpen(false); setEditingIssueId(null); }}>Cancel</Button>
-                        <Button
-                            disabled={issueMut.isPending || updateIssueMut.isPending}
-                            onClick={() => {
-                                const payload = {
-                                    ...issueForm,
-                                    batch_id: Number(issueForm.batch_id),
-                                    plan_id: issueForm.plan_id ? Number(issueForm.plan_id) : null,
-                                    machine_id: issueForm.machine_id ? Number(issueForm.machine_id) : null,
-                                    shift_id: issueForm.shift_id ? Number(issueForm.shift_id) : null,
-                                    issued_rods_nos: Number(issueForm.issued_rods_nos),
-                                    issued_weight_kg: Number(issueForm.issued_weight_kg),
-                                };
-                                if (editingIssueId) {
-                                    updateIssueMut.mutate({ id: editingIssueId, body: payload });
-                                } else {
-                                    issueMut.mutate(payload);
-                                }
-                            }}
-                        >
-                            {editingIssueId ? "Save Changes" : "Issue Material"}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

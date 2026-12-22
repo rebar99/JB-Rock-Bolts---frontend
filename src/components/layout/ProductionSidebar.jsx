@@ -5,7 +5,6 @@ import {
     ChevronDown,
     ChevronRight,
     ClipboardList,
-    Clock,
     Cog,
     Factory,
     Layers,
@@ -20,7 +19,6 @@ const SUB_MENUS = [
     { key: "planning", label: "Production Planning", Icon: ClipboardList },
     { key: "machines", label: "Machine Management", Icon: Cog },
     { key: "entry", label: "Production Entry", Icon: PlaySquare },
-    { key: "shifts", label: "Shift Management", Icon: Clock },
     { key: "reports", label: "Production Reports", Icon: BarChart3 },
 ];
 
