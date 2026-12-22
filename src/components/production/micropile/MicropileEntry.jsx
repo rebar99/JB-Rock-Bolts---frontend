@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    addMPOpeningFG,
     createMPCNC,
     createMPCutting,
     createMPDispatch,
@@ -10,6 +11,7 @@ import {
     fetchMPCNC,
     fetchMPCutting,
     fetchMPDispatches,
+    fetchMPFGSummary,
     fetchMPHREmployees,
     fetchMPMachines,
     fetchMPPainting,
@@ -24,7 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { ArrowRightLeft, Cog, History, Paintbrush, Pencil, Scissors, Trash2, Truck, Wrench } from "lucide-react";
+import { ArrowRightLeft, Cog, History, PackageCheck, Paintbrush, Pencil, Plus, Scissors, Trash2, Truck, Wrench } from "lucide-react";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -51,7 +53,11 @@ export default function MicropileEntry() {
     const { data: cncRows = [] } = useQuery({ queryKey: ["mp-cnc"], queryFn: fetchMPCNC });
     const { data: paintingRows = [] } = useQuery({ queryKey: ["mp-painting"], queryFn: fetchMPPainting });
     const { data: dispatchRows = [] } = useQuery({ queryKey: ["mp-dispatches"], queryFn: fetchMPDispatches });
+    const { data: fgSummary = [] } = useQuery({ queryKey: ["mp-fg-summary"], queryFn: fetchMPFGSummary });
     const { data: rawIssues = [] } = useQuery({ queryKey: ["mp-raw-issues"], queryFn: fetchMPRawMaterialIssues });
+
+    const [openModal, setOpenModal] = useState(false);
+    const [openForm, setOpenForm] = useState({ pipe_diameter: "", pipe_length: "6 mtr", quantity: "", remarks: "" });
 
     const [issueOpen, setIssueOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -67,10 +73,21 @@ export default function MicropileEntry() {
     });
 
     const invalidateAll = () => {
-        ["mp-raw", "mp-raw-issues", "mp-stage-stock", "mp-cutting", "mp-threading", "mp-cnc", "mp-painting", "mp-dispatches", "mp-dashboard"].forEach((k) =>
+        ["mp-raw", "mp-raw-issues", "mp-fg-summary", "mp-stage-stock", "mp-cutting", "mp-threading", "mp-cnc", "mp-painting", "mp-dispatches", "mp-dashboard"].forEach((k) =>
             qc.invalidateQueries({ queryKey: [k] })
         );
     };
+
+    const openMut = useMutation({
+        mutationFn: addMPOpeningFG,
+        onSuccess: () => {
+            toast.success("Micropile opening ready stock added.");
+            invalidateAll();
+            setOpenModal(false);
+            setOpenForm({ pipe_diameter: "", pipe_length: "6 mtr", quantity: "", remarks: "" });
+        },
+        onError: (e) => toast.error(e.message),
+    });
 
     const issueMut = useMutation({
         mutationFn: issueMPRawMaterial,
@@ -631,6 +648,70 @@ export default function MicropileEntry() {
                             }}
                         >
                             {editingIssueId ? "Save Changes" : "Issue Material"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Opening Ready Stock Modal (Micropile) */}
+            <Dialog open={openModal} onOpenChange={setOpenModal}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Add Micropile Opening Ready Stock</DialogTitle>
+                    </DialogHeader>
+                    <div className="grid gap-3 text-xs">
+                        <label className="space-y-1">
+                            <span className="font-semibold">Pipe Diameter *</span>
+                            <input
+                                value={openForm.pipe_diameter}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, pipe_diameter: e.target.value }))}
+                                placeholder="e.g. 50 mm"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Pipe Length *</span>
+                            <input
+                                value={openForm.pipe_length}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, pipe_length: e.target.value }))}
+                                placeholder="e.g. 6 mtr"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Opening Ready Qty (Nos) *</span>
+                            <input
+                                type="number"
+                                min="1"
+                                value={openForm.quantity}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, quantity: e.target.value }))}
+                                placeholder="e.g. 100"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Remarks</span>
+                            <input
+                                value={openForm.remarks}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, remarks: e.target.value }))}
+                                placeholder="e.g. Purana ready stock"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setOpenModal(false)}>Cancel</Button>
+                        <Button
+                            type="button"
+                            disabled={openMut.isPending}
+                            onClick={() => openMut.mutate({
+                                pipe_diameter: openForm.pipe_diameter,
+                                pipe_length: openForm.pipe_length || "6 mtr",
+                                quantity: Number(openForm.quantity || 0),
+                                remarks: openForm.remarks || null,
+                            })}
+                        >
+                            Save Opening Stock
                         </Button>
                     </DialogFooter>
                 </DialogContent>

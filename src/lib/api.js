@@ -1226,6 +1226,9 @@ export const updateProdRawMaterialIssue = (id, body) => put(`/api/production/raw
 export const deleteProdRawMaterialIssue = (id) => del(`/api/production/raw-materials/issue/${id}`);
 export const fetchProdDispatches = () => get("/api/production/dispatches");
 export const createProdDispatch = (body) => post("/api/production/dispatches", body);
+export const fetchProdFGSummary = () => get("/api/production/finished-goods-summary");
+export const addProdOpeningFG = (body) => post("/api/production/finished-goods/opening-stock", body);
+export const updateProdOpeningFG = (body) => put("/api/production/finished-goods/opening-stock", body);
 
 export const fetchProdStageStock = () => get("/api/production/stage-stock");
 export const fetchProdStageLedger = (params = {}) => get("/api/production/stage-stock/ledger", params);
@@ -1303,6 +1306,9 @@ export const fetchMPPainting = () => get("/api/production/micropile/painting");
 export const createMPPainting = (body) => post("/api/production/micropile/painting", body);
 export const fetchMPDispatches = () => get("/api/production/micropile/dispatches");
 export const createMPDispatch = (body) => post("/api/production/micropile/dispatches", body);
+export const fetchMPFGSummary = () => get("/api/production/micropile/finished-goods-summary");
+export const addMPOpeningFG = (body) => post("/api/production/micropile/finished-goods/opening-stock", body);
+export const updateMPOpeningFG = (body) => put("/api/production/micropile/finished-goods/opening-stock", body);
 
 export const fetchMPReport = (reportType, params = {}) => get(`/api/production/micropile/reports/${reportType}`, params);
 export const exportMPReportExcel = async (reportType, params = {}) => {
@@ -1355,6 +1361,9 @@ export const fetchDCPEntries = (params = {}) => get("/api/production/dcp/entries
 export const createDCPEntry = (body) => post("/api/production/dcp/entries", body);
 export const fetchDCPDispatches = () => get("/api/production/dcp/dispatches");
 export const createDCPDispatch = (body) => post("/api/production/dcp/dispatches", body);
+export const fetchDCPFGSummary = () => get("/api/production/dcp/finished-goods-summary");
+export const addDCPOpeningFG = (body) => post("/api/production/dcp/finished-goods/opening-stock", body);
+export const updateDCPOpeningFG = (body) => put("/api/production/dcp/finished-goods/opening-stock", body);
 
 export const fetchDCPReport = (reportType, params = {}) => get(`/api/production/dcp/reports/${reportType}`, params);
 export const exportDCPReportExcel = async (reportType, params = {}) => {

@@ -32,6 +32,7 @@ export default function DispatchManagement() {
         onSuccess: () => {
             toast.success("Material dispatched & Finished Goods stock updated.");
             qc.invalidateQueries({ queryKey: ["prod-dispatches"] });
+            qc.invalidateQueries({ queryKey: ["prod-fg-summary"] });
             qc.invalidateQueries({ queryKey: ["prod-stage-stock"] });
             qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
             setForm((f) => ({

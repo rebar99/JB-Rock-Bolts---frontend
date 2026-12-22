@@ -12,6 +12,7 @@ import ShiftManagement from "@/components/production/ShiftManagement";
 import QualityInspection from "@/components/production/QualityInspection";
 import RejectionManagement from "@/components/production/RejectionManagement";
 import PackingManagement from "@/components/production/PackingManagement";
+import StockManagement from "@/components/production/StockManagement";
 import ProductionReports from "@/components/production/ProductionReports";
 import ProductionSettings from "@/components/production/ProductionSettings";
 import MicropileDashboard from "@/components/production/micropile/MicropileDashboard";
@@ -37,6 +38,7 @@ const COUPLER_TITLES = {
     quality: ["Coupler — Quality Inspection", "Mandatory Size & Defect Checking before Punching"],
     rejections: ["Coupler — Rejection Management", "Rejected Pieces, Rework Approval & Scrap Tracking"],
     packing: ["Coupler — Packing Management", "Final Packing & Finished Goods Stock"],
+    stock: ["Coupler — Stock Management", "Item-Wise Packed, Dispatched, Balance Ready Stock & Stage WIP"],
     reports: ["Coupler — Production Reports", "14 Manufacturing Reports with Filters, Excel & PDF Export"],
     settings: ["Coupler — Production Settings", "Product Sizes, Categories, Permissions & Audit Logs"],
 };
@@ -47,6 +49,7 @@ const MICROPILE_TITLES = {
     machines: ["Micropile/Umbrellapipes — Machine Management", "Pipe Cutting / Grinder, Threading & CNC Machines + Maintenance"],
     entry: ["Micropile/Umbrellapipes — Production Entry", "Pipe Cutting → Threading → CNC → Painting → Final Dispatch"],
     shifts: ["Micropile/Umbrellapipes — Shift Management", "Day & Night Shift Timings and HR Employee-Machine Assignments"],
+    stock: ["Micropile/Umbrellapipes — Stock Management", "Item-Wise Packed, Dispatched, Balance Ready Stock & Stage WIP"],
     reports: ["Micropile/Umbrellapipes — Production Reports", "13 Micropile/Umbrellapipes Reports with Filters, Excel & PDF Export"],
 };
 
@@ -117,6 +120,7 @@ export default function Production() {
                             <Route path="quality" element={<QualityInspection />} />
                             <Route path="rejections" element={<RejectionManagement />} />
                             <Route path="packing" element={<PackingManagement />} />
+                            <Route path="stock" element={<StockManagement unit="coupler" />} />
                             <Route path="reports" element={<ProductionReports />} />
                             <Route path="settings" element={<ProductionSettings />} />
 
@@ -126,6 +130,7 @@ export default function Production() {
                             <Route path="micropile/machines" element={<MicropileMachines />} />
                             <Route path="micropile/entry" element={<MicropileEntry />} />
                             <Route path="micropile/shifts" element={<MicropileShifts />} />
+                            <Route path="micropile/stock" element={<StockManagement unit="micropile" />} />
                             <Route path="micropile/reports" element={<MicropileReports />} />
 
                             {/* DCP Anchor (separate complete production workspace) */}
@@ -134,6 +139,7 @@ export default function Production() {
                             <Route path="dcp/machines" element={<DCPMachines />} />
                             <Route path="dcp/entry" element={<DCPEntry />} />
                             <Route path="dcp/shifts" element={<DCPShifts />} />
+                            <Route path="dcp/stock" element={<StockManagement unit="dcp" />} />
                             <Route path="dcp/reports" element={<DCPReports />} />
 
                             <Route path="*" element={<Navigate to="" replace />} />

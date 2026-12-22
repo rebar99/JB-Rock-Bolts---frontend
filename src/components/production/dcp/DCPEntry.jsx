@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+    addDCPOpeningFG,
     createDCPDispatch,
     createDCPEntry,
     deleteDCPRawMaterialIssue,
     fetchDCPDispatches,
     fetchDCPEntries,
+    fetchDCPFGSummary,
     fetchDCPHREmployees,
     fetchDCPMachines,
     fetchDCPRawMaterialIssues,
@@ -18,7 +20,7 @@ import {
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowRightLeft, History, Pencil, Trash2 } from "lucide-react";
+import { ArrowRightLeft, History, PackageCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -117,8 +119,23 @@ export default function DCPEntry() {
     const { data: stageStock = [] } = useQuery({ queryKey: ["dcp-stage-stock"], queryFn: () => fetchDCPStageStock() });
     const { data: entries = [] } = useQuery({ queryKey: ["dcp-entries", stage], queryFn: () => fetchDCPEntries({ stage }), enabled: stage !== "dispatch" });
     const { data: dispatches = [] } = useQuery({ queryKey: ["dcp-dispatches"], queryFn: fetchDCPDispatches, enabled: stage === "dispatch" });
+    const { data: fgSummary = [] } = useQuery({ queryKey: ["dcp-fg-summary"], queryFn: fetchDCPFGSummary, enabled: stage === "dispatch" });
     const { data: settings = {} } = useQuery({ queryKey: ["dcp-settings"], queryFn: fetchDCPSettings });
     const { data: rawIssues = [] } = useQuery({ queryKey: ["dcp-raw-issues"], queryFn: fetchDCPRawMaterialIssues, enabled: stage === "cutting" });
+
+    const [openModal, setOpenModal] = useState(false);
+    const [openForm, setOpenForm] = useState({ product_size: "", batch_number: "OPENING", quantity: "", remarks: "" });
+
+    const openMut = useMutation({
+        mutationFn: addDCPOpeningFG,
+        onSuccess: () => {
+            toast.success("DCP Anchor opening packed stock added.");
+            ["dcp-fg-summary", "dcp-stage-stock", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            setOpenModal(false);
+            setOpenForm({ product_size: "", batch_number: "OPENING", quantity: "", remarks: "" });
+        },
+        onError: (e) => toast.error(e.message),
+    });
 
     const [issueOpen, setIssueOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -210,7 +227,7 @@ export default function DCPEntry() {
         mutationFn: createDCPDispatch,
         onSuccess: () => {
             toast.success("Material dispatched & Finished Goods stock updated.");
-            ["dcp-dispatches", "dcp-stage-stock", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            ["dcp-dispatches", "dcp-fg-summary", "dcp-stage-stock", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
             setDispForm((f) => ({
                 ...f,
                 customer_name: "",
@@ -574,6 +591,70 @@ export default function DCPEntry() {
                             }}
                         >
                             {editingIssueId ? "Save Changes" : "Issue Material"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Opening Packed Stock Modal (DCP Anchor) */}
+            <Dialog open={openModal} onOpenChange={setOpenModal}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Add DCP Anchor Opening Packed Stock</DialogTitle>
+                    </DialogHeader>
+                    <div className="grid gap-3 text-xs">
+                        <label className="space-y-1">
+                            <span className="font-semibold">Product Size *</span>
+                            <input
+                                value={openForm.product_size}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, product_size: e.target.value }))}
+                                placeholder="e.g. 32 mm"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Batch Number</span>
+                            <input
+                                value={openForm.batch_number}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, batch_number: e.target.value }))}
+                                placeholder="e.g. OPENING"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Opening Packed Qty (Nos) *</span>
+                            <input
+                                type="number"
+                                min="1"
+                                value={openForm.quantity}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, quantity: e.target.value }))}
+                                placeholder="e.g. 250"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                        <label className="space-y-1">
+                            <span className="font-semibold">Remarks</span>
+                            <input
+                                value={openForm.remarks}
+                                onChange={(e) => setOpenForm((f) => ({ ...f, remarks: e.target.value }))}
+                                placeholder="e.g. Purana packed stock"
+                                className="h-9 w-full rounded-md border px-2"
+                            />
+                        </label>
+                    </div>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setOpenModal(false)}>Cancel</Button>
+                        <Button
+                            type="button"
+                            disabled={openMut.isPending}
+                            onClick={() => openMut.mutate({
+                                product_size: openForm.product_size,
+                                batch_number: openForm.batch_number || "OPENING",
+                                quantity: Number(openForm.quantity || 0),
+                                remarks: openForm.remarks || null,
+                            })}
+                        >
+                            Save Opening Stock
                         </Button>
                     </DialogFooter>
                 </DialogContent>

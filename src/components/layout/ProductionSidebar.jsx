@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
     BarChart3,
+    Boxes,
     ChevronDown,
     ChevronRight,
     ClipboardList,
@@ -19,6 +20,7 @@ const SUB_MENUS = [
     { key: "planning", label: "Production Planning", Icon: ClipboardList },
     { key: "machines", label: "Machine Management", Icon: Cog },
     { key: "entry", label: "Production Entry", Icon: PlaySquare },
+    { key: "stock", label: "Stock Management", Icon: Boxes },
     { key: "reports", label: "Production Reports", Icon: BarChart3 },
 ];
 
