@@ -1184,7 +1184,11 @@ export const updateProdUserPermissions = (userId, body) => put(`/api/production/
 export const fetchProdSettings = () => get("/api/production/settings");
 export const updateProdSettings = (body) => put("/api/production/settings", body);
 
-export const fetchProdDashboard = (targetDate) => get("/api/production/dashboard", targetDate ? { target_date: targetDate } : {});
+export const fetchProdDashboard = (params) => {
+    if (!params) return get("/api/production/dashboard");
+    if (typeof params === "string") return get("/api/production/dashboard", { target_date: params });
+    return get("/api/production/dashboard", params);
+};
 
 export const fetchProdSizes = (activeOnly = false) => get("/api/production/sizes", activeOnly ? { active_only: true } : {});
 export const createProdSize = (body) => post("/api/production/sizes", body);
@@ -1262,7 +1266,7 @@ export const exportProdReportExcel = async (reportType, params = {}) => {
 // Micropile Production Workspace API
 // ---------------------------------------------------------------------------
 export const fetchMPHREmployees = () => get("/api/production/micropile/hr-employees");
-export const fetchMPDashboard = () => get("/api/production/micropile/dashboard");
+export const fetchMPDashboard = (params = {}) => get("/api/production/micropile/dashboard", params);
 
 export const fetchMPMachines = (params = {}) => get("/api/production/micropile/machines", params);
 export const createMPMachine = (body) => post("/api/production/micropile/machines", body);
@@ -1316,7 +1320,7 @@ export const exportMPReportExcel = async (reportType, params = {}) => {
 // DCP Anchor Production Workspace API
 // ---------------------------------------------------------------------------
 export const fetchDCPHREmployees = () => get("/api/production/dcp/hr-employees");
-export const fetchDCPDashboard = () => get("/api/production/dcp/dashboard");
+export const fetchDCPDashboard = (params = {}) => get("/api/production/dcp/dashboard", params);
 export const fetchDCPSettings = () => get("/api/production/dcp/settings");
 export const saveDCPSettings = (values) => put("/api/production/dcp/settings", { values });
 

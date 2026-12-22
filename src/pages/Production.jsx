@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import ProductionSidebar from "@/components/layout/ProductionSidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
+import ManufacturingDashboard from "@/components/production/ManufacturingDashboard";
 import ProductionDashboard from "@/components/production/ProductionDashboard";
 import ProductionPlanning from "@/components/production/ProductionPlanning";
 import MachineManagement from "@/components/production/MachineManagement";
@@ -71,6 +72,9 @@ function getHeaderMeta(pathname) {
     const parts = pathname.split("/").filter(Boolean); // ["production", ...]
     const second = parts[1] || "";
     const third = parts[2] || "";
+    if (!second || second === "overview" || second === "dashboard") {
+        return ["Manufacturing Dashboard", "Combined Live Overview — Coupler, Micropile/Umbrellapipes & DCP Anchor"];
+    }
     if (second === "micropile") {
         return MICROPILE_TITLES[third] || MICROPILE_TITLES[""];
     }
@@ -100,9 +104,12 @@ export default function Production() {
                 <main className="flex-1 p-4 sm:p-6 w-full">
                     <ErrorBoundary>
                         <Routes>
-                            {/* Coupler (existing complete workspace — unchanged) */}
-                            <Route index element={<ProductionDashboard />} />
-                            <Route path="dashboard" element={<ProductionDashboard />} />
+                            {/* Combined Manufacturing Dashboard (only dashboard — all 3 units) */}
+                            <Route index element={<ManufacturingDashboard />} />
+                            <Route path="overview" element={<ManufacturingDashboard />} />
+                            <Route path="dashboard" element={<ManufacturingDashboard />} />
+
+                            {/* Coupler workspace */}
                             <Route path="planning" element={<ProductionPlanning />} />
                             <Route path="machines" element={<MachineManagement />} />
                             <Route path="entry" element={<ProductionEntry />} />

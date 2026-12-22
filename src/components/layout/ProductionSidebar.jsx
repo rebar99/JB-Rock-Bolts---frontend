@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 const SUB_MENUS = [
-    { key: "", label: "Production Dashboard", Icon: LayoutDashboard },
     { key: "planning", label: "Production Planning", Icon: ClipboardList },
     { key: "machines", label: "Machine Management", Icon: Cog },
     { key: "entry", label: "Production Entry", Icon: PlaySquare },
@@ -34,21 +33,28 @@ const PRODUCTS = [
 function getActiveInfo(pathname) {
     const parts = pathname.split("/").filter(Boolean); // ["production", ...]
     const second = parts[1] || "";
+    if (!second || second === "overview" || second === "dashboard") {
+        return { product: "overview", sub: "" };
+    }
     if (second === "micropile") {
         return { product: "micropile", sub: parts[2] || "" };
     }
     if (second === "dcp") {
         return { product: "dcp", sub: parts[2] || "" };
     }
-    return { product: "coupler", sub: second === "dashboard" ? "" : second };
+    return { product: "coupler", sub: second };
 }
 
 function SidebarContent({ pathname, navigate, onClose }) {
     const { product: activeProduct, sub: activeSub } = getActiveInfo(pathname);
-    const [openGroups, setOpenGroups] = useState({ [activeProduct]: true });
+    const [openGroups, setOpenGroups] = useState(
+        activeProduct !== "overview" ? { [activeProduct]: true } : {}
+    );
 
     useEffect(() => {
-        setOpenGroups((prev) => ({ ...prev, [activeProduct]: true }));
+        if (activeProduct !== "overview") {
+            setOpenGroups((prev) => ({ ...prev, [activeProduct]: true }));
+        }
     }, [activeProduct]);
 
     const toggleGroup = (id) => {
@@ -85,6 +91,20 @@ function SidebarContent({ pathname, navigate, onClose }) {
                 <p className="px-3 pb-1 text-[10px] uppercase tracking-widest text-sidebar-foreground/50">
                     Manufacturing Menu
                 </p>
+
+                <button
+                    type="button"
+                    onClick={() => go("/production/overview")}
+                    className={cn(
+                        "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-all mb-1",
+                        activeProduct === "overview"
+                            ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
+                            : "text-sidebar-foreground/90 hover:bg-sidebar-accent hover:text-white"
+                    )}
+                >
+                    <LayoutDashboard className="h-4 w-4 shrink-0 text-amber-300" />
+                    <span className="truncate">Dashboard</span>
+                </button>
 
                 {PRODUCTS.map((prod) => {
                     const isExpanded = !!openGroups[prod.id];
