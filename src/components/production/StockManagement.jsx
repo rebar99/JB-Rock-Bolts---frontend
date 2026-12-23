@@ -4,15 +4,22 @@ import {
     addDCPOpeningFG,
     addMPOpeningFG,
     addProdOpeningFG,
+    createDCPDispatch,
+    createMPDispatch,
+    createProdDispatch,
     fetchDCPDispatches,
     fetchDCPFGSummary,
+    fetchDCPEntries,
     fetchDCPStageStock,
     fetchMPDispatches,
     fetchMPFGSummary,
+    fetchMPPainting,
     fetchMPStageStock,
     fetchProdDispatches,
     fetchProdFGSummary,
+    fetchProdPacking,
     fetchProdSizes,
+    fetchProdStageLedger,
     fetchProdStageStock,
     updateDCPOpeningFG,
     updateMPOpeningFG,
@@ -20,7 +27,7 @@ import {
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PackageCheck, Pencil, Plus, RefreshCw, Search } from "lucide-react";
+import { Eye, PackageCheck, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 
 const UNIT_META = {
@@ -68,6 +75,20 @@ export default function StockManagement({ unit = "coupler" }) {
     const [editingRow, setEditingRow] = useState(null);
     const [editOpeningQty, setEditOpeningQty] = useState("");
     const [editRemarks, setEditRemarks] = useState("");
+    const [viewingRow, setViewingRow] = useState(null);
+    const [viewTab, setViewTab] = useState("all");
+    const [viewShowAllDates, setViewShowAllDates] = useState(false);
+    const [dispatchingRow, setDispatchingRow] = useState(null);
+    const [dispatchForm, setDispatchForm] = useState({
+        dispatch_date: todayISO(),
+        customer_name: "",
+        customer_po_number: "",
+        dispatch_qty: "",
+        vehicle_number: "",
+        transporter_name: "",
+        challan_number: "",
+        remarks: "",
+    });
 
     // Coupler opening form
     const [couplerForm, setCouplerForm] = useState({ product_category: "", product_size_id: "", quantity: "", stock_date: todayISO(), remarks: "" });
@@ -219,6 +240,245 @@ export default function StockManagement({ unit = "coupler" }) {
         setEditOpeningQty(String(row.opening_qty ?? 0));
         setEditRemarks("");
     };
+
+    const openViewRow = (row) => {
+        setViewingRow(row);
+        setViewTab("all");
+        setViewShowAllDates(false);
+    };
+
+    const dispatchMut = useMutation({
+        mutationFn: (payload) => {
+            if (unit === "coupler") return createProdDispatch(payload);
+            if (unit === "micropile") return createMPDispatch(payload);
+            return createDCPDispatch(payload);
+        },
+        onSuccess: () => {
+            toast.success("Material dispatched & stock updated.");
+            const keys =
+                unit === "coupler"
+                    ? ["prod-dispatches", "prod-fg-summary", "prod-stage-stock", "prod-fg-ledger", "prod-dashboard"]
+                    : unit === "micropile"
+                    ? ["mp-dispatches", "mp-fg-summary", "mp-stage-stock", "mp-dashboard"]
+                    : ["dcp-dispatches", "dcp-fg-summary", "dcp-stage-stock", "dcp-dashboard"];
+            keys.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            setDispatchingRow(null);
+        },
+        onError: (e) => toast.error(e.message),
+    });
+
+    const openDispatchRow = (row) => {
+        setDispatchingRow(row);
+        setDispatchForm({
+            dispatch_date: todayISO(),
+            customer_name: "",
+            customer_po_number: "",
+            dispatch_qty: "",
+            vehicle_number: "",
+            transporter_name: "",
+            challan_number: "",
+            remarks: "",
+        });
+    };
+
+    // History queries (fetched on-demand when View modal is open)
+    const { data: viewCouplerLedger = [], isFetching: viewCouplerLedgerLoading } = useQuery({
+        queryKey: ["prod-fg-ledger", viewingRow?.product_size_id],
+        queryFn: () => fetchProdStageLedger({ stage: "finished_goods", product_size_id: viewingRow.product_size_id }),
+        enabled: unit === "coupler" && Boolean(viewingRow?.product_size_id),
+    });
+    const { data: viewCouplerPacking = [], isFetching: viewCouplerPackingLoading } = useQuery({
+        queryKey: ["prod-packing-all"],
+        queryFn: fetchProdPacking,
+        enabled: unit === "coupler" && Boolean(viewingRow),
+    });
+    const { data: viewMpPainting = [], isFetching: viewMpPaintingLoading } = useQuery({
+        queryKey: ["mp-painting-all"],
+        queryFn: fetchMPPainting,
+        enabled: unit === "micropile" && Boolean(viewingRow),
+    });
+    const { data: viewDcpPacking = [], isFetching: viewDcpPackingLoading } = useQuery({
+        queryKey: ["dcp-packing-all"],
+        queryFn: () => fetchDCPEntries({ stage: "packing" }),
+        enabled: unit === "dcp" && Boolean(viewingRow),
+    });
+
+    const viewLoading =
+        unit === "coupler"
+            ? viewCouplerLedgerLoading || viewCouplerPackingLoading
+            : unit === "micropile"
+            ? viewMpPaintingLoading
+            : viewDcpPackingLoading;
+
+    const viewActivities = useMemo(() => {
+        if (!viewingRow) return [];
+        const items = [];
+
+        if (unit === "coupler") {
+            const packMap = new Map(viewCouplerPacking.map((p) => [p.id, p]));
+            const dispMap = new Map(couplerDispatches.map((d) => [d.id, d]));
+
+            viewCouplerLedger.forEach((led) => {
+                const qty = Number(led.qty_change || 0);
+                let rawRemarks = (led.remarks || "").trim();
+                let entryDate = led.created_at ? String(led.created_at).slice(0, 10) : "";
+                const dateMatch = rawRemarks.match(/^\[(\d{4}-\d{2}-\d{2})\]\s*(.*)$/);
+                if (dateMatch) {
+                    entryDate = dateMatch[1];
+                    rawRemarks = dateMatch[2] || "";
+                }
+
+                let category = qty >= 0 ? "added" : "dispatched";
+                let typeLabel = "Stock Update";
+                let details = rawRemarks;
+                let actor = led.created_by || "—";
+
+                if (led.reference_type === "OpeningStock") {
+                    category = "added";
+                    typeLabel = qty < 0 || rawRemarks.toLowerCase().includes("edited") ? "Opening Edit" : "Opening Stock";
+                } else if (led.reference_type === "ManualPacked") {
+                    category = "added";
+                    typeLabel = "Manual Added";
+                } else if (led.reference_type === "Packing") {
+                    category = "added";
+                    typeLabel = "Packing";
+                    const pk = packMap.get(led.reference_id);
+                    if (pk) {
+                        if (pk.packing_date) entryDate = String(pk.packing_date).slice(0, 10);
+                        const parts = [
+                            pk.packing_number ? `Pack #${pk.packing_number}` : null,
+                            pk.batch_number ? `Batch: ${pk.batch_number}` : null,
+                            pk.customer_name ? `Order: ${pk.customer_name}` : null,
+                            pk.remarks || rawRemarks || null,
+                        ].filter(Boolean);
+                        details = parts.join(" • ");
+                        actor = pk.employee_name || pk.created_by || actor;
+                    }
+                } else if (led.reference_type === "Dispatch" || led.tx_type === "OUT") {
+                    category = "dispatched";
+                    typeLabel = "Dispatched";
+                    const dp = dispMap.get(led.reference_id);
+                    if (dp) {
+                        if (dp.dispatch_date) entryDate = String(dp.dispatch_date).slice(0, 10);
+                        const parts = [
+                            dp.customer_name ? `Party: ${dp.customer_name}` : null,
+                            dp.challan_number ? `Challan: ${dp.challan_number}` : null,
+                            dp.customer_po_number ? `PO: ${dp.customer_po_number}` : null,
+                            dp.vehicle_number ? `Veh: ${dp.vehicle_number}` : null,
+                            dp.remarks || null,
+                        ].filter(Boolean);
+                        details = parts.join(" • ");
+                        actor = dp.created_by || actor;
+                    }
+                }
+
+                items.push({
+                    id: `led-${led.id}`,
+                    date: entryDate,
+                    sortTs: led.created_at || entryDate,
+                    sortId: led.id,
+                    category,
+                    typeLabel,
+                    qtyChange: qty,
+                    balanceAfter: led.balance_after,
+                    details: details || "—",
+                    actor,
+                });
+            });
+        } else if (unit === "micropile") {
+            viewMpPainting
+                .filter((p) => p.pipe_diameter === viewingRow.pipe_diameter && p.pipe_length === viewingRow.pipe_length && Number(p.accepted_qty || 0) > 0)
+                .forEach((p) => {
+                    items.push({
+                        id: `mp-paint-${p.id}`,
+                        date: p.painting_date ? String(p.painting_date).slice(0, 10) : "",
+                        sortTs: p.painting_date || "",
+                        sortId: p.id,
+                        category: "added",
+                        typeLabel: "Painting / Ready",
+                        qtyChange: Number(p.accepted_qty || 0),
+                        balanceAfter: null,
+                        details: [p.paint_type, p.paint_colour, p.shift_name, p.remarks].filter(Boolean).join(" • ") || "—",
+                        actor: p.operator_name || "—",
+                    });
+                });
+            mpDispatches
+                .filter((d) => d.pipe_diameter === viewingRow.pipe_diameter && d.pipe_length === viewingRow.pipe_length)
+                .forEach((d) => {
+                    items.push({
+                        id: `mp-disp-${d.id}`,
+                        date: d.dispatch_date ? String(d.dispatch_date).slice(0, 10) : "",
+                        sortTs: d.dispatch_date || "",
+                        sortId: d.id,
+                        category: "dispatched",
+                        typeLabel: "Dispatched",
+                        qtyChange: -Math.abs(Number(d.dispatch_qty || 0)),
+                        balanceAfter: d.pending_qty ?? null,
+                        details: [
+                            d.customer_name ? `Party: ${d.customer_name}` : null,
+                            d.challan_number ? `Challan: ${d.challan_number}` : null,
+                            d.customer_po_number ? `PO: ${d.customer_po_number}` : null,
+                            d.vehicle_number ? `Veh: ${d.vehicle_number}` : null,
+                            d.remarks || null,
+                        ].filter(Boolean).join(" • ") || "—",
+                        actor: "—",
+                    });
+                });
+        } else {
+            viewDcpPacking
+                .filter((p) => p.product_size === viewingRow.product_size && (p.batch_number || "") === (viewingRow.batch_number || "") && Number(p.accepted_qty || 0) > 0)
+                .forEach((p) => {
+                    items.push({
+                        id: `dcp-pack-${p.id}`,
+                        date: p.production_date ? String(p.production_date).slice(0, 10) : "",
+                        sortTs: p.production_date || "",
+                        sortId: p.id,
+                        category: "added",
+                        typeLabel: "Packing",
+                        qtyChange: Number(p.accepted_qty || 0),
+                        balanceAfter: null,
+                        details: [p.shift_name, p.machine_name, p.remarks].filter(Boolean).join(" • ") || "—",
+                        actor: p.operator_name || p.created_by || "—",
+                    });
+                });
+            dcpDispatches
+                .filter((d) => d.product_size === viewingRow.product_size && (d.batch_number || "") === (viewingRow.batch_number || ""))
+                .forEach((d) => {
+                    items.push({
+                        id: `dcp-disp-${d.id}`,
+                        date: d.dispatch_date ? String(d.dispatch_date).slice(0, 10) : "",
+                        sortTs: d.dispatch_date || "",
+                        sortId: d.id,
+                        category: "dispatched",
+                        typeLabel: "Dispatched",
+                        qtyChange: -Math.abs(Number(d.dispatch_qty || 0)),
+                        balanceAfter: d.pending_qty ?? null,
+                        details: [
+                            d.customer_name ? `Party: ${d.customer_name}` : null,
+                            d.challan_number ? `Challan: ${d.challan_number}` : null,
+                            d.customer_po_number ? `PO: ${d.customer_po_number}` : null,
+                            d.vehicle_number ? `Veh: ${d.vehicle_number}` : null,
+                            d.remarks || null,
+                        ].filter(Boolean).join(" • ") || "—",
+                        actor: d.created_by || "—",
+                    });
+                });
+        }
+
+        const filteredByDate = (!viewShowAllDates && (fromDate || toDate))
+            ? items.filter((it) => {
+                if (!it.date) return true;
+                if (fromDate && it.date < fromDate) return false;
+                if (toDate && it.date > toDate) return false;
+                return true;
+            })
+            : items;
+
+        return filteredByDate.sort((a, b) => {
+            if (b.date !== a.date) return (b.date || "").localeCompare(a.date || "");
+            return (b.sortId || 0) - (a.sortId || 0);
+        });
+    }, [viewingRow, unit, viewCouplerLedger, viewCouplerPacking, couplerDispatches, viewMpPainting, mpDispatches, viewDcpPacking, dcpDispatches, fromDate, toDate, viewShowAllDates]);
 
     const rows = useMemo(() => {
         let raw = [];
@@ -479,15 +739,36 @@ export default function StockManagement({ unit = "coupler" }) {
                                     <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-semibold">{r.dispatched_qty}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums font-bold text-emerald-700">{r.balance_qty} Nos</td>
                                     <td className="px-3 py-2.5 text-center">
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => openEditRow(r)}
-                                            className="h-7 px-2.5 text-[11px]"
-                                        >
-                                            <Pencil className="mr-1 h-3 w-3" /> Edit
-                                        </Button>
+                                        <div className="inline-flex items-center justify-center gap-1.5">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openViewRow(r)}
+                                                className="h-7 px-2.5 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                                            >
+                                                <Eye className="mr-1 h-3 w-3" /> View
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => openEditRow(r)}
+                                                className="h-7 px-2.5 text-[11px]"
+                                            >
+                                                <Pencil className="mr-1 h-3 w-3" /> Edit
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                disabled={Number(r.balance_qty || 0) <= 0}
+                                                onClick={() => openDispatchRow(r)}
+                                                className="h-7 px-2.5 text-[11px] text-amber-700 border-amber-200 hover:bg-amber-50 disabled:opacity-40"
+                                            >
+                                                <Truck className="mr-1 h-3 w-3" /> Dispatch
+                                            </Button>
+                                        </div>
                                     </td>
                                 </tr>
                             )) : (
@@ -753,6 +1034,327 @@ export default function StockManagement({ unit = "coupler" }) {
                             {editMut.isPending ? "Saving..." : "Save Changes"}
                         </Button>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* View Stock History & Dispatches Dialog */}
+            <Dialog open={Boolean(viewingRow)} onOpenChange={(val) => !val && setViewingRow(null)}>
+                <DialogContent className="max-w-4xl max-h-[88vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                            <span>
+                                Stock History — {viewingRow ? (viewingRow.coupler_size || viewingRow.size_label || viewingRow.product_size) : ""}
+                                {viewingRow && unit === "coupler" && viewingRow.product_category ? (
+                                    <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                                        {viewingRow.product_category}
+                                    </span>
+                                ) : null}
+                                {viewingRow && unit === "dcp" && viewingRow.batch_number ? (
+                                    <span className="ml-2 rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                                        Batch: {viewingRow.batch_number}
+                                    </span>
+                                ) : null}
+                            </span>
+                            {(fromDate || toDate) && (
+                                <button
+                                    type="button"
+                                    onClick={() => setViewShowAllDates((v) => !v)}
+                                    className="rounded-md border px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                    {viewShowAllDates ? "Apply Page Date Filter" : `Filtered (${fromDate || "..."} to ${toDate || "..."}) — Show All`}
+                                </button>
+                            )}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {viewingRow && (() => {
+                        const addedList = viewActivities.filter((a) => a.category === "added");
+                        const dispList = viewActivities.filter((a) => a.category === "dispatched");
+                        const shown = viewTab === "added" ? addedList : viewTab === "dispatched" ? dispList : viewActivities;
+                        const totalAddedInLog = addedList.reduce((s, a) => s + Number(a.qtyChange || 0), 0);
+                        const totalDispInLog = dispList.reduce((s, a) => s + Math.abs(Number(a.qtyChange || 0)), 0);
+                        return (
+                            <div className="flex flex-col gap-3 min-h-0 flex-1 overflow-hidden text-xs">
+                                {/* Item Summary Strip */}
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 rounded-lg border bg-slate-50 p-2.5 text-center">
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Opening Stock</p>
+                                        <p className="font-bold text-slate-900 tabular-nums">{Number(viewingRow.opening_qty || 0).toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Newly Packed</p>
+                                        <p className="font-bold text-blue-700 tabular-nums">{Number(viewingRow.newly_packed_qty || 0).toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Total Packed</p>
+                                        <p className="font-bold text-indigo-700 tabular-nums">{Number(viewingRow.total_packed_qty || 0).toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Dispatched</p>
+                                        <p className="font-bold text-amber-700 tabular-nums">{Number(viewingRow.dispatched_qty || 0).toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Pending / Balance</p>
+                                        <p className="font-bold text-emerald-700 tabular-nums">{Number(viewingRow.balance_qty || 0).toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                </div>
+
+                                {/* Tabs + Log Totals */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+                                    <div className="flex items-center gap-1.5">
+                                        {[
+                                            ["all", `All Activity (${viewActivities.length})`],
+                                            ["added", `Stock Added & Updates (${addedList.length})`],
+                                            ["dispatched", `Dispatches (${dispList.length})`],
+                                        ].map(([key, label]) => (
+                                            <button
+                                                key={key}
+                                                type="button"
+                                                onClick={() => setViewTab(key)}
+                                                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                                                    viewTab === key
+                                                        ? "bg-slate-900 text-white"
+                                                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-3 text-[11px] font-semibold">
+                                        <span className="text-blue-700">Log Added: {totalAddedInLog >= 0 ? "+" : ""}{totalAddedInLog.toLocaleString("en-IN")} Nos</span>
+                                        <span className="text-amber-700">Log Dispatched: -{totalDispInLog.toLocaleString("en-IN")} Nos</span>
+                                    </div>
+                                </div>
+
+                                {/* Activity Table */}
+                                <div className="overflow-y-auto rounded-lg border flex-1">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-slate-100 text-slate-700 uppercase tracking-wider sticky top-0 border-b">
+                                            <tr>
+                                                <th className="px-3 py-2 text-left">Date</th>
+                                                <th className="px-3 py-2 text-left">Type</th>
+                                                <th className="px-3 py-2 text-right">Qty</th>
+                                                {unit === "coupler" && <th className="px-3 py-2 text-right">Balance After</th>}
+                                                <th className="px-3 py-2 text-left">Details / Party / Remarks</th>
+                                                <th className="px-3 py-2 text-left">By</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {viewLoading ? (
+                                                <tr>
+                                                    <td colSpan={unit === "coupler" ? 6 : 5} className="p-8 text-center text-slate-400">
+                                                        Loading stock history...
+                                                    </td>
+                                                </tr>
+                                            ) : shown.length ? (
+                                                shown.map((act) => {
+                                                    const badgeCls =
+                                                        act.category === "dispatched"
+                                                            ? "bg-amber-100 text-amber-800"
+                                                            : act.typeLabel === "Opening Edit"
+                                                            ? "bg-slate-200 text-slate-800"
+                                                            : act.typeLabel === "Opening Stock"
+                                                            ? "bg-emerald-100 text-emerald-800"
+                                                            : "bg-blue-100 text-blue-800";
+                                                    return (
+                                                        <tr key={act.id} className="hover:bg-slate-50">
+                                                            <td className="px-3 py-2 whitespace-nowrap tabular-nums text-slate-600">{act.date || "—"}</td>
+                                                            <td className="px-3 py-2 whitespace-nowrap">
+                                                                <span className={`inline-block rounded px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
+                                                                    {act.typeLabel}
+                                                                </span>
+                                                            </td>
+                                                            <td className={`px-3 py-2 text-right whitespace-nowrap font-bold tabular-nums ${act.qtyChange >= 0 ? "text-emerald-700" : "text-amber-700"}`}>
+                                                                {act.qtyChange >= 0 ? "+" : ""}{Number(act.qtyChange).toLocaleString("en-IN")} Nos
+                                                            </td>
+                                                            {unit === "coupler" && (
+                                                                <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums text-slate-700 font-semibold">
+                                                                    {act.balanceAfter !== null && act.balanceAfter !== undefined
+                                                                        ? `${Number(act.balanceAfter).toLocaleString("en-IN")} Nos`
+                                                                        : "—"}
+                                                                </td>
+                                                            )}
+                                                            <td className="px-3 py-2 text-slate-700">{act.details}</td>
+                                                            <td className="px-3 py-2 whitespace-nowrap text-slate-500">{act.actor}</td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            ) : (
+                                                <tr>
+                                                    <td colSpan={unit === "coupler" ? 6 : 5} className="p-8 text-center text-slate-400">
+                                                        No stock updates or dispatches found for this item.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })()}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setViewingRow(null)}>Close</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Dispatch Stock Dialog */}
+            <Dialog open={Boolean(dispatchingRow)} onOpenChange={(val) => !val && setDispatchingRow(null)}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Truck className="h-4 w-4 text-amber-600" />
+                            Dispatch — {dispatchingRow ? (dispatchingRow.coupler_size || dispatchingRow.size_label || dispatchingRow.product_size) : ""}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {dispatchingRow && (() => {
+                        const avail = Number(dispatchingRow.balance_qty || 0);
+                        const qtyNum = Number(dispatchForm.dispatch_qty || 0);
+                        const rem = Math.max(0, avail - (Number.isFinite(qtyNum) ? qtyNum : 0));
+                        return (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    if (!dispatchForm.customer_name.trim()) {
+                                        toast.error("Customer name is required.");
+                                        return;
+                                    }
+                                    if (!qtyNum || qtyNum <= 0) {
+                                        toast.error("Dispatch quantity must be greater than 0.");
+                                        return;
+                                    }
+                                    if (qtyNum > avail) {
+                                        toast.error(`Cannot dispatch more than available balance (${avail} Nos).`);
+                                        return;
+                                    }
+                                    if (unit === "coupler") {
+                                        dispatchMut.mutate({
+                                            ...dispatchForm,
+                                            product_name: "Rebar Coupler",
+                                            product_size_id: Number(dispatchingRow.product_size_id),
+                                            dispatch_qty: qtyNum,
+                                        });
+                                    } else if (unit === "micropile") {
+                                        dispatchMut.mutate({
+                                            ...dispatchForm,
+                                            product_name: "Micropile",
+                                            pipe_diameter: dispatchingRow.pipe_diameter,
+                                            pipe_length: dispatchingRow.pipe_length,
+                                            dispatch_qty: qtyNum,
+                                        });
+                                    } else {
+                                        dispatchMut.mutate({
+                                            ...dispatchForm,
+                                            product_name: "DCP Anchor",
+                                            product_size: dispatchingRow.product_size,
+                                            batch_number: dispatchingRow.batch_number || "",
+                                            dispatch_qty: qtyNum,
+                                        });
+                                    }
+                                }}
+                                className="grid gap-3 text-xs"
+                            >
+                                <div className="grid grid-cols-2 gap-2 rounded-lg border bg-slate-50 p-2.5 text-center">
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Available Balance</p>
+                                        <p className="font-bold text-emerald-700 tabular-nums">{avail.toLocaleString("en-IN")} Nos</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-semibold uppercase text-slate-500">Remaining After Dispatch</p>
+                                        <p className={`font-bold tabular-nums ${qtyNum > avail ? "text-rose-600" : "text-slate-900"}`}>
+                                            {qtyNum > avail ? "Exceeds stock" : `${rem.toLocaleString("en-IN")} Nos`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Dispatch Date *</span>
+                                        <input
+                                            type="date"
+                                            required
+                                            value={dispatchForm.dispatch_date}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, dispatch_date: e.target.value }))}
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Dispatch Qty (Nos) *</span>
+                                        <input
+                                            type="number"
+                                            required
+                                            min="1"
+                                            max={avail}
+                                            value={dispatchForm.dispatch_qty}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, dispatch_qty: e.target.value }))}
+                                            placeholder={`Max ${avail}`}
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Customer Name *</span>
+                                        <input
+                                            required
+                                            value={dispatchForm.customer_name}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, customer_name: e.target.value }))}
+                                            placeholder="Enter customer name"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Customer PO Number</span>
+                                        <input
+                                            value={dispatchForm.customer_po_number}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, customer_po_number: e.target.value }))}
+                                            placeholder="Optional PO No"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Challan Number</span>
+                                        <input
+                                            value={dispatchForm.challan_number}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, challan_number: e.target.value }))}
+                                            placeholder="Optional Challan No"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="space-y-1">
+                                        <span className="font-semibold">Vehicle Number</span>
+                                        <input
+                                            value={dispatchForm.vehicle_number}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, vehicle_number: e.target.value }))}
+                                            placeholder="Optional Vehicle No"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="col-span-2 space-y-1">
+                                        <span className="font-semibold">Transporter Name</span>
+                                        <input
+                                            value={dispatchForm.transporter_name}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, transporter_name: e.target.value }))}
+                                            placeholder="Optional Transporter"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                    <label className="col-span-2 space-y-1">
+                                        <span className="font-semibold">Remarks</span>
+                                        <input
+                                            value={dispatchForm.remarks}
+                                            onChange={(e) => setDispatchForm((f) => ({ ...f, remarks: e.target.value }))}
+                                            placeholder="Optional dispatch remarks"
+                                            className="h-9 w-full rounded-md border px-2"
+                                        />
+                                    </label>
+                                </div>
+                                <DialogFooter className="pt-2">
+                                    <Button type="button" variant="outline" onClick={() => setDispatchingRow(null)}>Cancel</Button>
+                                    <Button type="submit" disabled={dispatchMut.isPending}>
+                                        {dispatchMut.isPending ? "Dispatching..." : "Dispatch Material"}
+                                    </Button>
+                                </DialogFooter>
+                            </form>
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
         </div>
