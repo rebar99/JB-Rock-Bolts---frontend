@@ -77,7 +77,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                     <div className="flex gap-1.5 rounded-lg border bg-slate-100 p-1">
                         {[
                             ["sizes", "Product Sizes & Specs"],
-                            ["general", "Categories, Reasons & Rules"],
+                            ...(isSuperAdmin ? [["general", "Categories, Reasons & Rules"]] : []),
                         ].map(([k, lbl]) => (
                             <button
                                 key={k}

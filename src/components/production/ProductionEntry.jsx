@@ -24,6 +24,8 @@ import { toast } from "sonner";
 import QualityInspection from "./QualityInspection";
 import RejectionManagement from "./RejectionManagement";
 import PackingManagement from "./PackingManagement";
+import ProductionSettings from "./ProductionSettings";
+import { useAuth } from "@/context/AuthContext";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -39,11 +41,13 @@ const STAGES = [
 
 export default function ProductionEntry() {
     const qc = useQueryClient();
+    const { user, applicationRole } = useAuth();
     const [stage, setStage] = useState("cutting");
     const [correctModal, setCorrectModal] = useState(null);
     const [corrForm, setCorrForm] = useState({ processed_qty: "", accepted_qty: "", rejected_qty: "0", wastage_kg: "0", reason: "" });
     const [issueOpen, setIssueOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [manageSizesOpen, setManageSizesOpen] = useState(false);
     const [editingIssueId, setEditingIssueId] = useState(null);
     const [issueForm, setIssueForm] = useState({
         batch_id: "",
@@ -77,6 +81,12 @@ export default function ProductionEntry() {
     });
 
     const { data: perms = {} } = useQuery({ queryKey: ["prod-my-perms"], queryFn: fetchProdMyPermissions });
+    const canManageSizes = Boolean(
+        user?.is_super_admin ||
+        applicationRole?.("production") === "admin" ||
+        user?.role === "admin" ||
+        perms?.can_manage_settings
+    );
     const { data: shifts = [] } = useQuery({ queryKey: ["prod-shifts"], queryFn: fetchProdShifts });
     const { data: machines = [] } = useQuery({ queryKey: ["prod-machines"], queryFn: () => fetchProdMachines({ active_only: true }) });
     const { data: sizes = [] } = useQuery({ queryKey: ["prod-sizes", true], queryFn: () => fetchProdSizes(true) });
@@ -309,13 +319,24 @@ export default function ProductionEntry() {
                             {stageMachines.map((m) => <option key={m.id} value={m.id}>{m.machine_name} ({m.machine_code})</option>)}
                         </select>
                     </label>
-                    <label className="space-y-1">
-                        <span className="font-semibold">Product Size *</span>
+                    <div className="space-y-1">
+                        <div className="flex items-center justify-between">
+                            <span className="font-semibold">Product Size *</span>
+                            {canManageSizes && (
+                                <button
+                                    type="button"
+                                    onClick={() => setManageSizesOpen(true)}
+                                    className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                >
+                                    <Plus className="h-2.5 w-2.5" /> Manage
+                                </button>
+                            )}
+                        </div>
                         <select required value={form.product_size_id} onChange={(e) => setForm((f) => ({ ...f, product_size_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
                             <option value="">-- Select Size --</option>
                             {sizes.map((s) => <option key={s.id} value={s.id}>{s.coupler_size} ({s.product_name})</option>)}
                         </select>
-                    </label>
+                    </div>
 
                     <label className="space-y-1">
                         <span className="font-semibold">Production Plan (Optional)</span>
@@ -726,6 +747,19 @@ export default function ProductionEntry() {
                         >
                             {editingIssueId ? "Save Changes" : "Issue Material"}
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Manage Product Sizes Dialog */}
+            <Dialog open={manageSizesOpen} onOpenChange={setManageSizesOpen}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Manage Product Sizes &amp; Specs</DialogTitle>
+                    </DialogHeader>
+                    <ProductionSettings forcedTab="sizes" hideTabs />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setManageSizesOpen(false)}>Close</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

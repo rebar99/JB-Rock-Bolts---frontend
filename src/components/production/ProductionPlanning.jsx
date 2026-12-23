@@ -17,15 +17,20 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Plus, Layers, PackagePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
 import ProductionSettings from "./ProductionSettings";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export default function ProductionPlanning() {
     const qc = useQueryClient();
+    const { user, applicationRole } = useAuth();
+    const isSuperAdmin = Boolean(user?.is_super_admin);
+    const canManageSizes = Boolean(isSuperAdmin || applicationRole?.("production") === "admin" || user?.role === "admin");
     const [tab, setTab] = useState("raw");
     const [planOpen, setPlanOpen] = useState(false);
     const [batchOpen, setBatchOpen] = useState(false);
+    const [manageSizesOpen, setManageSizesOpen] = useState(false);
 
     const [planForm, setPlanForm] = useState({
         production_type: "customer_order",
@@ -137,20 +142,15 @@ export default function ProductionPlanning() {
                     >
                         Production Plans
                     </button>
-                    <button
-                        type="button"
-                        onClick={() => setTab("sizes")}
-                        className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${tab === "sizes" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-200"}`}
-                    >
-                        Product Sizes & Specs
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setTab("general")}
-                        className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${tab === "general" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-200"}`}
-                    >
-                        Categories, Reasons & Rules
-                    </button>
+                    {isSuperAdmin && (
+                        <button
+                            type="button"
+                            onClick={() => setTab("general")}
+                            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${tab === "general" ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-200"}`}
+                        >
+                            Categories, Reasons & Rules
+                        </button>
+                    )}
                 </div>
 
                 <div className="flex gap-2">
@@ -167,9 +167,7 @@ export default function ProductionPlanning() {
                 </div>
             </div>
 
-            {tab === "sizes" ? (
-                <ProductionSettings forcedTab="sizes" hideTabs />
-            ) : tab === "general" ? (
+            {tab === "general" && isSuperAdmin ? (
                 <ProductionSettings forcedTab="general" hideTabs />
             ) : tab === "plans" ? (
                 <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
@@ -335,8 +333,19 @@ export default function ProductionPlanning() {
                         )}
 
                         <div className="grid grid-cols-2 gap-3">
-                            <label className="space-y-1">
-                                <span className="font-semibold">Product Size *</span>
+                            <div className="space-y-1">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-semibold">Product Size *</span>
+                                    {canManageSizes && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setManageSizesOpen(true)}
+                                            className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                        >
+                                            <Plus className="h-2.5 w-2.5" /> Manage
+                                        </button>
+                                    )}
+                                </div>
                                 <select
                                     value={planForm.product_size_id}
                                     onChange={(e) => setPlanForm((p) => ({ ...p, product_size_id: e.target.value }))}
@@ -345,7 +354,7 @@ export default function ProductionPlanning() {
                                     <option value="">-- Select Size --</option>
                                     {sizes.map((s) => <option key={s.id} value={s.id}>{s.coupler_size} ({s.product_name})</option>)}
                                 </select>
-                            </label>
+                            </div>
                             <label className="space-y-1">
                                 <span className="font-semibold">Target Quantity (Nos) *</span>
                                 <input
@@ -558,6 +567,19 @@ export default function ProductionPlanning() {
                         >
                             Save Batch
                         </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Manage Product Sizes Dialog */}
+            <Dialog open={manageSizesOpen} onOpenChange={setManageSizesOpen}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Manage Product Sizes &amp; Specs</DialogTitle>
+                    </DialogHeader>
+                    <ProductionSettings forcedTab="sizes" hideTabs />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setManageSizesOpen(false)}>Close</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
