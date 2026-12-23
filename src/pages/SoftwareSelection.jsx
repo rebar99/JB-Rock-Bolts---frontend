@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Megaphone, Warehouse, ShieldCheck, LogOut, ArrowRight, CheckCircle2, Circle, BellRing, Landmark, Users, Factory } from "lucide-react";
+import { Megaphone, Warehouse, ShieldCheck, LogOut, ArrowRight, CheckCircle2, Circle, BellRing, Landmark, Users, Factory, HardHat } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ const apps = [
     { code: "accounts", title: "Accounts", subtitle: "Store & Marketing Accounts", description: "Review and verify store receiving records and marketing transactions.", icon: Landmark, route: "/accounts/store", accent: "from-emerald-600 to-teal-700", pale: "bg-emerald-50", iconClass: "text-emerald-700", ring: "group-hover:ring-emerald-300" },
     { code: "hr", title: "HR Department", subtitle: "Human Resource Management", description: "Manage employees, attendance, and salary processing in one place.", icon: Users, route: "/hr", accent: "from-blue-600 to-indigo-800", pale: "bg-blue-50", iconClass: "text-blue-700", ring: "group-hover:ring-blue-300" },
     { code: "production", title: "Production Department", subtitle: "Coupler Manufacturing ERP", description: "Manage raw materials, machines, shifts, quality, packing and production reports.", icon: Factory, route: "/production", accent: "from-amber-600 to-orange-700", pale: "bg-amber-50", iconClass: "text-amber-700", ring: "group-hover:ring-amber-300" },
+    { code: "site_operation", title: "Site Operation", subtitle: "DPR, Equipment & Consumables", description: "Track project & station-wise daily production (DPR), monthly reports, material inward, issue & stock.", icon: HardHat, route: "/site-operation", accent: "from-teal-600 to-cyan-700", pale: "bg-teal-50", iconClass: "text-teal-700", ring: "group-hover:ring-teal-300" },
 ];
 
 export default function SoftwareSelection() {
@@ -29,7 +30,7 @@ export default function SoftwareSelection() {
         if (!user) return false;
         if (user.is_super_admin) return true;
         const access = user?.application_access ?? {};
-        const count = ["marketing", "store_purchase", "accounts", "hr", "production"].filter(
+        const count = ["marketing", "store_purchase", "accounts", "hr", "production", "site_operation"].filter(
             (c) => access[c] && access[c] !== "none"
         ).length;
         return count > 1;
@@ -50,7 +51,7 @@ export default function SoftwareSelection() {
         const tryRedirect = (accessUser) => {
             if (accessUser.is_super_admin) return false; // Super Admin always sees selection
             const access = accessUser?.application_access ?? {};
-            const availableCodes = ["marketing", "store_purchase", "accounts", "hr", "production"].filter(
+            const availableCodes = ["marketing", "store_purchase", "accounts", "hr", "production", "site_operation"].filter(
                 (c) => access[c] && access[c] !== "none"
             );
             if (availableCodes.length === 1) {
@@ -61,6 +62,7 @@ export default function SoftwareSelection() {
                 else if (single === "accounts") navigate("/accounts/store", { replace: true });
                 else if (single === "hr") navigate("/hr", { replace: true });
                 else if (single === "production") navigate("/production", { replace: true });
+                else if (single === "site_operation") navigate("/site-operation", { replace: true });
                 return true;
             }
             return false;

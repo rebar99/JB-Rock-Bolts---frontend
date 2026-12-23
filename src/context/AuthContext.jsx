@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
             const stored = localStorage.getItem(USER_KEY);
             const parsed = stored ? JSON.parse(stored) : null;
             if (parsed && parsed.is_super_admin) {
-                parsed.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin", production: "admin" };
+                parsed.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin", production: "admin", site_operation: "admin" };
             }
             if (parsed && (parsed.is_super_admin || parsed.application_access?.marketing === "admin")) {
                 parsed.is_admin = true;
@@ -156,7 +156,7 @@ export const AuthProvider = ({ children }) => {
     const login = (data) => {
         const u = data.user;
         if (u && u.is_super_admin) {
-            u.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin" };
+            u.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin", production: "admin", site_operation: "admin" };
         }
         if (u && (u.is_super_admin || u.application_access?.marketing === "admin")) {
             u.is_admin = true;
@@ -204,7 +204,7 @@ export const AuthProvider = ({ children }) => {
             const fresh = await fetchMyAccess();
             if (fresh) {
                 if (fresh.is_super_admin) {
-                    fresh.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin" };
+                    fresh.application_access = { marketing: "admin", store_purchase: "admin", accounts: "admin", hr: "admin", production: "admin", site_operation: "admin" };
                 }
                 if (fresh.is_super_admin || fresh.application_access?.marketing === "admin") {
                     fresh.is_admin = true;

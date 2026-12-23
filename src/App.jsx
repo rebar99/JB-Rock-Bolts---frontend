@@ -28,6 +28,7 @@ import StorePurchase from "./pages/StorePurchase";
 import Accounts from "./pages/Accounts";
 import HR from "./pages/HR";
 import Production from "./pages/Production";
+import SiteOperation from "./pages/SiteOperation";
 import ApplicationAccessManagement from "./pages/ApplicationAccessManagement";
 import POApprovalSettings from "./pages/POApprovalSettings";
 import WOApprovalSettings from "./pages/WOApprovalSettings";
@@ -99,6 +100,12 @@ const ProductionRoute = ({ children }) => {
     return applicationRole("production") === "none" ? <Navigate to="/" replace /> : children;
 };
 
+const SiteOperationRoute = ({ children }) => {
+    const { isAuthenticated, applicationRole } = useAuth();
+    if (!isAuthenticated) return <Navigate to="/login" replace />;
+    return applicationRole("site_operation") === "none" ? <Navigate to="/" replace /> : children;
+};
+
 const App = () => (
     <QueryClientProvider client={queryClient}>
         <ThemeProvider>
@@ -136,6 +143,7 @@ const App = () => (
                             <Route path="/accounts/*" element={<AccountsRoute><Accounts /></AccountsRoute>} />
                             <Route path="/hr/*" element={<HRRoute><ErrorBoundary><HR /></ErrorBoundary></HRRoute>} />
                             <Route path="/production/*" element={<ProductionRoute><ErrorBoundary><Production /></ErrorBoundary></ProductionRoute>} />
+                            <Route path="/site-operation/*" element={<SiteOperationRoute><ErrorBoundary><SiteOperation /></ErrorBoundary></SiteOperationRoute>} />
                             <Route path="*" element={<NotFound />} />
                         </Routes>
                     </AuthProvider>

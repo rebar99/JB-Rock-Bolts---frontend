@@ -27,9 +27,10 @@ const INDIVIDUAL_WORKSPACES = [
     { value: "accounts", label: "Accounts", icon: Landmark, color: "from-emerald-600 to-teal-700", bg: "bg-emerald-50", text: "text-emerald-700" },
     { value: "hr", label: "HR", icon: Users, color: "from-blue-600 to-indigo-800", bg: "bg-blue-50", text: "text-blue-700" },
     { value: "production", label: "Production", icon: Factory, color: "from-amber-500 to-orange-600", bg: "bg-amber-50", text: "text-amber-700" },
+    { value: "site_operation", label: "Site Operation", icon: HardHat, color: "from-teal-600 to-cyan-700", bg: "bg-teal-50", text: "text-teal-700" },
 ];
 
-const ALL_WORKSPACE_KEYS = ["marketing", "store", "accounts", "hr", "production"];
+const ALL_WORKSPACE_KEYS = ["marketing", "store", "accounts", "hr", "production", "site_operation"];
 
 function parseWorkspaceValue(val) {
     if (!val) return new Set(ALL_WORKSPACE_KEYS);
@@ -57,6 +58,7 @@ function getWorkspace(access) {
     if (access?.accounts && access.accounts !== "none") set.add("accounts");
     if (access?.hr && access.hr !== "none") set.add("hr");
     if (access?.production && access.production !== "none") set.add("production");
+    if (access?.site_operation && access.site_operation !== "none") set.add("site_operation");
     const list = ALL_WORKSPACE_KEYS.filter(w => set.has(w));
     if (list.length === ALL_WORKSPACE_KEYS.length) return "all";
     if (list.length === 0) return "all";
@@ -71,7 +73,8 @@ function getWorkspaceLabel(val) {
     if (set.has("accounts")) names.push("Accounts");
     if (set.has("hr")) names.push("HR");
     if (set.has("production")) names.push("Production");
-    if (names.length === ALL_WORKSPACE_KEYS.length) return "All (Marketing + Store + Accounts + HR + Production)";
+    if (set.has("site_operation")) names.push("Site Operation");
+    if (names.length === ALL_WORKSPACE_KEYS.length) return "All (Marketing + Store + Accounts + HR + Production + Site Operation)";
     if (names.length === 0) return "No Access";
     return names.join(" + ");
 }
@@ -85,6 +88,7 @@ function getWorkspaceBadgeClass(val) {
     if (set.has("accounts")) return "bg-emerald-100 text-emerald-700 border border-emerald-200";
     if (set.has("hr")) return "bg-blue-100 text-blue-700 border border-blue-200";
     if (set.has("production")) return "bg-amber-100 text-amber-700 border border-amber-200";
+    if (set.has("site_operation")) return "bg-teal-100 text-teal-700 border border-teal-200";
     return "bg-slate-100 text-slate-700";
 }
 
@@ -319,6 +323,7 @@ function AccessTab() {
                 accounts: user.application_access?.accounts === "admin" ? "admin" : "user",
                 hr: user.application_access?.hr === "admin" ? "admin" : "user",
                 production: user.application_access?.production || "none",
+                site_operation: user.application_access?.site_operation || "none",
                 is_super_admin: !!user.is_super_admin,
                 [field]: value,
             },
@@ -356,6 +361,7 @@ function AccessTab() {
                             <th className="p-3 text-left">Accounts Role</th>
                             <th className="p-3 text-left">HR Role</th>
                             <th className="p-3 text-left">Production Role</th>
+                            <th className="p-3 text-left">Site Op Role</th>
                             <th className="p-3 text-left">Super Admin</th>
                             <th className="p-3 text-center">Delete</th>
                         </tr>
@@ -489,6 +495,12 @@ function AccessTab() {
                                         <RoleSelect
                                             value={user.application_access?.production}
                                             onChange={(v) => changeRole(user, "production", v)}
+                                        />
+                                    </td>
+                                    <td className="p-3">
+                                        <RoleSelect
+                                            value={user.application_access?.site_operation}
+                                            onChange={(v) => changeRole(user, "site_operation", v)}
                                         />
                                     </td>
                                     <td className="p-3 text-center">
