@@ -612,7 +612,7 @@ export const updateStoreOrder = (id, body) => put(`/api/store-purchase/purchase-
 export const completeStoreOrder = (id) => post(`/api/store-purchase/purchase-orders/${id}/complete`, {});
 export const shortCloseStoreOrder = (id, reason) => post(`/api/store-purchase/purchase-orders/${id}/short-close`, { reason });
 export const deleteStoreOrder = (id) => del(`/api/store-purchase/purchase-orders/${id}`);
-export const fetchPOApprovalSettings = () => get("/api/store-purchase/approval-settings");
+export const fetchPOApprovalSettings = (company = "rebar") => get("/api/store-purchase/approval-settings", { company });
 export const createPOApprovalLevel = (body) => post("/api/store-purchase/approval-settings/levels", body);
 export const updatePOApprovalLevel = (id, body) => put(`/api/store-purchase/approval-settings/levels/${id}`, body);
 export const deletePOApprovalLevel = (id) => del(`/api/store-purchase/approval-settings/levels/${id}`);
@@ -777,7 +777,7 @@ export const uploadStoreMaterialReceiptBill = async (file) => {
 };
 
 // ── PO Signature & Approval Configuration ─────────────────────────────────────
-export const fetchPOSignatureConfig = () => get("/api/store-purchase/po-signature-config");
+export const fetchPOSignatureConfig = (company = "rebar") => get("/api/store-purchase/po-signature-config", { company });
 export const addPOPreparedBy = (body) => post("/api/store-purchase/po-signature-config/prepared-by/add", body);
 export const removePOPreparedBy = (entryId) => del(`/api/store-purchase/po-signature-config/prepared-by/${entryId}`);
 export const uploadPOPreparedBySignature = async (entryId, file) => {

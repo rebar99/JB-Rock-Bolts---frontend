@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     fetchPOSignatureConfig,
     addPOPreparedBy,
@@ -68,9 +68,17 @@ function Toast({ msg, type }) {
     );
 }
 
+const COMPANIES = [
+    { key: "rebar", label: "Re-Bar Couplers", fullName: "RE-Bar Couplers India Private Limited" },
+    { key: "jbec", label: "JBEC Construction", fullName: "JBEC Construction India Private Limited" },
+];
+
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 export default function POSignatureConfig() {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const company = searchParams.get("company") === "jbec" ? "jbec" : "rebar";
+    const activeCompany = COMPANIES.find((c) => c.key === company) || COMPANIES[0];
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [toast, setToast] = useState(null);
@@ -91,10 +99,10 @@ export default function POSignatureConfig() {
         setTimeout(() => setToast(null), 3500);
     };
 
-    const load = async () => {
+    const load = async (comp = company) => {
         setLoading(true);
         try {
-            const d = await fetchPOSignatureConfig();
+            const d = await fetchPOSignatureConfig(comp);
             setData(d);
             const init = {};
             (d.levels || []).forEach((lv) => {
@@ -109,7 +117,7 @@ export default function POSignatureConfig() {
         finally { setLoading(false); }
     };
 
-    useEffect(() => { load(); }, []);
+    useEffect(() => { setNewPbUserId(""); load(company); }, [company]);
 
     // ── Prepared By handlers ──────────────────────────────────────────────────
     const handleAddPreparedBy = async () => {
@@ -117,7 +125,7 @@ export default function POSignatureConfig() {
         setAddingPb(true);
         try {
             const count = (data?.prepared_by_list || []).length;
-            const entry = await addPOPreparedBy({ user_id: Number(newPbUserId), display_order: count });
+            const entry = await addPOPreparedBy({ user_id: Number(newPbUserId), display_order: count, company });
             setData((d) => ({ ...d, prepared_by_list: [...(d.prepared_by_list || []), entry] }));
             setNewPbUserId("");
             showToast("Prepared By person added");
@@ -201,14 +209,27 @@ export default function POSignatureConfig() {
     return (
         <div className="min-h-screen bg-slate-50 font-[Inter,sans-serif]">
             {/* Header */}
-            <header className="sticky top-0 z-10 flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-4 shadow-sm">
-                <button onClick={() => navigate(-1)}
+            <header className="sticky top-0 z-10 flex flex-wrap items-center gap-4 border-b border-slate-200 bg-white px-6 py-4 shadow-sm">
+                <button onClick={() => navigate(`/admin/po-approval-settings?company=${company}`)}
                     className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-slate-500 transition hover:bg-slate-100 hover:text-slate-800">
                     <ArrowLeft className="h-4 w-4" /> Back
                 </button>
                 <div>
-                    <h1 className="text-lg font-bold text-slate-900">PO Signature &amp; Approval Configuration</h1>
-                    <p className="text-xs text-slate-500">Configure who signs each Store Purchase Order</p>
+                    <div className="flex items-center gap-2">
+                        <h1 className="text-lg font-bold text-slate-900">PO Signature &amp; Approval Configuration</h1>
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${company === "jbec" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
+                            {activeCompany.label}
+                        </span>
+                    </div>
+                    <p className="text-xs text-slate-500">Configure who signs each Store Purchase Order for {activeCompany.fullName}</p>
+                </div>
+                <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5">
+                    {COMPANIES.map((c) => (
+                        <button key={c.key} type="button" onClick={() => setSearchParams({ company: c.key })}
+                            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${company === c.key ? (c.key === "jbec" ? "bg-emerald-600 text-white shadow-sm" : "bg-[#8B0000] text-white shadow-sm") : "text-slate-600 hover:text-slate-900"}`}>
+                            {c.label}
+                        </button>
+                    ))}
                 </div>
                 <div className="ml-auto">{toast && <Toast msg={toast.msg} type={toast.type} />}</div>
             </header>
@@ -390,7 +411,7 @@ export default function POSignatureConfig() {
                     </div>
                     <div className="px-6 py-6">
                         <div className="rounded-xl border border-slate-300 bg-white p-6">
-                            <p className="text-right text-xs font-bold text-slate-700 mb-6">For RE-Bar Couplers India Private Limited</p>
+                            <p className="text-right text-xs font-bold text-slate-700 mb-6">For {activeCompany.fullName}</p>
                             <div className="flex flex-wrap justify-around gap-6">
                                 {/* Prepared By — all entries */}
                                 {preparedByList.map((entry) => (

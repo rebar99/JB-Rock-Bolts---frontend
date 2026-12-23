@@ -136,4 +136,71 @@ export const siteApi = {
     // Stock Report & Audit
     getStockReport: (params) => apiReq("/api/site-operation/stock-report", {}, params),
     getAuditLogs: () => apiReq("/api/site-operation/audit-logs"),
+
+    // Chaser Stock System
+    getChaserSizes: () => apiReq("/api/site-operation/chaser/sizes"),
+    addChaserSize: (body) => apiReq("/api/site-operation/chaser/sizes", { method: "POST", body: JSON.stringify(body) }),
+    deleteChaserSize: (key) => apiReq(`/api/site-operation/chaser/sizes/${encodeURIComponent(key)}`, { method: "DELETE" }),
+    getChaserCategories: () => apiReq("/api/site-operation/chaser/categories"),
+    createChaserCategory: (body) => apiReq("/api/site-operation/chaser/categories", { method: "POST", body: JSON.stringify(body) }),
+    updateChaserCategory: (id, body) => apiReq(`/api/site-operation/chaser/categories/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+    deleteChaserCategory: (id) => apiReq(`/api/site-operation/chaser/categories/${id}`, { method: "DELETE" }),
+    getChaserDeliverySites: () => apiReq("/api/site-operation/chaser/delivery-sites"),
+    addChaserDeliverySite: (name) => apiReq("/api/site-operation/chaser/delivery-sites", { method: "POST", body: JSON.stringify({ name }) }),
+
+    getChaserReceived: (params) => apiReq("/api/site-operation/chaser/received", {}, params),
+    createChaserReceived: (body) => apiReq("/api/site-operation/chaser/received", { method: "POST", body: JSON.stringify(body) }),
+    updateChaserReceived: (id, body) => apiReq(`/api/site-operation/chaser/received/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+    deleteChaserReceived: (id) => apiReq(`/api/site-operation/chaser/received/${id}`, { method: "DELETE" }),
+
+    getChaserDispatch: (params) => apiReq("/api/site-operation/chaser/dispatch", {}, params),
+    createChaserDispatch: (body) => apiReq("/api/site-operation/chaser/dispatch", { method: "POST", body: JSON.stringify(body) }),
+    updateChaserDispatch: (id, body) => apiReq(`/api/site-operation/chaser/dispatch/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+    deleteChaserDispatch: (id) => apiReq(`/api/site-operation/chaser/dispatch/${id}`, { method: "DELETE" }),
+
+    getChaserTransfers: (params) => apiReq("/api/site-operation/chaser/transfers", {}, params),
+    createChaserTransfer: (body) => apiReq("/api/site-operation/chaser/transfers", { method: "POST", body: JSON.stringify(body) }),
+    deleteChaserTransfer: (id) => apiReq(`/api/site-operation/chaser/transfers/${id}`, { method: "DELETE" }),
+
+    getChaserBalanceStock: () => apiReq("/api/site-operation/chaser/balance-stock"),
+    getChaserMonthlyReport: (params) => apiReq("/api/site-operation/chaser/monthly-report", {}, params),
+    downloadChaserMonthlyExcel: async (params) => {
+        const token = getToken();
+        const res = await fetch(buildUrl("/api/site-operation/chaser/monthly-report/excel", params), {
+            mode: "cors",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) {
+            let msg = `Failed to download Excel (${res.status})`;
+            try {
+                const err = await res.json();
+                if (err?.detail) msg = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
+            } catch { /* ignore */ }
+            throw new Error(msg);
+        }
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Chaser_Stock_Report_${params.fy || `${params.month || "All"}_${params.year || ""}`}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    },
+    importChaserExcel: async (file) => {
+        const token = getToken();
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch(`${BASE}/api/site-operation/chaser/import-excel`, {
+            method: "POST",
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            body: fd,
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || "Excel import failed");
+        }
+        return res.json();
+    },
 };

@@ -11,21 +11,6 @@ import {
     TrendingUp,
     CalendarDays,
 } from "lucide-react";
-import {
-    Area,
-    AreaChart,
-    Bar,
-    BarChart,
-    CartesianGrid,
-    Cell,
-    Legend,
-    Pie,
-    PieChart,
-    ResponsiveContainer,
-    Tooltip,
-    XAxis,
-    YAxis,
-} from "recharts";
 import { siteApi } from "@/lib/siteOperationApi";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -36,9 +21,6 @@ const MONTHS = [
     { value: 7, label: "July" }, { value: 8, label: "August" }, { value: 9, label: "September" },
     { value: 10, label: "October" }, { value: 11, label: "November" }, { value: 12, label: "December" },
 ];
-
-const SHIFT_COLORS = ["#0d9488", "#334155"];
-const TYPE_COLORS = ["#2563eb", "#f59e0b"];
 
 export default function SiteOperationDashboard() {
     const now = new Date();
@@ -217,146 +199,6 @@ export default function SiteOperationDashboard() {
                 </Card>
             )}
 
-            {/* Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* 1. Daily Production Trend */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Daily Production Trend</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={charts.daily_production_trend || []}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis dataKey="day" tick={{ fontSize: 11 }} />
-                                <YAxis tick={{ fontSize: 11 }} />
-                                <Tooltip />
-                                <Legend />
-                                <Area type="monotone" dataKey="day_shift" name="Day Shift" stroke="#0d9488" fill="#99f6e4" />
-                                <Area type="monotone" dataKey="night_shift" name="Night Shift" stroke="#334155" fill="#cbd5e1" />
-                            </AreaChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-
-                {/* 2. Monthly Production */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Monthly Production ({year})</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={charts.monthly_production || []}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                                <YAxis tick={{ fontSize: 11 }} />
-                                <Tooltip />
-                                <Legend />
-                                <Bar dataKey="a_type" name="A Type" stackId="a" fill="#2563eb" radius={[0, 0, 0, 0]} />
-                                <Bar dataKey="b_type" name="B Type" stackId="a" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-
-                {/* 3. Size-wise Production */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Size-wise Production</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={charts.size_wise_production || []}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis dataKey="size" tick={{ fontSize: 12 }} />
-                                <YAxis tick={{ fontSize: 11 }} />
-                                <Tooltip />
-                                <Legend />
-                                <Bar dataKey="a_type" name="A Type" fill="#0d9488" radius={[4, 4, 0, 0]} />
-                                <Bar dataKey="b_type" name="B Type" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-
-                {/* 4. Project-wise Production */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Project-wise Production</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={charts.project_wise_production || []} layout="vertical">
-                                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                                <XAxis type="number" tick={{ fontSize: 11 }} />
-                                <YAxis dataKey="project_name" type="category" width={120} tick={{ fontSize: 11 }} />
-                                <Tooltip />
-                                <Legend />
-                                <Bar dataKey="day_shift" name="Day Shift" stackId="p" fill="#0d9488" />
-                                <Bar dataKey="night_shift" name="Night Shift" stackId="p" fill="#475569" />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-
-                {/* 5. Day vs Night Shift Comparison */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">Day vs Night Shift Comparison</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={charts.day_vs_night || []}
-                                    dataKey="value"
-                                    nameKey="name"
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={55}
-                                    outerRadius={90}
-                                    label
-                                >
-                                    {(charts.day_vs_night || []).map((_, idx) => (
-                                        <Cell key={idx} fill={SHIFT_COLORS[idx % SHIFT_COLORS.length]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                                <Legend />
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-
-                {/* 6. A Type vs B Type Production */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle className="text-base">A Type vs B Type Production</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-72">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={charts.a_vs_b_type || []}
-                                    dataKey="value"
-                                    nameKey="name"
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={55}
-                                    outerRadius={90}
-                                    label
-                                >
-                                    {(charts.a_vs_b_type || []).map((_, idx) => (
-                                        <Cell key={idx} fill={TYPE_COLORS[idx % TYPE_COLORS.length]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip />
-                                <Legend />
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </CardContent>
-                </Card>
-            </div>
         </div>
     );
 }
