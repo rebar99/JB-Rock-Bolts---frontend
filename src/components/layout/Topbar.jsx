@@ -186,6 +186,9 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
             if (window.location.pathname.startsWith("/production")) {
                 return "Production";
             }
+            if (window.location.pathname.startsWith("/site-operation")) {
+                return "Site Operation";
+            }
             if (
                 window.location.pathname.startsWith("/hr") ||
                 title.toLowerCase().includes("employee") ||
@@ -213,7 +216,8 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
         user?.application_access?.store_purchase === "admin" ||
         user?.application_access?.marketing === "admin" ||
         user?.application_access?.accounts === "admin" ||
-        user?.application_access?.production === "admin"
+        user?.application_access?.production === "admin" ||
+        user?.application_access?.site_operation === "admin"
     );
 
     // ── Polled logs (workspace-filtered to match the SSE stream) ─────────────
