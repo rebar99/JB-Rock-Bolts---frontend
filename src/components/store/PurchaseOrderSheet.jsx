@@ -75,7 +75,9 @@ export function printPurchaseOrder(order, itemMasterList = []) {
         if (/^https?:\/\//.test(url)) return url;
         return `${BASE_URL}${url.startsWith("/") ? url : "/" + url}`;
     };
-    const sigImg = (url, alt) => url ? `<img src="${resolveUrl(url)}" alt="${alt}" style="max-height:44px;max-width:90px;object-fit:contain;display:block;margin:0 auto 3px"/>` : `<div style="height:48px"></div>`;
+    const sigImg = (url, alt) => url
+        ? `<div style="height:48px;display:flex;align-items:flex-end;justify-content:center;margin-bottom:3px"><img src="${resolveUrl(url)}" alt="${alt}" style="max-height:44px;max-width:90px;object-fit:contain;display:block"/></div>`
+        : `<div style="height:48px;margin-bottom:3px"></div>`;
 
     // Multiple Prepared By
     const preparedByList = Array.isArray(sc.prepared_by_list) ? sc.prepared_by_list : (sc.prepared_by ? [sc.prepared_by] : []);
@@ -388,7 +390,7 @@ export default function PurchaseOrderSheet({ order, itemMasterList = [] }) {
                 </div>
                 <div className="border-t border-[#6480a4] px-4 pb-4 pt-2 text-[11px]">
                     <div className="text-right font-bold text-[#0c2348]">For {companyTitle}</div>
-                    <div className="mt-4 flex flex-wrap justify-around gap-4 px-2">
+                    <div className="mt-4 flex flex-wrap items-end justify-around gap-4 px-2">
                         {/* Prepared By — multiple */}
                         {(() => {
                             const list = Array.isArray(order.signature_config?.prepared_by_list)
@@ -396,32 +398,38 @@ export default function PurchaseOrderSheet({ order, itemMasterList = [] }) {
                                 : (order.signature_config?.prepared_by ? [order.signature_config.prepared_by] : []);
                             return list.length > 0 ? list.map((pb) => (
                                 <div key={pb.user_id} className="flex flex-col items-center gap-1 flex-1 min-w-[70px]">
-                                    {pb.signature_url
-                                        ? <img src={resolveFileUrl(pb.signature_url)} alt={pb.user_name} className="max-h-12 max-w-[90px] object-contain mb-1" />
-                                        : <div className="h-12" />}
+                                    <div className="h-12 flex items-end justify-center mb-1">
+                                        {pb.signature_url && (
+                                            <img src={resolveFileUrl(pb.signature_url)} alt={pb.user_name} className="max-h-12 max-w-[90px] object-contain" />
+                                        )}
+                                    </div>
                                     <span className="border-t border-[#365780] pt-1 w-full text-center font-bold">Prepared By</span>
 
                                 </div>
                             )) : (
                                 <div className="flex flex-col items-center gap-1 flex-1 min-w-[70px]">
-                                    <div className="h-12" />
+                                    <div className="h-12 mb-1" />
                                     <span className="border-t border-[#365780] pt-1 w-full text-center font-bold">Prepared By</span>
                                 </div>
                             );
                         })()}
                         {/* Approved By */}
                         <div className="flex flex-col items-center gap-1 flex-1 min-w-[70px]">
-                            {order.signature_config?.checked_by?.approved && order.signature_config?.checked_by?.signature_url
-                                ? <img src={resolveFileUrl(order.signature_config.checked_by.signature_url)} alt="Approved By" className="max-h-12 max-w-[90px] object-contain mb-1" />
-                                : <div className="h-12" />}
+                            <div className="h-12 flex items-end justify-center mb-1">
+                                {order.signature_config?.checked_by?.approved && order.signature_config?.checked_by?.signature_url && (
+                                    <img src={resolveFileUrl(order.signature_config.checked_by.signature_url)} alt="Approved By" className="max-h-12 max-w-[90px] object-contain" />
+                                )}
+                            </div>
                             <span className="border-t border-[#365780] pt-1 w-full text-center font-bold">Approved By</span>
 
                         </div>
                         {/* Final Approved By */}
                         <div className="flex flex-col items-center gap-1 flex-1 min-w-[70px]">
-                            {["Final Approved", "Finally Approved", "Completed"].includes(order.status) && order.signature_config?.approved_by?.approved && order.signature_config?.approved_by?.signature_url
-                                ? <img src={resolveFileUrl(order.signature_config.approved_by.signature_url)} alt="Final Approved By" className="max-h-12 max-w-[90px] object-contain mb-1" />
-                                : <div className="h-12" />}
+                            <div className="h-12 flex items-end justify-center mb-1">
+                                {["Final Approved", "Finally Approved", "Completed"].includes(order.status) && order.signature_config?.approved_by?.approved && order.signature_config?.approved_by?.signature_url && (
+                                    <img src={resolveFileUrl(order.signature_config.approved_by.signature_url)} alt="Final Approved By" className="max-h-12 max-w-[90px] object-contain" />
+                                )}
+                            </div>
                             <span className="border-t border-[#365780] pt-1 w-full text-center font-bold">Final Approved By</span>
 
                         </div>
