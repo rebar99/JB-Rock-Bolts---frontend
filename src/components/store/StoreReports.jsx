@@ -342,7 +342,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
 
     const tabs = [
         { id: "group-wise-stock", label: "Group Wise Stock Report" },
-        { id: "daily-wise-report", label: "Daily Wise Report" },
+        { id: "daily-wise-report", label: "Daily Monitoring Stock" },
         { id: "po-status", label: "View PO Status" },
         { id: "wo-status", label: "View WO Status" },
     ];

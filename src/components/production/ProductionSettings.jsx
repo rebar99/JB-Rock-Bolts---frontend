@@ -16,18 +16,26 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-export default function ProductionSettings({ forcedTab = null, hideTabs = false }) {
+const UNIT_META = {
+    coupler: { sizeLabel: "Coupler Size", defaultProductName: "Rebar Coupler", defaultCategory: "Standard Coupler" },
+    micropile: { sizeLabel: "Micropile Size", defaultProductName: "Micropile", defaultCategory: "Micropile" },
+    dcp: { sizeLabel: "DCP Size", defaultProductName: "DCP Anchor", defaultCategory: "DCP Anchor" },
+};
+
+export default function ProductionSettings({ forcedTab = null, hideTabs = false, unit = "coupler" }) {
     const qc = useQueryClient();
     const { user } = useAuth();
     const isSuperAdmin = Boolean(user?.is_super_admin);
+    const meta = UNIT_META[unit] || UNIT_META.coupler;
     const [tab, setTab] = useState(forcedTab || "sizes");
     const activeTab = forcedTab || tab;
     const [sizeOpen, setSizeOpen] = useState(false);
     const [editId, setEditId] = useState(null);
 
     const [sizeForm, setSizeForm] = useState({
-        product_name: "Rebar Coupler",
-        product_category: "Standard Coupler",
+        unit,
+        product_name: meta.defaultProductName,
+        product_category: meta.defaultCategory,
         coupler_size: "",
         required_rod_diameter: "",
         cutting_length: "",
@@ -38,7 +46,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
         is_active: true,
     });
 
-    const { data: sizes = [] } = useQuery({ queryKey: ["prod-sizes"], queryFn: () => fetchProdSizes() });
+    const { data: sizes = [] } = useQuery({ queryKey: ["prod-sizes", unit], queryFn: () => fetchProdSizes(false, unit) });
     const { data: settings = {} } = useQuery({ queryKey: ["prod-settings"], queryFn: fetchProdSettings });
 
     const saveSizeMut = useMutation({
@@ -96,8 +104,9 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                         onClick={() => {
                             setEditId(null);
                             setSizeForm({
-                                product_name: "Rebar Coupler",
-                                product_category: "Standard Coupler",
+                                unit,
+                                product_name: meta.defaultProductName,
+                                product_category: meta.defaultCategory,
                                 coupler_size: "",
                                 required_rod_diameter: "",
                                 cutting_length: "",
@@ -121,7 +130,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                         <table className="w-full text-xs">
                             <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
                                 <tr>
-                                    <th className="px-3 py-2.5 text-left">Coupler Size</th>
+                                    <th className="px-3 py-2.5 text-left">{meta.sizeLabel}</th>
                                     <th className="px-3 py-2.5 text-left">Product / Category</th>
                                     <th className="px-3 py-2.5 text-left">Rod Dia</th>
                                     <th className="px-3 py-2.5 text-left">Cutting Length</th>
@@ -148,6 +157,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                                                 onClick={() => {
                                                     setEditId(s.id);
                                                     setSizeForm({
+                                                        unit: s.unit || unit,
                                                         product_name: s.product_name,
                                                         product_category: s.product_category,
                                                         coupler_size: s.coupler_size,
@@ -286,7 +296,7 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                     <DialogHeader><DialogTitle>{editId ? "Edit Product Size" : "Add Product Size"}</DialogTitle></DialogHeader>
                     <div className="grid grid-cols-2 gap-3 text-xs">
                         <label className="space-y-1">
-                            <span className="font-semibold">Coupler Size *</span>
+                            <span className="font-semibold">{meta.sizeLabel} *</span>
                             <input value={sizeForm.coupler_size} onChange={(e) => setSizeForm((f) => ({ ...f, coupler_size: e.target.value }))} placeholder="e.g. 25 mm" className="h-9 w-full rounded-md border px-2" />
                         </label>
                         <label className="space-y-1">
@@ -295,9 +305,13 @@ export default function ProductionSettings({ forcedTab = null, hideTabs = false 
                         </label>
                         <label className="space-y-1">
                             <span className="font-semibold">Product Category</span>
-                            <select value={sizeForm.product_category} onChange={(e) => setSizeForm((f) => ({ ...f, product_category: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                {["Standard Coupler", "Non Standard Coupler"].map((c) => <option key={c} value={c}>{c}</option>)}
-                            </select>
+                            {unit === "coupler" ? (
+                                <select value={sizeForm.product_category} onChange={(e) => setSizeForm((f) => ({ ...f, product_category: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
+                                    {["Standard Coupler", "Non Standard Coupler"].map((c) => <option key={c} value={c}>{c}</option>)}
+                                </select>
+                            ) : (
+                                <input value={sizeForm.product_category} onChange={(e) => setSizeForm((f) => ({ ...f, product_category: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
+                            )}
                         </label>
                         <label className="space-y-1">
                             <span className="font-semibold">Required Rod Diameter</span>

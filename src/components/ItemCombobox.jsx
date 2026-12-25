@@ -112,7 +112,9 @@ export const ItemCombobox = ({ value, onChange, items = [], placeholder = "Selec
                         <CommandList>
                             <CommandEmpty>No item found.</CommandEmpty>
                             <CommandGroup>
-                                {items.map((item) => {
+                                {[...items]
+                                    .sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true, sensitivity: "base" }))
+                                    .map((item) => {
                                     const isSelected = value === item.name ||
                                         (value && (value.startsWith(`${item.name} `) || (displayValue && displayValue.startsWith(`${item.name} `))));
                                     return (
@@ -145,7 +147,9 @@ export const ItemCombobox = ({ value, onChange, items = [], placeholder = "Selec
                         <CommandList>
                             <CommandEmpty>No size found.</CommandEmpty>
                             <CommandGroup>
-                                {[...activeItem.sizes].sort((a, b) => compareSizes(a.size, b.size)).map((s) => {
+                                {[...activeItem.sizes]
+                                    .sort((a, b) => (a.size || "").localeCompare(b.size || "", undefined, { numeric: true, sensitivity: "base" }))
+                                    .map((s) => {
                                     const isSelected = value === s.size ||
                                         value === `${activeItem.name} ${s.size}` ||
                                         value?.trim() === `${activeItem.name} ${s.size}`.trim() ||

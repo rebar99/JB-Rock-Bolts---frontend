@@ -26,7 +26,13 @@ const Field = ({ label, children, className = "" }) => (
 const DEFAULT_LOCATION =
     "RE-Bar Couplers India Private Limited (VPO Palkwaha Tehsil, Haroli District, Una, Himachal Pradesh -177220)";
 
-const emptyLine = () => ({ description: "As Per Requirement", quantity: "", rate: "", amount: "" });
+const emptyLine = () => ({ description: "As Per Requirement", quantity: "", rate: "", amount: "", gst_rate: "" });
+
+const getInitialWoLineGst = (item, order) => {
+    if (item?.gst_rate != null && Number(item.gst_rate) > 0) return String(Number(item.gst_rate));
+    if (order?.gst_rate === 5 || order?.gst_rate === 18) return String(order.gst_rate);
+    return "";
+};
 
 export default function StoreWorkOrderForm({ orders = [], editingOrder = null, onBack, backLabel = "WO List" }) {
     const queryClient = useQueryClient();
@@ -67,6 +73,7 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                   quantity: i.quantity ?? "",
                   rate: i.rate ?? "",
                   amount: i.amount ?? "",
+                  gst_rate: getInitialWoLineGst(i, editingOrder),
               }))
             : [emptyLine()]
     );
@@ -124,8 +131,8 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
         [lines]
     );
     const gstAmount = useMemo(
-        () => Math.round(basicAmount * (Number(gstRate || 0) / 100) * 100) / 100,
-        [basicAmount, gstRate]
+        () => Math.round(lines.reduce((sum, l) => sum + ((Number(l.amount) || 0) * (Number(l.gst_rate) || 0)) / 100, 0) * 100) / 100,
+        [lines]
     );
     const freightNum = Number(freightCharges || 0) || 0;
     const totalAmount = useMemo(
@@ -152,18 +159,22 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
             toast.error("Vendor Name is required.");
             return;
         }
-        const cleanedLines = lines
-            .filter(l => l.description.trim() || Number(l.amount) > 0)
-            .map(l => ({
-                description: l.description.trim() || "As Per Requirement",
-                quantity: l.quantity === "" || l.quantity == null ? null : Number(l.quantity),
-                rate: l.rate === "" || l.rate == null ? null : Number(l.rate),
-                amount: Number(l.amount) || 0,
-            }));
-        if (!cleanedLines.length) {
+        const activeLines = lines.filter(l => l.description.trim() || Number(l.amount) > 0);
+        if (!activeLines.length) {
             toast.error("Add at least one work & rate row.");
             return;
         }
+        if (activeLines.some(l => l.gst_rate === "" || l.gst_rate === null || l.gst_rate === undefined || ![5, 18].includes(Number(l.gst_rate)))) {
+            toast.error("Please select GST (5% or 18%) for every item line.");
+            return;
+        }
+        const cleanedLines = activeLines.map(l => ({
+            description: l.description.trim() || "As Per Requirement",
+            quantity: l.quantity === "" || l.quantity == null ? null : Number(l.quantity),
+            rate: l.rate === "" || l.rate == null ? null : Number(l.rate),
+            amount: Number(l.amount) || 0,
+            gst_rate: Number(l.gst_rate) || 0,
+        }));
         saveMutation.mutate({
             order_number: orderNumber.trim() || null,
             title: title.trim() || "HYDRA WORK ORDER",
@@ -445,7 +456,16 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                 size="sm"
                                 variant="secondary"
                                 className="h-6 px-2 text-xs"
-                                onClick={() => setLines(prev => [...prev, emptyLine()])}
+                                onClick={() => {
+                                    const missingGst = lines.some(
+                                        l => l.gst_rate === "" || l.gst_rate === null || l.gst_rate === undefined
+                                    );
+                                    if (missingGst) {
+                                        toast.error("Please select GST first before adding a new item line.");
+                                        return;
+                                    }
+                                    setLines(prev => [...prev, emptyLine()]);
+                                }}
                             >
                                 <Plus className="mr-1 h-3 w-3" /> Add Row
                             </Button>
@@ -459,12 +479,18 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                         <th className="p-2 text-left">Description</th>
                                         <th className="w-24 p-2 text-center">Qty.</th>
                                         <th className="w-28 p-2 text-right">Rate (₹)</th>
-                                        <th className="w-36 p-2 text-right">Amount (₹)</th>
+                                        <th className="w-36 p-2 text-right">Basic Amount (₹)</th>
+                                        <th className="w-32 p-2 text-center">GST</th>
+                                        <th className="w-36 p-2 text-right">Total Amount (₹)</th>
                                         <th className="w-10 p-2" />
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
-                                    {lines.map((line, idx) => (
+                                    {lines.map((line, idx) => {
+                                        const basic = Number(line.amount) || 0;
+                                        const gstPct = Number(line.gst_rate) || 0;
+                                        const lineTotal = basic + (basic * gstPct) / 100;
+                                        return (
                                         <tr key={idx}>
                                             <td className="p-2 text-center text-slate-500">{idx + 1}</td>
                                             <td className="p-2">
@@ -507,19 +533,38 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                                     className="h-9 w-full rounded border px-2 text-right text-sm font-semibold"
                                                 />
                                             </td>
+                                            <td className="p-2">
+                                                <select
+                                                    value={line.gst_rate ?? ""}
+                                                    onChange={e => updateLine(idx, "gst_rate", e.target.value)}
+                                                    className="h-9 w-full rounded border bg-white px-2 text-sm font-medium"
+                                                >
+                                                    <option value="">Select GST</option>
+                                                    <option value="5">5%</option>
+                                                    <option value="18">18%</option>
+                                                </select>
+                                            </td>
+                                            <td className="p-2 text-right font-semibold text-slate-900">
+                                                ₹{formatNumber(lineTotal)}
+                                            </td>
                                             <td className="p-2 text-center">
-                                                {lines.length > 1 && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setLines(prev => prev.filter((_, i) => i !== idx))}
-                                                        className="text-rose-500 hover:text-rose-700"
-                                                    >
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </button>
-                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setLines(prev =>
+                                                            prev.length > 1 ? prev.filter((_, i) => i !== idx) : [emptyLine()]
+                                                        )
+                                                    }
+                                                    className="text-rose-500 hover:text-rose-700"
+                                                    aria-label="Remove item"
+                                                    title={lines.length > 1 ? "Delete row" : "Clear row"}
+                                                >
+                                                    <Trash2 className="h-4 w-4" />
+                                                </button>
                                             </td>
                                         </tr>
-                                    ))}
+                                        );
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -529,24 +574,10 @@ export default function StoreWorkOrderForm({ orders = [], editingOrder = null, o
                                 <span className="font-semibold text-slate-600">Basic Amount:</span>
                                 <span className="font-bold">₹{formatNumber(basicAmount)}</span>
                             </div>
-                            <div className="flex w-full max-w-xs items-center justify-between gap-3">
-                                <span className="font-semibold text-slate-600">GST (%):</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    max="100"
-                                    step="0.01"
-                                    value={gstRate}
-                                    onChange={e => setGstRate(e.target.value)}
-                                    className="h-8 w-24 rounded border px-2 text-right text-sm"
-                                />
+                            <div className="flex w-full max-w-xs justify-between text-slate-600">
+                                <span>GST Amount:</span>
+                                <span>₹{formatNumber(gstAmount)}</span>
                             </div>
-                            {Number(gstRate) > 0 && (
-                                <div className="flex w-full max-w-xs justify-between text-slate-600">
-                                    <span>GST Amount:</span>
-                                    <span>₹{formatNumber(gstAmount)}</span>
-                                </div>
-                            )}
                             <div className="flex w-full max-w-xs items-center justify-between gap-3">
                                 <span className="font-semibold text-slate-600">Freight Charges (₹):</span>
                                 <input

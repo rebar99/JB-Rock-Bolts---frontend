@@ -246,7 +246,7 @@ export default function ProductionEntry() {
     const operatorNames = useMemo(() => settings.operator_names || [], [settings.operator_names]);
 
     const saveOperatorsMut = useMutation({
-        mutationFn: saveProdOperatorNames,
+        mutationFn: (names) => saveProdOperatorNames(names, "coupler"),
         onSuccess: () => {
             toast.success("Operator list updated.");
             qc.invalidateQueries({ queryKey: ["prod-settings"] });
@@ -1093,9 +1093,9 @@ export default function ProductionEntry() {
             <Dialog open={manageSizesOpen} onOpenChange={setManageSizesOpen}>
                 <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Manage Product Sizes &amp; Specs</DialogTitle>
+                        <DialogTitle>Manage Coupler Sizes &amp; Specs</DialogTitle>
                     </DialogHeader>
-                    <ProductionSettings forcedTab="sizes" hideTabs />
+                    <ProductionSettings forcedTab="sizes" hideTabs unit="coupler" />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setManageSizesOpen(false)}>Close</Button>
                     </DialogFooter>
@@ -1106,7 +1106,7 @@ export default function ProductionEntry() {
             <Dialog open={operatorModalOpen} onOpenChange={setOperatorModalOpen}>
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Manage Operator Names</DialogTitle>
+                        <DialogTitle>Manage Coupler Operator Names</DialogTitle>
                     </DialogHeader>
                     <form
                         onSubmit={(e) => {

@@ -115,10 +115,10 @@ export default function DCPEntry() {
     const { data: settings = {} } = useQuery({ queryKey: ["dcp-settings"], queryFn: fetchDCPSettings });
     const { data: rawIssues = [] } = useQuery({ queryKey: ["dcp-raw-issues"], queryFn: fetchDCPRawMaterialIssues });
     const { data: prodSettings = {} } = useQuery({ queryKey: ["prod-settings"], queryFn: fetchProdSettings });
-    const operatorNames = useMemo(() => prodSettings.operator_names || [], [prodSettings.operator_names]);
+    const operatorNames = useMemo(() => prodSettings.operator_names_dcp || [], [prodSettings.operator_names_dcp]);
 
     const saveOperatorsMut = useMutation({
-        mutationFn: saveProdOperatorNames,
+        mutationFn: (names) => saveProdOperatorNames(names, "dcp"),
         onSuccess: () => {
             toast.success("Operator list updated.");
             qc.invalidateQueries({ queryKey: ["prod-settings"] });
@@ -914,9 +914,9 @@ export default function DCPEntry() {
             <Dialog open={manageSizesOpen} onOpenChange={setManageSizesOpen}>
                 <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Manage Product Sizes &amp; Specs</DialogTitle>
+                        <DialogTitle>Manage DCP Sizes &amp; Specs</DialogTitle>
                     </DialogHeader>
-                    <ProductionSettings forcedTab="sizes" hideTabs />
+                    <ProductionSettings forcedTab="sizes" hideTabs unit="dcp" />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setManageSizesOpen(false)}>Close</Button>
                     </DialogFooter>
@@ -927,7 +927,7 @@ export default function DCPEntry() {
             <Dialog open={operatorModalOpen} onOpenChange={setOperatorModalOpen}>
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Manage Operator Names</DialogTitle>
+                        <DialogTitle>Manage DCP Operator Names</DialogTitle>
                     </DialogHeader>
                     <form
                         onSubmit={(e) => {

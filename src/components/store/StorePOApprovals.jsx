@@ -43,7 +43,8 @@ export default function StorePOApprovals() {
 
     const allPendingOrders = useMemo(() => {
         return allStoreOrders.filter(o =>
-            !["Approved", "Final Approved", "Finally Approved", "Completed"].includes(o.status) &&
+            !o.short_closed &&
+            !["Approved", "Final Approved", "Finally Approved", "Completed", "Short Closed"].includes(o.status) &&
             !(o.status || "").startsWith("Rejected")
         );
     }, [allStoreOrders]);
@@ -53,11 +54,8 @@ export default function StorePOApprovals() {
         queryFn: () => fetchItemMasterList("STORE"),
     });
 
-    const [tabOverride, setTabOverride] = useState(null);
-    // If user has orders directly waiting for them, default to "my", otherwise default to "all"
-    const currentTab = tabOverride ?? (myOrders.length > 0 ? "my" : "all");
-    const displayedOrders = currentTab === "my" ? myOrders : allPendingOrders;
-    const isLoading = currentTab === "my" ? isLoadingMy : isLoadingAll;
+    const displayedOrders = allPendingOrders;
+    const isLoading = isLoadingAll;
 
     const [selected, setSelected] = useState(null);
     const [reason, setReason] = useState("");
@@ -75,10 +73,8 @@ export default function StorePOApprovals() {
             const found = displayedOrders.find(o => o.id === location.state.poId);
             if (found) setSelected(found);
             setInitialStateHandled(true);
-        } else if (displayedOrders.length === 1 && !selected && !initialStateHandled) {
-            setSelected(displayedOrders[0]);
         }
-    }, [location.state, displayedOrders, justActioned, initialStateHandled, selected]);
+    }, [location.state, displayedOrders, justActioned, initialStateHandled]);
 
     const action = useMutation({
         mutationFn: ({ id, action, rejection_reason, remarks }) => actOnPOApproval(id, { action, rejection_reason, remarks }),
@@ -126,6 +122,7 @@ export default function StorePOApprovals() {
 
     const isActionableByMe = (order) => {
         if (!order) return false;
+        if (order.short_closed || order.status === "Short Closed") return false;
         return myOrders.some(m => m.id === order.id);
     };
 
@@ -156,46 +153,13 @@ export default function StorePOApprovals() {
                 )}
             </div>
 
-            {/* Tabs */}
-            <div className="mt-6 flex items-center gap-2 border-b border-border">
-                <button
-                    type="button"
-                    onClick={() => setTabOverride("all")}
-                    className={cn(
-                        "pb-3 px-4 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2",
-                        currentTab === "all"
-                            ? "border-amber-600 text-amber-800 font-bold"
-                            : "border-transparent text-slate-500 hover:text-slate-800"
-                    )}
-                >
-                    <span>All Pending POs</span>
-                    <span className="rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-xs font-bold">
-                        {allPendingOrders.length}
-                    </span>
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setTabOverride("my")}
-                    className={cn(
-                        "pb-3 px-4 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2",
-                        currentTab === "my"
-                            ? "border-amber-600 text-amber-800 font-bold"
-                            : "border-transparent text-slate-500 hover:text-slate-800"
-                    )}
-                >
-                    <span>Waiting for My Approval</span>
-                    <span className="rounded-full bg-slate-100 text-slate-700 px-2 py-0.5 text-xs font-bold">
-                        {myOrders.length}
-                    </span>
-                </button>
-            </div>
-
-            <section className="mt-5 overflow-hidden rounded-xl border bg-white shadow-card">
+            <section className="mt-6 overflow-hidden rounded-xl border bg-white shadow-card">
                 <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-14rem)]">
                     <table className="w-full text-sm">
                         <thead className="sticky top-0 z-20 bg-slate-50 text-left border-b border-border shadow-[0_1px_0_0_hsl(var(--border))]">
                             <tr>
                                 <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">PO #</th>
+                                <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700 text-center">Company</th>
                                 <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">Vendor</th>
                                 <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700 text-right">Amount</th>
                                 <th className="sticky top-0 z-20 bg-slate-50 p-4 font-semibold text-slate-700">Requested by</th>
@@ -207,16 +171,28 @@ export default function StorePOApprovals() {
                         <tbody>
                             {isLoading ? (
                                 <tr>
-                                    <td colSpan="7" className="p-10 text-center text-muted-foreground">
+                                    <td colSpan="8" className="p-10 text-center text-muted-foreground">
                                         Loading pending approvals…
                                     </td>
                                 </tr>
                             ) : displayedOrders.map(order => {
                                 const awaiting = pendingApproversFor(order);
                                 const canApprove = isActionableByMe(order);
+                                const isJbec = (order.company || "").toLowerCase().includes("jbec");
                                 return (
                                     <tr key={order.id} className="border-t hover:bg-slate-50/80 transition-colors">
                                         <td className="p-4 font-bold text-primary">{order.order_number}</td>
+                                        <td className="p-4 text-center">
+                                            {isJbec ? (
+                                                <span className="inline-block rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10.5px] px-2.5 py-0.5 whitespace-nowrap">
+                                                    JBEC
+                                                </span>
+                                            ) : (
+                                                <span className="inline-block rounded-full bg-rose-100 text-rose-800 font-bold text-[10.5px] px-2.5 py-0.5 whitespace-nowrap">
+                                                    Re-Bar
+                                                </span>
+                                            )}
+                                        </td>
                                         <td className="p-4 font-medium text-slate-900">{order.supplier}</td>
                                         <td className="p-4 font-bold text-slate-900 text-right">{money(order.grand_total)}</td>
                                         <td className="p-4 text-slate-600 cursor-help" title={order.created_by || "—"}>{order.created_by ? formatShortName(order.created_by) : "—"}</td>
@@ -231,7 +207,14 @@ export default function StorePOApprovals() {
                                             )}
                                         </td>
                                         <td className="p-4 text-center">
-                                            <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                                            <span
+                                                className={cn(
+                                                    "inline-block rounded-full px-2.5 py-0.5 text-xs font-bold",
+                                                    order.short_closed || order.status === "Short Closed"
+                                                        ? "bg-rose-100 text-rose-800"
+                                                        : "bg-amber-100 text-amber-800"
+                                                )}
+                                            >
                                                 {order.status}
                                             </span>
                                         </td>
@@ -266,15 +249,13 @@ export default function StorePOApprovals() {
                             })}
                             {!isLoading && !displayedOrders.length && (
                                 <tr>
-                                    <td colSpan="7" className="p-12 text-center text-muted-foreground">
+                                    <td colSpan="8" className="p-12 text-center text-muted-foreground">
                                         <FileCheck className="mx-auto h-8 w-8 text-emerald-500 mb-2 opacity-80" />
                                         <p className="font-semibold text-slate-800">
-                                            {currentTab === "my" ? "No POs waiting for your approval" : "No pending purchase orders"}
+                                            No pending purchase orders
                                         </p>
                                         <p className="text-xs text-muted-foreground mt-1">
-                                            {currentTab === "my"
-                                                ? "You have actioned all purchase orders assigned to you."
-                                                : "All purchase orders have been approved or completed."}
+                                            All purchase orders have been approved or completed.
                                         </p>
                                     </td>
                                 </tr>
@@ -412,6 +393,28 @@ export default function StorePOApprovals() {
                                             <CheckCircle2 className="h-4 w-4" /> Approve PO
                                         </Button>
                                     </div>
+                                </div>
+                            ) : selected.short_closed || selected.status === "Short Closed" ? (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-950 flex flex-wrap items-center justify-between gap-3">
+                                    <div>
+                                        <p className="font-bold flex items-center gap-1.5">
+                                            <XCircle className="h-4 w-4 text-rose-600" />
+                                            Short Closed
+                                        </p>
+                                        <p className="text-xs text-rose-800 mt-0.5">
+                                            {selected.short_closed_by ? `By: ${selected.short_closed_by}` : ""}
+                                            {selected.short_closed_by && selected.short_closed_at ? " · " : ""}
+                                            {selected.short_closed_at ? formatDate(selected.short_closed_at) : ""}
+                                        </p>
+                                        {selected.short_closed_reason && (
+                                            <p className="text-xs text-rose-900 mt-1">
+                                                <span className="font-semibold">Reason:</span> {selected.short_closed_reason}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <Button variant="outline" size="sm" onClick={() => setSelected(null)}>
+                                        Close
+                                    </Button>
                                 </div>
                             ) : (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950 flex flex-wrap items-center justify-between gap-3">

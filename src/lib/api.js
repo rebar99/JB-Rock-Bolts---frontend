@@ -1183,7 +1183,7 @@ export const updateProdUserPermissions = (userId, body) => put(`/api/production/
 
 export const fetchProdSettings = () => get("/api/production/settings");
 export const updateProdSettings = (body) => put("/api/production/settings", body);
-export const saveProdOperatorNames = (operator_names) => put("/api/production/operator-names", { operator_names });
+export const saveProdOperatorNames = (operator_names, unit = "coupler") => put("/api/production/operator-names", { operator_names, unit });
 export const renameMachineCategory = (body) => put("/api/production/machine-categories/rename", body);
 export const deleteMachineCategory = (name) => del(`/api/production/machine-categories?name=${encodeURIComponent(name)}`);
 
@@ -1193,7 +1193,7 @@ export const fetchProdDashboard = (params) => {
     return get("/api/production/dashboard", params);
 };
 
-export const fetchProdSizes = (activeOnly = false) => get("/api/production/sizes", activeOnly ? { active_only: true } : {});
+export const fetchProdSizes = (activeOnly = false, unit = "coupler") => get("/api/production/sizes", { ...(activeOnly ? { active_only: true } : {}), unit });
 export const createProdSize = (body) => post("/api/production/sizes", body);
 export const updateProdSize = (id, body) => put(`/api/production/sizes/${id}`, body);
 

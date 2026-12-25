@@ -11,7 +11,13 @@ import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
 import { getItemOnlyName, amountInWords } from "@/components/store/PurchaseOrderSheet";
 
 
-const emptyLine = () => ({ item_description: "", quantity: 1, uom: "Nos", unit_rate: 0 });
+const emptyLine = () => ({ item_description: "", quantity: 1, uom: "Nos", unit_rate: 0, gst_rate: "" });
+
+const getInitialLineGst = (item, order) => {
+    if (item?.gst_rate != null && Number(item.gst_rate) > 0) return String(Number(item.gst_rate));
+    if (order?.gst_rate === 5 || order?.gst_rate === 18) return String(order.gst_rate);
+    return "";
+};
 
 const PAYMENT_TERM_PRESETS = [
     { label: "15 Days", value: "15 Days After Delivery" },
@@ -161,7 +167,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 // them as Pending Approval so the status selector never appears blank.
                 status: editingOrder.status === "Draft" ? "Pending Approval" : editingOrder.status,
                 po_date: editingOrder.po_date || new Date().toISOString().slice(0, 10),
-                items: (editingOrder.items || []).map(item => ({ item_description: item.item_description, quantity: item.quantity, uom: item.uom, unit_rate: item.unit_rate })),
+                items: (editingOrder.items || []).map(item => ({ item_description: item.item_description, quantity: item.quantity, uom: item.uom, unit_rate: item.unit_rate, gst_rate: getInitialLineGst(item, editingOrder) })),
             };
         }
         if (initialItem) {
@@ -195,7 +201,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 payment_terms: "",
                 quantity_variance: "As per actual",
                 notes: `Re-order for ${initialItem.name}${initialItem.stock_item ? ` - ${initialItem.stock_item}` : ""}`,
-                items: [{ item_description: desc, quantity: "", uom: uom, unit_rate: "" }],
+                items: [{ item_description: desc, quantity: "", uom: uom, unit_rate: "", gst_rate: "" }],
                 status: "Pending Approval",
             };
         }
@@ -274,12 +280,16 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
     };
     const totals = useMemo(() => {
         const subtotal = form.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_rate) || 0), 0);
-        const gstAmount = subtotal * (Number(form.gst_rate) || 0) / 100;
+        const gstAmount = form.items.reduce((sum, item) => {
+            const basic = (Number(item.quantity) || 0) * (Number(item.unit_rate) || 0);
+            return sum + (basic * (Number(item.gst_rate) || 0)) / 100;
+        }, 0);
+        const itemsTotal = subtotal + gstAmount;
         const freightCharges = Number(form.freight_charges) || 0;
-        const freightGst = form.freight_gst_type === "Without GST" ? 0 : freightCharges * (Number(form.gst_rate) || 0) / 100;
+        const freightGst = form.freight_gst_type === "Without GST" ? 0 : freightCharges * 18 / 100;
         // round_off is display-only / informational — it does NOT affect the grand total
-        return { subtotal, gstAmount, freightCharges, freightGst, grandTotal: subtotal + gstAmount + freightCharges + freightGst };
-    }, [form.items, form.gst_rate, form.freight_charges, form.freight_gst_type]);
+        return { subtotal, gstAmount, itemsTotal, freightCharges, freightGst, grandTotal: itemsTotal + freightCharges + freightGst };
+    }, [form.items, form.freight_charges, form.freight_gst_type]);
     const change = (key, value) => setForm(current => ({ ...current, [key]: value }));
 
     // Track if form has changed from original (only for edit mode)
@@ -288,7 +298,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
         po_type: editingOrder.po_type || "Regular Vendor PO",
         status: editingOrder.status === "Draft" ? "Pending Approval" : editingOrder.status,
         po_date: editingOrder.po_date || new Date().toISOString().slice(0, 10),
-        items: (editingOrder.items || []).map(item => ({ item_description: item.item_description, quantity: item.quantity, uom: item.uom, unit_rate: item.unit_rate })),
+        items: (editingOrder.items || []).map(item => ({ item_description: item.item_description, quantity: item.quantity, uom: item.uom, unit_rate: item.unit_rate, gst_rate: getInitialLineGst(item, editingOrder) })),
     }) : null, [editingOrder]);
     const isDirty = !editingOrder || JSON.stringify(form) !== initialFormRef;
 
@@ -567,7 +577,8 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
         if (!form.order_number?.trim()) return toast.error("PO Number is required.");
         if (editingOrder && !isDirty) return toast.info("No changes made. Please update something before saving.");
         if (form.items.some(item => !item.item_description.trim() || Number(item.quantity) <= 0)) return toast.error("Enter an item description and quantity for every line.");
-        save.mutate({ ...form, order_number: form.order_number.trim(), gst_rate: Number(form.gst_rate), round_off: Number(form.round_off), freight_charges: Number(form.freight_charges) || 0, items: form.items.map(item => ({ ...item, quantity: Number(item.quantity), unit_rate: Number(item.unit_rate) })) });
+        if (form.items.some(item => item.gst_rate === "" || item.gst_rate === null || item.gst_rate === undefined || ![5, 18].includes(Number(item.gst_rate)))) return toast.error("Please select GST (5% or 18%) for every item line.");
+        save.mutate({ ...form, order_number: form.order_number.trim(), gst_rate: Number(form.gst_rate) || 0, round_off: Number(form.round_off), freight_charges: Number(form.freight_charges) || 0, items: form.items.map(item => ({ ...item, quantity: Number(item.quantity), unit_rate: Number(item.unit_rate), gst_rate: Number(item.gst_rate) || 0 })) });
     };
     const money = value => `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const formatNumber = value => Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -625,10 +636,10 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
             <div className="po-print-title"><span>Vendor Code: {form.vendor_code || "—"}</span><strong>PURCHASE ORDER</strong></div>
             <div className="po-print-meta"><div><p><b>Vendor:</b> {form.supplier || "—"}</p><p className="preline">{form.vendor_address || "Vendor address not provided"}</p><p><b>Kind Att:</b> {form.vendor_contact || "—"}</p><p><b>GST No.:</b> {form.vendor_gst || "—"}</p></div><div><p><b>PO No:</b> {form.order_number}</p><p><b>Dated:</b> {form.po_date ? new Date(`${form.po_date}T00:00:00`).toLocaleDateString("en-IN") : "—"}</p><p><b>Reference:</b> {form.reference || "—"}</p><p><b>Status:</b> {form.status}</p></div></div>
             <p className="po-print-intro">Please supply the following goods subject to the terms and conditions mentioned herein.</p>
-            <table className="po-print-table"><thead><tr><th>Sr. No.</th><th>Item Description</th><th>Quantity</th><th>UoM</th><th>Unit Rate (INR)</th><th>Amount (INR)</th></tr></thead><tbody>{form.items.map((line, index) => <tr key={index}><td>{index + 1}</td><td>{getItemOnlyName(line.item_description, itemMasterList) || "—"}</td><td>{formatNumber(line.quantity)}</td><td>{line.uom || "—"}</td><td>{money(Number(line.unit_rate) || 0)}</td><td>{money((Number(line.quantity) || 0) * (Number(line.unit_rate) || 0))}</td></tr>)}</tbody></table>
-            <div className="po-print-totals"><p><span>Total</span><b>{money(totals.subtotal)}</b></p><p><span>IGST ({form.gst_rate}%)</span><b>{money(totals.gstAmount)}</b></p>{totals.freightCharges > 0 && <p><span>Freight Charges</span><b>{money(totals.freightCharges)}</b></p>}{totals.freightCharges > 0 && <p><span>GST on Freight ({form.freight_gst_type === "Without GST" ? "Without GST" : `${form.gst_rate}%`})</span><b>{money(totals.freightGst)}</b></p>}<p><span>Rounded off</span><b>{money(Number(form.round_off) || 0)}</b></p><p className="grand"><span>Total Amount Including Taxes</span><b>{money(totals.grandTotal)}</b></p></div>
+            <table className="po-print-table"><thead><tr><th>Sr. No.</th><th>Item Description</th><th>Quantity</th><th>UoM</th><th>Unit Rate (INR)</th><th>Basic Amount (INR)</th><th>GST</th><th>Total Amount (INR)</th></tr></thead><tbody>{form.items.map((line, index) => { const basic = (Number(line.quantity) || 0) * (Number(line.unit_rate) || 0); const gstPct = Number(line.gst_rate) || 0; const lineTotal = basic + (basic * gstPct) / 100; return <tr key={index}><td>{index + 1}</td><td>{getItemOnlyName(line.item_description, itemMasterList) || "—"}</td><td>{formatNumber(line.quantity)}</td><td>{line.uom || "—"}</td><td>{money(Number(line.unit_rate) || 0)}</td><td>{money(basic)}</td><td>{gstPct ? `${gstPct}%` : "—"}</td><td>{money(lineTotal)}</td></tr>; })}</tbody></table>
+            <div className="po-print-totals"><p><span>Total</span><b>{money(totals.itemsTotal)}</b></p>{totals.freightCharges > 0 && <p><span>Freight Charges</span><b>{money(totals.freightCharges)}</b></p>}{totals.freightCharges > 0 && <p><span>GST on Freight ({form.freight_gst_type === "Without GST" ? "Without GST" : "18%"})</span><b>{money(totals.freightGst)}</b></p>}<p><span>Rounded off</span><b>{money(Number(form.round_off) || 0)}</b></p><p className="grand"><span>Total Amount Including Taxes</span><b>{money(totals.grandTotal)}</b></p></div>
             <section className="po-print-terms"><h3>Terms and Conditions</h3><p><b>Price:</b> {form.price_basis || "—"}</p><p><b>Packing &amp; Forwarding:</b> {form.packing_terms || "—"}</p><p><b>Freight &amp; Transportation:</b> {form.freight_terms || "—"}</p><p><b>Insurance:</b> {form.insurance_terms || "—"}</p><p><b>Delivery:</b> {form.delivery_terms || "—"}</p><p><b>Inspection:</b> {form.inspection_terms || "—"}</p><p><b>Guarantee / Warranty:</b> {form.warranty_terms || "—"}</p><p><b>Payment Terms:</b> {form.payment_terms || "—"}</p>{form.notes && <p><b>Notes:</b> {form.notes}</p>}</section>
-            <div className="po-print-signatures"><span>Prepared By</span><span>Approved By</span><span>Final Approved By</span><span>For {companyTitle}</span></div>
+            <div className="po-print-signatures"><span>Prepared By</span><span>Checked By</span><span>Approved By</span><span>For {companyTitle}</span></div>
         </div>
         <style>{`.local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(4), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(5), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(6), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(2) > label:nth-child(7), .local-vendor-po > section:nth-of-type(2) > div:nth-of-type(3), .local-vendor-po > section:nth-of-type(4) { display: none; }`}</style>
         <form onSubmit={submit} className={`po-edit-form mt-6 space-y-6 ${isLocalVendor ? "local-vendor-po" : ""}`}>
@@ -740,7 +751,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
                     <div>
                         <h2 className="font-bold">Items</h2>
-                        <p className="text-xs text-muted-foreground">Item Description, Quantity, UoM, Unit Rate and Amount</p>
+                        <p className="text-xs text-muted-foreground">Item Description, Quantity, UoM, Unit Rate, Basic Amount, GST and Total Amount</p>
                     </div>
                     {admin && (
                         <div className="flex flex-wrap items-center gap-2">
@@ -750,7 +761,20 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                             <Button type="button" size="sm" variant="outline" onClick={() => setManageUomOpen(true)}>
                                 <Settings className="mr-1 h-3.5 w-3.5" />Manage UOM
                             </Button>
-                            <Button type="button" size="sm" onClick={() => setForm(current => ({ ...current, items: [...current.items, emptyLine()] }))}>
+                            <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => {
+                                    const missingGst = form.items.some(
+                                        item => item.gst_rate === "" || item.gst_rate === null || item.gst_rate === undefined
+                                    );
+                                    if (missingGst) {
+                                        toast.error("Please select GST first before adding a new item line.");
+                                        return;
+                                    }
+                                    setForm(current => ({ ...current, items: [...current.items, emptyLine()] }));
+                                }}
+                            >
                                 <Plus className="mr-2 h-4 w-4" />Add item line
                             </Button>
                         </div>
@@ -758,21 +782,23 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 </div>
 
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[850px] text-sm">
+                    <table data-store-no-enhance="true" className="w-full min-w-[1050px] text-sm">
                         <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                                 <th className="w-14 px-4 py-3 text-center">S.No.</th>
-                                <th className="min-w-[280px] px-4 py-3">Item Description</th>
-                                <th className="w-28 px-4 py-3">Quantity</th>
+                                <th className="min-w-[260px] px-4 py-3">Item Description</th>
+                                <th className="w-24 px-4 py-3">Quantity</th>
                                 <th className="w-28 px-4 py-3">UoM</th>
                                 {!isFinalApproved && (
                                     <th className="w-36 px-4 py-3 text-right text-red-600 font-bold whitespace-nowrap">
                                         Last PO Price (INR)
                                     </th>
                                 )}
-                                <th className="w-36 px-4 py-3 text-right">Unit Rate (INR)</th>
-                                <th className="w-36 px-4 py-3 text-right">Amount (INR)</th>
-                                <th className="w-12 px-2 py-3" />
+                                <th className="w-32 px-4 py-3 text-right">Unit Rate (INR)</th>
+                                <th className="w-36 px-4 py-3 text-right">Basic Amount (INR)</th>
+                                <th className="w-32 px-4 py-3 text-center">GST</th>
+                                <th className="w-36 px-4 py-3 text-right">Total Amount (INR)</th>
+                                <th className="w-12 px-2 py-3 text-center" />
                             </tr>
                         </thead>
                         <tbody>
@@ -782,6 +808,9 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                                 const displayLastPrice = lastPrice != null
                                     ? lastPrice
                                     : (initialItem && index === 0 && Number(initialItem.rate) > 0 ? Number(initialItem.rate) : null);
+                                const basicAmount = (Number(line.quantity) || 0) * (Number(line.unit_rate) || 0);
+                                const lineGstPct = Number(line.gst_rate) || 0;
+                                const lineTotalAmount = basicAmount + (basicAmount * lineGstPct) / 100;
                                 return (
                                     <tr key={index} className="border-t">
                                         <td className="px-4 py-3 text-center text-slate-500">{index + 1}</td>
@@ -847,16 +876,40 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                                             />
                                         </td>
                                         <td className="px-4 py-3 text-right font-medium">
-                                            {money((Number(line.quantity) || 0) * (Number(line.unit_rate) || 0))}
+                                            {money(basicAmount)}
                                         </td>
-                                        <td className="px-2 py-2">
-                                            {admin && form.items.length > 1 && (
+                                        <td className="px-4 py-2">
+                                            <select
+                                                disabled={!admin}
+                                                value={line.gst_rate ?? ""}
+                                                onChange={e => changeLine(index, "gst_rate", e.target.value)}
+                                                className="h-9 w-full rounded border border-slate-200 bg-white px-2 text-sm font-medium"
+                                            >
+                                                <option value="">Select GST</option>
+                                                <option value="5">5%</option>
+                                                <option value="18">18%</option>
+                                            </select>
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                                            {money(lineTotalAmount)}
+                                        </td>
+                                        <td className="px-2 py-2 text-center">
+                                            {admin && (
                                                 <Button
                                                     type="button"
                                                     variant="ghost"
                                                     size="icon"
-                                                    onClick={() => setForm(current => ({ ...current, items: current.items.filter((_, i) => i !== index) }))}
+                                                    onClick={() =>
+                                                        setForm(current => ({
+                                                            ...current,
+                                                            items:
+                                                                current.items.length > 1
+                                                                    ? current.items.filter((_, i) => i !== index)
+                                                                    : [emptyLine()],
+                                                        }))
+                                                    }
                                                     aria-label="Remove item"
+                                                    title={form.items.length > 1 ? "Delete item line" : "Clear item line"}
                                                 >
                                                     <Trash2 className="h-4 w-4 text-rose-600" />
                                                 </Button>
@@ -872,21 +925,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 <div className="ml-auto grid w-full max-w-md gap-2 border-t bg-slate-50 p-5 text-sm">
                     <div className="flex justify-between">
                         <span>Total</span>
-                        <span className="font-medium">{money(totals.subtotal)}</span>
-                    </div>
-                    <div className="grid grid-cols-[1fr_100px_130px] items-center gap-3">
-                        <span>IGST</span>
-                        <input
-                            disabled={!admin}
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.01"
-                            value={form.gst_rate}
-                            onChange={e => change("gst_rate", e.target.value)}
-                            className="h-9 rounded border bg-white px-2 text-right"
-                        />
-                        <span className="text-right font-medium">{money(totals.gstAmount)}</span>
+                        <span className="font-medium">{money(totals.itemsTotal)}</span>
                     </div>
                     <div className="grid grid-cols-[1fr_100px_110px_100px] items-center gap-3">
                         <span>Freight Charges</span>
@@ -913,7 +952,7 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                         <span className="text-right font-medium">{money(totals.freightCharges)}</span>
                     </div>
                     <div className="flex justify-between">
-                        <span>GST on Freight ({form.freight_gst_type === "Without GST" ? "Without GST" : `${form.gst_rate}%`})</span>
+                        <span>GST on Freight ({form.freight_gst_type === "Without GST" ? "Without GST" : "18%"})</span>
                         <span className="font-medium">{money(totals.freightGst)}</span>
                     </div>
                     <div className="grid grid-cols-[1fr_130px] items-center gap-3">

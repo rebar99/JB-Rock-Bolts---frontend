@@ -1322,19 +1322,16 @@ export default function StoreItems({ inventory = [], admin = false, initialStock
                         <td className="px-3 py-4 text-center font-bold text-emerald-700">{qty(group.availableQuantity)}{group.uom && <span className="ml-1 text-xs font-normal text-emerald-600">{group.uom}</span>}</td>
                         <td className="px-3 py-4 text-center font-bold text-slate-900">{money(group.totalAmount)}</td>
                         <td className="px-3 py-4 text-center">
-                            <div className="flex flex-col items-center gap-1">
-                                <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${group.status === "In Stock" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : group.status === "Low Stock" ? "bg-amber-50 text-amber-700 border border-amber-200" : "bg-rose-50 text-rose-700 border border-rose-200"}`}>{group.status}</span>
-                                <div className="flex flex-wrap items-center justify-center gap-1 text-[9.5px] font-medium leading-tight">
-                                    <span className="whitespace-nowrap rounded border border-emerald-200/80 bg-emerald-50 px-1 py-0.5 text-emerald-700">
-                                        In Stock: {group.inStockCount}
-                                    </span>
-                                    <span className="whitespace-nowrap rounded border border-amber-200/80 bg-amber-50 px-1 py-0.5 text-amber-700">
-                                        Low Stock: {group.lowStockCount}
-                                    </span>
-                                    <span className="whitespace-nowrap rounded border border-rose-200/80 bg-rose-50 px-1 py-0.5 text-rose-700">
-                                        Out of Stock: {group.outOfStockCount}
-                                    </span>
-                                </div>
+                            <div className="flex flex-wrap items-center justify-center gap-1.5 text-xs font-semibold leading-tight">
+                                <span className="whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">
+                                    In Stock: {group.inStockCount}
+                                </span>
+                                <span className="whitespace-nowrap rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-amber-700">
+                                    Low Stock: {group.lowStockCount}
+                                </span>
+                                <span className="whitespace-nowrap rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700">
+                                    Out of Stock: {group.outOfStockCount}
+                                </span>
                             </div>
                         </td>
                         <td className="px-3 py-3 text-center" onClick={e => e.stopPropagation()}>

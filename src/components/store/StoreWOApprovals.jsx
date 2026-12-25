@@ -44,14 +44,24 @@ export default function StoreWOApprovals() {
     const allPendingOrders = useMemo(() => {
         return allWorkOrders.filter(
             o =>
-                !["Approved", "Final Approved", "Finally Approved", "Completed"].includes(o.status) &&
+                !o.short_closed &&
+                !["Approved", "Final Approved", "Finally Approved", "Completed", "Short Closed"].includes(o.status) &&
                 !(o.status || "").startsWith("Rejected")
         );
     }, [allWorkOrders]);
 
+    const shortClosedOrders = useMemo(() => {
+        return allWorkOrders.filter(o => o.short_closed || o.status === "Short Closed");
+    }, [allWorkOrders]);
+
     const [tabOverride, setTabOverride] = useState(null);
     const currentTab = tabOverride ?? (myOrders.length > 0 ? "my" : "all");
-    const displayedOrders = currentTab === "my" ? myOrders : allPendingOrders;
+    const displayedOrders =
+        currentTab === "my"
+            ? myOrders.filter(o => !o.short_closed && o.status !== "Short Closed")
+            : currentTab === "short_closed"
+              ? shortClosedOrders
+              : allPendingOrders;
     const isLoading = currentTab === "my" ? isLoadingMy : isLoadingAll;
 
     const [selected, setSelected] = useState(null);
@@ -155,6 +165,19 @@ export default function StoreWOApprovals() {
                     >
                         All Pending ({allPendingOrders.length})
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setTabOverride("short_closed");
+                            setSelected(null);
+                        }}
+                        className={cn(
+                            "rounded-md px-3 py-1.5 text-xs font-semibold transition",
+                            currentTab === "short_closed" ? "bg-white text-rose-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                        )}
+                    >
+                        Short Closed ({shortClosedOrders.length})
+                    </button>
                 </div>
             </div>
 
@@ -192,8 +215,22 @@ export default function StoreWOApprovals() {
                                     )}
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <span className="font-bold text-slate-900">WO #{wo.order_number}</span>
-                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="font-bold text-slate-900">WO #{wo.order_number}</span>
+                                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                                                Work Order
+                                            </span>
+                                            {(wo.company || "").toLowerCase().includes("jb") ? (
+                                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                                    JBEC
+                                                </span>
+                                            ) : (
+                                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                                                    Re-Bar
+                                                </span>
+                                            )}
+                                        </div>
+                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 shrink-0">
                                             {wo.status}
                                         </span>
                                     </div>

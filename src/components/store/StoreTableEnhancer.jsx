@@ -36,6 +36,15 @@ function parseDateForSort(val) {
 }
 
 function compareCellValues(aStr, bStr, direction) {
+    const isEmptyVal = (v) => {
+        const t = String(v || "").trim().toLowerCase();
+        return !t || t === "—" || t === "-" || t === "0 groups" || t === "n/a";
+    };
+    const aEmpty = isEmptyVal(aStr);
+    const bEmpty = isEmptyVal(bStr);
+    if (aEmpty && !bEmpty) return direction === "asc" ? 1 : -1;
+    if (!aEmpty && bEmpty) return direction === "asc" ? -1 : 1;
+
     const da = parseDateForSort(aStr);
     const db = parseDateForSort(bStr);
     if (da !== null && db !== null) {
@@ -262,38 +271,49 @@ export default function StoreTableEnhancer() {
                 if (th.dataset.storeControlAttached) return;
                 const label = th.textContent.trim().toLowerCase();
                 const minimumWidths = {
-                    "s.no.": 70,
-                    "sr. no.": 76,
-                    "groups name": 160,
+                    "s.no.": 72,
+                    "sr. no.": 80,
+                    "groups name": 165,
                     "item group name": 240,
-                    "items name": 145,
-                    "item name": 220,
-                    vendor: 140,
-                    "u/m": 90,
-                    "previous qty": 130,
-                    "current month qty": 165,
-                    "total qty": 120,
-                    "issue qty": 120,
-                    "available qty": 140,
-                    "opening quantity": 170,
-                    "inward quantity": 165,
-                    "total quantity": 155,
-                    "issue quantity": 155,
-                    "closing quantity": 165,
-                    "opening stock value": 190,
-                    "inward value": 150,
-                    "issue value": 145,
-                    "closing stock value": 190,
-                    "closing stock amount": 205,
-                    rate: 100,
-                    amount: 120,
-                    location: 135,
-                    "required for": 160,
-                    status: 110,
+                    "items name": 160,
+                    "item name": 360,
+                    vendor: 150,
+                    "u/m": 100,
+                    "previous qty": 145,
+                    "current month qty": 180,
+                    "total qty": 135,
+                    "issue qty": 135,
+                    "available qty": 150,
+                    "opening quantity": 205,
+                    "inward quantity": 200,
+                    "total quantity": 190,
+                    "issue quantity": 190,
+                    "closing quantity": 205,
+                    "min level": 135,
+                    "max level": 135,
+                    "qty to buy": 145,
+                    "opening stock value": 210,
+                    "inward value": 165,
+                    "issue value": 160,
+                    "closing stock value": 210,
+                    "closing stock amount": 260,
+                    rate: 125,
+                    amount: 135,
+                    location: 195,
+                    "required for": 185,
+                    status: 120,
                     actions: 250,
                 };
-                const minimumWidth = minimumWidths[label] || 65;
+                const minimumWidth = minimumWidths[label] || 80;
                 th.style.minWidth = `${minimumWidth}px`;
+                const gridCol = ensureColumnGrid().children[column];
+                if (gridCol) {
+                    const currentW = Number.parseFloat(gridCol.style.width || "0");
+                    if (currentW < minimumWidth) {
+                        gridCol.style.width = `${minimumWidth}px`;
+                        th.style.width = `${minimumWidth}px`;
+                    }
+                }
                 if (label === "status" || label === "actions") th.style.width = `${minimumWidth}px`;
                 th.dataset.storeControlAttached = "true"; th.classList.add("store-filter-header");
                 const trigger = document.createElement("button"); trigger.type = "button"; trigger.className = "store-filter-trigger"; trigger.textContent = "↕"; trigger.title = "Sort & Filter"; th.appendChild(trigger);

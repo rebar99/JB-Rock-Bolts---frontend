@@ -112,6 +112,16 @@ export default function StoreSuppliers({ orders = [], inventory = [] }) {
                 vendor.address ||= v.address || "";
                 if ((v.vendor_type || "approved") === "cash_purchase") vendor.isCashPurchase = true;
                 else vendor.isApproved = true;
+                const rawSupplied = Array.isArray(v.items_supplied)
+                    ? v.items_supplied
+                    : (typeof v.items_supplied === "string"
+                        ? (() => { try { const parsed = JSON.parse(v.items_supplied); return Array.isArray(parsed) ? parsed : []; } catch { return v.items_supplied.split(",").map(s => s.trim()).filter(Boolean); } })()
+                        : []);
+                rawSupplied.forEach(itemName => {
+                    if (itemName && String(itemName).trim()) {
+                        addMaterial(vendor, String(itemName).trim(), { source: "Vendor Master" });
+                    }
+                });
             }
         });
         inventory.forEach(item => { const v = ensure(item.vendor_name); if (v) v.hasInventory = true; });

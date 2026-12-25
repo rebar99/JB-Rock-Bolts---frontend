@@ -49,29 +49,42 @@ export function printWorkOrder(wo) {
             : "";
 
     const sc = wo.signature_config || {};
-    const preparedSig = (sc.prepared_by_list || [])[0]?.signature_url;
+    const preparedEntry = (sc.prepared_by_list || [])[0];
+    const preparedSig = preparedEntry?.signature_url;
+    const preparedName = preparedEntry?.user_name || wo.created_by || "";
     const checkedApproved = sc.checked_by?.approved;
+    const checkedName = sc.checked_by?.user_name || "";
     const finalApproved = ["Finally Approved", "Approved", "Final Approved", "Completed"].includes(wo.status);
+    const approvedName = sc.approved_by?.user_name || "";
 
-    const itemsHtml = (wo.items || []).map((item, idx) => `
+    const itemsHtml = (wo.items || []).map((item, idx) => {
+        const basic = Number(item.amount) || 0;
+        const gstRate = Number(item.gst_rate) || 0;
+        const lineTotal = item.total_amount != null && Number(item.total_amount) > 0
+            ? Number(item.total_amount)
+            : basic + (basic * gstRate) / 100;
+        return `
         <tr>
             <td style="text-align:center;width:55px">${idx + 1}</td>
             <td>${escapeHtml(item.description)}</td>
             <td style="text-align:center;width:70px">${item.quantity != null && item.quantity !== "" ? formatNumber(item.quantity) : ""}</td>
-            <td style="text-align:right;width:100px">${item.rate != null && item.rate !== "" ? formatNumber(item.rate) : ""}</td>
-            <td style="text-align:right;width:120px">${item.amount ? `&#8377;${formatNumber(item.amount)}` : ""}</td>
+            <td style="text-align:right;width:90px">${item.rate != null && item.rate !== "" ? formatNumber(item.rate) : ""}</td>
+            <td style="text-align:right;width:105px">${basic ? `&#8377;${formatNumber(basic)}` : ""}</td>
+            <td style="text-align:center;width:65px">${gstRate ? `${gstRate}%` : "—"}</td>
+            <td style="text-align:right;width:110px">${lineTotal ? `&#8377;${formatNumber(lineTotal)}` : ""}</td>
         </tr>
-    `).join("");
+    `;
+    }).join("");
 
     const termsHtml = (wo.terms_conditions || []).map((term, idx) => `
         <tr><td style="padding:3px 6px;border:1px solid #334155;font-size:10.5px;line-height:1.35">${idx + 1}. ${escapeHtml(term)}</td></tr>
     `).join("");
 
-    const gstRow = Number(wo.gst_rate || 0) > 0
-        ? `<tr><td colspan="4" style="font-weight:bold;padding:3px 6px;border:1px solid #334155">GST (${Number(wo.gst_rate)}%):</td><td style="text-align:right;font-weight:bold;padding:3px 6px;border:1px solid #334155">&#8377;${formatNumber(wo.gst_amount)}</td></tr>`
+    const gstRow = Number(wo.gst_amount || 0) > 0
+        ? `<tr><td colspan="6" style="font-weight:bold;padding:3px 6px;border:1px solid #334155">GST${Number(wo.gst_rate || 0) > 0 ? ` (${Number(wo.gst_rate)}%)` : ""}:</td><td style="text-align:right;font-weight:bold;padding:3px 6px;border:1px solid #334155">&#8377;${formatNumber(wo.gst_amount)}</td></tr>`
         : "";
     const freightRow = Number(wo.freight_charges || 0) > 0
-        ? `<tr><td colspan="4" style="font-weight:bold;padding:3px 6px;border:1px solid #334155">Freight Charges:</td><td style="text-align:right;font-weight:bold;padding:3px 6px;border:1px solid #334155">&#8377;${formatNumber(wo.freight_charges)}</td></tr>`
+        ? `<tr><td colspan="6" style="font-weight:bold;padding:3px 6px;border:1px solid #334155">Freight Charges:</td><td style="text-align:right;font-weight:bold;padding:3px 6px;border:1px solid #334155">&#8377;${formatNumber(wo.freight_charges)}</td></tr>`
         : "";
 
     const html = `<!DOCTYPE html>
@@ -161,24 +174,26 @@ export function printWorkOrder(wo) {
           <th style="width:55px">Sr. No.</th>
           <th>Description</th>
           <th style="width:70px">Qty.</th>
-          <th style="width:100px">Rate (&#8377;)</th>
-          <th style="width:120px">Amount (&#8377;)</th>
+          <th style="width:90px">Rate (&#8377;)</th>
+          <th style="width:105px">Basic Amount (&#8377;)</th>
+          <th style="width:65px">GST</th>
+          <th style="width:110px">Total Amount (&#8377;)</th>
         </tr>
       </thead>
       <tbody>
         ${itemsHtml}
         <tr>
-          <td colspan="4" style="font-weight:bold">Basic Amount:</td>
+          <td colspan="6" style="font-weight:bold">Basic Amount:</td>
           <td style="text-align:right;font-weight:bold">&#8377;${formatNumber(wo.basic_amount)}</td>
         </tr>
         ${gstRow}
         ${freightRow}
         <tr>
-          <td colspan="4" style="font-weight:bold">Total Amount:</td>
+          <td colspan="6" style="font-weight:bold">Total Amount:</td>
           <td style="text-align:right;font-weight:bold">&#8377;${formatNumber(wo.total_amount)}</td>
         </tr>
         <tr>
-          <td colspan="5" style="font-size:11px;font-style:italic"><b>Amount in Words:</b> ${escapeHtml(amountInWords(wo.total_amount))} Only</td>
+          <td colspan="7" style="font-size:11px;font-style:italic"><b>Amount in Words:</b> ${escapeHtml(amountInWords(wo.total_amount))} Only</td>
         </tr>
       </tbody>
     </table>
@@ -188,21 +203,21 @@ export function printWorkOrder(wo) {
 
     <div class="sig-grid">
       <div class="sig-col">
-        <div class="sig-hdr">Prepared By</div>
+        <div class="sig-hdr">Prepared By${preparedName ? ` (${escapeHtml(preparedName)})` : ""}</div>
         <div class="sig-body">
           <span><b>Signature:</b></span>
           ${sigImg(preparedSig, "Prepared By")}
         </div>
       </div>
       <div class="sig-col">
-        <div class="sig-hdr">Checked By</div>
+        <div class="sig-hdr">Checked By${checkedName ? ` (${escapeHtml(checkedName)})` : ""}</div>
         <div class="sig-body">
           <span><b>Signature:</b></span>
           ${checkedApproved ? sigImg(sc.checked_by?.signature_url, "Checked By") : ""}
         </div>
       </div>
       <div class="sig-col">
-        <div class="sig-hdr">Approved By</div>
+        <div class="sig-hdr">Approved By${approvedName ? ` (${escapeHtml(approvedName)})` : ""}</div>
         <div class="sig-body">
           <span><b>Signature:</b></span>
           ${finalApproved && sc.approved_by?.approved ? sigImg(sc.approved_by?.signature_url, "Approved By") : ""}
@@ -229,9 +244,13 @@ export function printWorkOrder(wo) {
 export default function StoreWorkOrderSheet({ order }) {
     if (!order) return null;
     const sc = order.signature_config || {};
-    const preparedSig = (sc.prepared_by_list || [])[0]?.signature_url;
+    const preparedEntry = (sc.prepared_by_list || [])[0];
+    const preparedSig = preparedEntry?.signature_url;
+    const preparedName = preparedEntry?.user_name || order.created_by || "";
     const checkedApproved = sc.checked_by?.approved;
+    const checkedName = sc.checked_by?.user_name || "";
     const finalApproved = ["Finally Approved", "Approved", "Final Approved", "Completed"].includes(order.status);
+    const approvedName = sc.approved_by?.user_name || "";
 
     return (
         <div className="mx-auto w-full max-w-4xl border-2 border-slate-800 bg-white text-[12px] text-slate-900 shadow-sm">
@@ -316,11 +335,19 @@ export default function StoreWorkOrderSheet({ order }) {
                         <th className="border-b border-r border-slate-700 px-2 py-1">Description</th>
                         <th className="w-20 border-b border-r border-slate-700 px-2 py-1">Qty.</th>
                         <th className="w-28 border-b border-r border-slate-700 px-2 py-1">Rate (₹)</th>
-                        <th className="w-32 border-b border-slate-700 px-2 py-1">Amount (₹)</th>
+                        <th className="w-28 border-b border-r border-slate-700 px-2 py-1">Basic Amount (₹)</th>
+                        <th className="w-20 border-b border-r border-slate-700 px-2 py-1">GST</th>
+                        <th className="w-32 border-b border-slate-700 px-2 py-1">Total Amount (₹)</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {(order.items || []).map((line, idx) => (
+                    {(order.items || []).map((line, idx) => {
+                        const basic = Number(line.amount) || 0;
+                        const gstRate = Number(line.gst_rate) || 0;
+                        const lineTotal = line.total_amount != null && Number(line.total_amount) > 0
+                            ? Number(line.total_amount)
+                            : basic + (basic * gstRate) / 100;
+                        return (
                         <tr key={idx}>
                             <td className="border-b border-r border-slate-700 px-2 py-1 text-center">{idx + 1}</td>
                             <td className="border-b border-r border-slate-700 px-2 py-1">{line.description}</td>
@@ -330,37 +357,44 @@ export default function StoreWorkOrderSheet({ order }) {
                             <td className="border-b border-r border-slate-700 px-2 py-1 text-right">
                                 {line.rate != null && line.rate !== "" ? formatNumber(line.rate) : ""}
                             </td>
-                            <td className="border-b border-slate-700 px-2 py-1 text-right font-medium">
-                                {line.amount ? `₹${formatNumber(line.amount)}` : ""}
+                            <td className="border-b border-r border-slate-700 px-2 py-1 text-right font-medium">
+                                {basic ? `₹${formatNumber(basic)}` : ""}
+                            </td>
+                            <td className="border-b border-r border-slate-700 px-2 py-1 text-center">
+                                {gstRate ? `${gstRate}%` : "—"}
+                            </td>
+                            <td className="border-b border-slate-700 px-2 py-1 text-right font-semibold">
+                                {lineTotal ? `₹${formatNumber(lineTotal)}` : ""}
                             </td>
                         </tr>
-                    ))}
+                        );
+                    })}
                     <tr className="font-bold">
-                        <td colSpan={4} className="border-b border-r border-slate-700 px-2 py-1">Basic Amount:</td>
+                        <td colSpan={6} className="border-b border-r border-slate-700 px-2 py-1">Basic Amount:</td>
                         <td className="border-b border-slate-700 px-2 py-1 text-right">₹{formatNumber(order.basic_amount)}</td>
                     </tr>
-                    {Number(order.gst_rate || 0) > 0 && (
+                    {Number(order.gst_amount || 0) > 0 && (
                         <tr className="font-bold">
-                            <td colSpan={4} className="border-b border-r border-slate-700 px-2 py-1">
-                                GST ({Number(order.gst_rate)}%):
+                            <td colSpan={6} className="border-b border-r border-slate-700 px-2 py-1">
+                                GST{Number(order.gst_rate || 0) > 0 ? ` (${Number(order.gst_rate)}%)` : ""}:
                             </td>
                             <td className="border-b border-slate-700 px-2 py-1 text-right">₹{formatNumber(order.gst_amount)}</td>
                         </tr>
                     )}
                     {Number(order.freight_charges || 0) > 0 && (
                         <tr className="font-bold">
-                            <td colSpan={4} className="border-b border-r border-slate-700 px-2 py-1">
+                            <td colSpan={6} className="border-b border-r border-slate-700 px-2 py-1">
                                 Freight Charges:
                             </td>
                             <td className="border-b border-slate-700 px-2 py-1 text-right">₹{formatNumber(order.freight_charges)}</td>
                         </tr>
                     )}
                     <tr className="font-bold bg-slate-50">
-                        <td colSpan={4} className="border-b border-r border-slate-700 px-2 py-1">Total Amount:</td>
+                        <td colSpan={6} className="border-b border-r border-slate-700 px-2 py-1">Total Amount:</td>
                         <td className="border-b border-slate-700 px-2 py-1 text-right">₹{formatNumber(order.total_amount)}</td>
                     </tr>
                     <tr>
-                        <td colSpan={5} className="border-b border-slate-700 px-2 py-1 text-[11px] italic">
+                        <td colSpan={7} className="border-b border-slate-700 px-2 py-1 text-[11px] italic">
                             <span className="font-bold not-italic">Amount in Words:</span> {amountInWords(order.total_amount)} Only
                         </td>
                     </tr>
@@ -382,7 +416,10 @@ export default function StoreWorkOrderSheet({ order }) {
             {/* Signatures */}
             <div className="grid grid-cols-3 divide-x divide-slate-700 border-b border-slate-700">
                 <div>
-                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">Prepared By</div>
+                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">
+                        Prepared By
+                        {preparedName && <div className="text-[10.5px] font-semibold text-slate-950">{preparedName}</div>}
+                    </div>
                     <div className="flex min-h-[54px] items-center gap-2 px-3 py-2">
                         <span className="font-semibold leading-none">Signature:</span>
                         {preparedSig && (
@@ -391,7 +428,10 @@ export default function StoreWorkOrderSheet({ order }) {
                     </div>
                 </div>
                 <div>
-                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">Checked By</div>
+                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">
+                        Checked By
+                        {checkedName && <div className="text-[10.5px] font-semibold text-slate-950">{checkedName}</div>}
+                    </div>
                     <div className="flex min-h-[54px] items-center gap-2 px-3 py-2">
                         <span className="font-semibold leading-none">Signature:</span>
                         {checkedApproved && sc.checked_by?.signature_url && (
@@ -400,7 +440,10 @@ export default function StoreWorkOrderSheet({ order }) {
                     </div>
                 </div>
                 <div>
-                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">Approved By</div>
+                    <div className="border-b border-slate-700 bg-slate-50 py-1 text-center font-bold">
+                        Approved By
+                        {approvedName && <div className="text-[10.5px] font-semibold text-slate-950">{approvedName}</div>}
+                    </div>
                     <div className="flex min-h-[54px] items-center gap-2 px-3 py-2">
                         <span className="font-semibold leading-none">Signature:</span>
                         {finalApproved && sc.approved_by?.approved && sc.approved_by?.signature_url && (

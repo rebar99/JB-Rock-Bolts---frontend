@@ -169,7 +169,7 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
                     <td></td>
                     <td></td>
                 </tr>`
-            : `<tr><td colspan="15" class="c muted" style="padding:18px;">No items selected for Daily Wise Report.</td></tr>`;
+            : `<tr><td colspan="15" class="c muted" style="padding:18px;">No items selected for Daily Monitoring Stock.</td></tr>`;
 
         const dailyDocTitle = `Daily_Wise_Report_${report?.date_from || ""}_to_${report?.date_to || ""}`;
         return `<!doctype html>
@@ -654,7 +654,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
     const saveDailyConfigMut = useMutation({
         mutationFn: updateDailyWiseReportConfig,
         onSuccess: () => {
-            toast.success("Daily Wise Report settings saved.");
+            toast.success("Daily Monitoring Stock settings saved.");
             queryClient.invalidateQueries({ queryKey: ["store-daily-wise-config"] });
             queryClient.invalidateQueries({ queryKey: ["store-group-wise-stock-report", "daily"] });
             setConfigOpen(false);
@@ -891,7 +891,8 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
     return (
         <div className="p-4 sm:p-5">
             <div className="flex flex-col md:flex-row gap-5 items-stretch md:h-[calc(100vh-9rem)] md:min-h-[580px]">
-                {/* ── Left Sidebar: Matching Marketing ITEM CATEGORIES layout ── */}
+                {/* ── Left Sidebar: Matching Marketing ITEM CATEGORIES layout (hidden in Daily Wise Report) ── */}
+                {!isDailyMode && (
                 <aside className="w-full md:w-72 lg:w-80 shrink-0 rounded-xl border border-slate-200/80 bg-white shadow-sm overflow-hidden flex flex-col md:h-full">
                     <div className="bg-[#8B0000] text-white px-4 py-3 font-bold text-sm tracking-wide flex items-center gap-2 shrink-0">
                         <Boxes className="h-5 w-5" />
@@ -978,6 +979,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                         </div>
                     </div>
                 </aside>
+                )}
 
                 {/* ── Right Main Panel (scrolls upward as a single area, matching Marketing) ── */}
                 <div className="flex-1 min-w-0 w-full flex flex-col gap-4 md:h-full md:overflow-y-auto pr-1 pb-6">
@@ -999,7 +1001,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                 ) : null}
                                 <h2 className="text-lg sm:text-xl font-bold text-slate-900 whitespace-nowrap">
                                     {isDailyMode
-                                        ? (activeGroup ? `${activeGroup.group_name} — Daily Item Details` : "Daily Wise Report")
+                                        ? (activeGroup ? `${activeGroup.group_name} — Daily Monitoring Stock` : "Daily Monitoring Stock")
                                         : (activeGroup ? `${activeGroup.group_name} — Item Details` : "Item Group Summary")}
                                 </h2>
                             </div>
@@ -1015,6 +1017,28 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5">
+                            {isDailyMode && (
+                                <select
+                                    value={activeGroup?.group_name || ""}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (!val) handleSelectSummary();
+                                        else handleSelectGroup(val);
+                                    }}
+                                    className="h-8 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 outline-none transition focus:border-[#8B0000] focus:ring-1 focus:ring-[#8B0000]/30 max-w-[240px]"
+                                    aria-label="Item Category"
+                                    title="Filter by Item Category"
+                                >
+                                    <option value="">
+                                        All Categories / Summary ({allGroups.length} {allGroups.length === 1 ? "group" : "groups"})
+                                    </option>
+                                    {allGroups.map((g) => (
+                                        <option key={g.group_name} value={g.group_name}>
+                                            {g.group_name} ({g.item_count} {g.item_count === 1 ? "item" : "items"})
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                             {isDailyMode && isAdmin && (
                                 <>
                                     <Button
@@ -1348,32 +1372,32 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                 <div className="shrink-0 bg-[#0F172A] text-white px-4 py-3 flex items-center justify-between">
                                     <div className="flex items-center gap-2 font-bold text-sm tracking-wide uppercase">
                                         <Boxes className="h-4 w-4 text-slate-300" />
-                                        Daily Wise Report — All Selected Items
+                                        Daily Monitoring Stock — All Selected Items
                                     </div>
                                     <span className="text-xs text-slate-300">
                                         {allDailyItems.length} {allDailyItems.length === 1 ? "Item" : "Items"} across {allGroups.length} {allGroups.length === 1 ? "Group" : "Groups"}
                                     </span>
                                 </div>
 
-                                <div className="flex-1 min-h-0 overflow-auto">
-                                    <table data-store-native-sno="true" className="w-full min-w-[1420px] text-xs">
-                                        <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
+                                <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
+                                    <table data-store-native-sno="true" className="w-full min-w-[2650px] text-sm">
+                                        <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-xs font-bold uppercase tracking-wide text-slate-700 shadow-[0_1px_0_0_#e2e8f0]">
                                             <tr>
-                                                <th className="min-w-[68px] whitespace-nowrap px-3 py-3 text-center">Sr. No.</th>
-                                                <th className="min-w-[210px] whitespace-nowrap px-3 py-3 text-left">Item Name</th>
-                                                <th className="min-w-[85px] whitespace-nowrap px-3 py-3 text-center">U/M</th>
-                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Opening Quantity</th>
-                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Inward Quantity</th>
-                                                <th className="min-w-[125px] whitespace-nowrap px-3 py-3 text-right">Total Quantity</th>
-                                                <th className="min-w-[125px] whitespace-nowrap px-3 py-3 text-right">Issue Quantity</th>
-                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-right">Closing Quantity</th>
-                                                <th className="min-w-[100px] whitespace-nowrap px-3 py-3 text-right">Min Level</th>
-                                                <th className="min-w-[100px] whitespace-nowrap px-3 py-3 text-right">Max Level</th>
-                                                <th className="min-w-[110px] whitespace-nowrap px-3 py-3 text-right">Qty to Buy</th>
-                                                <th className="min-w-[105px] whitespace-nowrap px-3 py-3 text-right">Rate</th>
-                                                <th className="min-w-[155px] whitespace-nowrap px-3 py-3 text-right">Closing Stock Amount</th>
-                                                <th className="min-w-[130px] whitespace-nowrap px-3 py-3 text-left">Location</th>
-                                                <th className="min-w-[140px] whitespace-nowrap px-3 py-3 text-left">REQUIRED FOR</th>
+                                                <th className="min-w-[80px] whitespace-nowrap px-4 py-3.5 text-center">Sr. No.</th>
+                                                <th className="min-w-[360px] whitespace-nowrap px-4 py-3.5 text-left">Item Name</th>
+                                                <th className="min-w-[100px] whitespace-nowrap px-4 py-3.5 text-center">U/M</th>
+                                                <th className="min-w-[205px] whitespace-nowrap px-4 py-3.5 text-right">Opening Quantity</th>
+                                                <th className="min-w-[200px] whitespace-nowrap px-4 py-3.5 text-right">Inward Quantity</th>
+                                                <th className="min-w-[190px] whitespace-nowrap px-4 py-3.5 text-right">Total Quantity</th>
+                                                <th className="min-w-[190px] whitespace-nowrap px-4 py-3.5 text-right">Issue Quantity</th>
+                                                <th className="min-w-[205px] whitespace-nowrap px-4 py-3.5 text-right">Closing Quantity</th>
+                                                <th className="min-w-[135px] whitespace-nowrap px-4 py-3.5 text-right">Min Level</th>
+                                                <th className="min-w-[135px] whitespace-nowrap px-4 py-3.5 text-right">Max Level</th>
+                                                <th className="min-w-[145px] whitespace-nowrap px-4 py-3.5 text-right">Qty to Buy</th>
+                                                <th className="min-w-[125px] whitespace-nowrap px-4 py-3.5 text-right">Rate</th>
+                                                <th className="min-w-[260px] whitespace-nowrap px-4 py-3.5 text-right">Closing Stock Amount</th>
+                                                <th className="min-w-[195px] whitespace-nowrap px-4 py-3.5 text-left">Location</th>
+                                                <th className="min-w-[185px] whitespace-nowrap px-4 py-3.5 text-left">Required For</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
@@ -1384,33 +1408,33 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                         srCounter += 1;
                                                         return (
                                                             <tr key={`${it.group_name}-${it.id || idx}`} className="hover:bg-slate-50/90">
-                                                                <td className="px-3 py-2.5 text-center font-medium text-slate-500">{srCounter}</td>
-                                                                <td className="px-3 py-2.5 font-semibold text-slate-900">{it.item_name}</td>
-                                                                <td className="px-3 py-2.5 text-center">
-                                                                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                                                                <td className="px-4 py-3 text-center font-medium text-slate-500">{srCounter}</td>
+                                                                <td className="px-4 py-3 font-semibold text-slate-900">{it.item_name}</td>
+                                                                <td className="px-4 py-3 text-center">
+                                                                    <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                                                                         {it.uom}
                                                                     </span>
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{qty(it.opening_quantity)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700 font-medium">{qty(it.inward_quantity)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-800 font-semibold">{qty(it.total_quantity)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-medium">{qty(it.issue_quantity)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-950 font-bold">{qty(it.closing_quantity)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.min_level > 0 ? qty(it.min_level) : "—"}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-700">{it.max_level > 0 ? qty(it.max_level) : "—"}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums font-bold">
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{qty(it.opening_quantity)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-emerald-700 font-medium">{qty(it.inward_quantity)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-800 font-semibold">{qty(it.total_quantity)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-amber-700 font-medium">{qty(it.issue_quantity)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-950 font-bold">{qty(it.closing_quantity)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{it.min_level > 0 ? qty(it.min_level) : "—"}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{it.max_level > 0 ? qty(it.max_level) : "—"}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums font-bold">
                                                                     {it.qty_to_buy > 0 ? (
-                                                                        <span className="rounded bg-rose-50 px-2 py-0.5 text-rose-700 border border-rose-200">
+                                                                        <span className="rounded bg-rose-50 px-2.5 py-0.5 text-rose-700 border border-rose-200">
                                                                             {qty(it.qty_to_buy)}
                                                                         </span>
                                                                     ) : (
                                                                         <span className="text-slate-400">—</span>
                                                                     )}
                                                                 </td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{money(it.rate)}</td>
-                                                                <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#8B0000]">{money(it.closing_stock_amount)}</td>
-                                                                <td className="px-3 py-2.5 text-slate-600">{it.location}</td>
-                                                                <td className="px-3 py-2.5 text-slate-600">{it.required_for}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums text-slate-700">{money(it.rate)}</td>
+                                                                <td className="px-4 py-3 text-right tabular-nums font-bold text-[#8B0000]">{money(it.closing_stock_amount)}</td>
+                                                                <td className="px-4 py-3 text-slate-700">{it.location}</td>
+                                                                <td className="px-4 py-3 text-slate-700">{it.required_for}</td>
                                                             </tr>
                                                         );
                                                     };
@@ -1446,7 +1470,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                     <td colSpan={15} className="p-10 text-center text-slate-500">
                                                         {allGroups.length === 0 ? (
                                                             <div className="flex flex-col items-center gap-2">
-                                                                <p>No groups or items selected for Daily Wise Report yet.</p>
+                                                                <p>No groups or items selected for Daily Monitoring Stock yet.</p>
                                                                 {isAdmin && (
                                                                     <Button type="button" size="sm" variant="outline" onClick={openConfigDialog} className="border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100">
                                                                         <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
@@ -1570,7 +1594,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                 <td colSpan={6} className="p-10 text-center text-slate-500">
                                                     {isDailyMode && allGroups.length === 0 ? (
                                                         <div className="flex flex-col items-center gap-2">
-                                                            <p>No groups or items selected for Daily Wise Report yet.</p>
+                                                            <p>No groups or items selected for Daily Monitoring Stock yet.</p>
                                                             {isAdmin && (
                                                                 <Button type="button" size="sm" variant="outline" onClick={openConfigDialog} className="border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100">
                                                                     <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
@@ -1732,9 +1756,9 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                 <Dialog open={configOpen} onOpenChange={setConfigOpen}>
                     <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
                         <DialogHeader>
-                            <DialogTitle>Configure Daily Wise Report — Select Groups & Items</DialogTitle>
+                            <DialogTitle>Configure Daily Monitoring Stock — Select Groups & Items</DialogTitle>
                             <DialogDescription>
-                                Select which items from each group should appear in the Daily Wise Report.
+                                Select which items from each group should appear in the Daily Monitoring Stock.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -1916,7 +1940,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                 <Dialog open={levelsOpen} onOpenChange={setLevelsOpen}>
                     <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
                         <DialogHeader>
-                            <DialogTitle>Set Min Level, Max Level & Qty to Buy — Daily Wise Report</DialogTitle>
+                            <DialogTitle>Set Min Level, Max Level & Qty to Buy — Daily Monitoring Stock</DialogTitle>
                             <DialogDescription>
                                 Fill Min Level, Max Level, and Qty to Buy (next order quantity) for each item.
                             </DialogDescription>
@@ -1962,7 +1986,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                 <tr>
                                                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
                                                         {allGroups.length === 0
-                                                            ? "No items selected in Daily Wise Report yet. Use 'Select Items' first."
+                                                            ? "No items selected in Daily Monitoring Stock yet. Use 'Select Items' first."
                                                             : "No items match your search."}
                                                     </td>
                                                 </tr>

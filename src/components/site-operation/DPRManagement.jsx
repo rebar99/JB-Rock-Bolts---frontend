@@ -59,13 +59,68 @@ const fmtShortDate = (iso) => {
     return `${d}-${m}-${y}`;
 };
 
-const emptyRow = (lineDate = "") => ({
-    line_date: lineDate,
-    size: "16mm",
-    shift: "Day",
-    a_type_qty: "",
-    b_type_qty: "",
+const emptySizeCells = () => ({
+    day_a: "0",
+    day_b: "0",
+    night_a: "0",
+    night_b: "0",
 });
+
+const createEmptyDateRow = (lineDate = "", sizeList = SIZES) => ({
+    line_date: lineDate,
+    cells: Object.fromEntries(sizeList.map((sz) => [sz, emptySizeCells()])),
+});
+
+const fmtQty = (n) => {
+    const num = Number(n) || 0;
+    return Number.isInteger(num) ? num : Number(num.toFixed(2));
+};
+
+const buildMatrixRowsFromLines = (lines = [], fallbackDate = "", sizeList = SIZES) => {
+    if (!lines || lines.length === 0) {
+        return [createEmptyDateRow(fallbackDate, sizeList)];
+    }
+    const byDate = new Map();
+    for (const ln of lines) {
+        const dt = ln.line_date || fallbackDate;
+        if (!byDate.has(dt)) {
+            byDate.set(dt, createEmptyDateRow(dt, sizeList));
+        }
+        const row = byDate.get(dt);
+        if (!row.cells[ln.size]) {
+            row.cells[ln.size] = emptySizeCells();
+        }
+        const cell = row.cells[ln.size];
+        const aVal = parseFloat(ln.a_type_qty) || 0;
+        const bVal = parseFloat(ln.b_type_qty) || 0;
+        if (ln.shift === "Night") {
+            cell.night_a = String(fmtQty((parseFloat(cell.night_a) || 0) + aVal));
+            cell.night_b = String(fmtQty((parseFloat(cell.night_b) || 0) + bVal));
+        } else {
+            cell.day_a = String(fmtQty((parseFloat(cell.day_a) || 0) + aVal));
+            cell.day_b = String(fmtQty((parseFloat(cell.day_b) || 0) + bVal));
+        }
+    }
+    return Array.from(byDate.values()).sort((a, b) => a.line_date.localeCompare(b.line_date));
+};
+
+const nextAvailableDate = (existingRows, m, y) => {
+    const { daysInMonth } = getMonthBounds(Number(m), Number(y));
+    const used = new Set(existingRows.map((r) => r.line_date).filter(Boolean));
+    const lastDate = existingRows[existingRows.length - 1]?.line_date;
+    if (lastDate && lastDate.startsWith(`${y}-${pad2(m)}-`)) {
+        const lastDay = Number(lastDate.split("-")[2]) || 1;
+        for (let d = lastDay + 1; d <= daysInMonth; d++) {
+            const candidate = `${y}-${pad2(m)}-${pad2(d)}`;
+            if (!used.has(candidate)) return candidate;
+        }
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+        const candidate = `${y}-${pad2(m)}-${pad2(d)}`;
+        if (!used.has(candidate)) return candidate;
+    }
+    return null;
+};
 
 export default function DPRManagement() {
     const qc = useQueryClient();
@@ -93,7 +148,7 @@ export default function DPRManagement() {
         dpr_month: now.getMonth() + 1,
         dpr_year: now.getFullYear(),
         remarks: "",
-        lines: [emptyRow(defaultDateForMonth(now.getMonth() + 1, now.getFullYear()))],
+        rows: [createEmptyDateRow(defaultDateForMonth(now.getMonth() + 1, now.getFullYear()), SIZES)],
     });
 
     // Delete confirmation
@@ -232,7 +287,7 @@ export default function DPRManagement() {
             dpr_month: selMonth,
             dpr_year: selYear,
             remarks: "",
-            lines: [emptyRow(defaultDateForMonth(selMonth, selYear))],
+            rows: [createEmptyDateRow(defaultDateForMonth(selMonth, selYear), sizes)],
         });
         setModalOpen(true);
     };
@@ -242,6 +297,13 @@ export default function DPRManagement() {
         const fallbackParts = (entry.dpr_date || "").split("-");
         const entryYear = entry.dpr_year || Number(fallbackParts[0]) || now.getFullYear();
         const entryMonth = entry.dpr_month || Number(fallbackParts[1]) || now.getMonth() + 1;
+        const fallbackDate = entry.dpr_date || defaultDateForMonth(entryMonth, entryYear);
+        const allSizes = [...sizes];
+        for (const ln of entry.lines || []) {
+            if (ln.size && !allSizes.includes(ln.size)) {
+                allSizes.push(ln.size);
+            }
+        }
         setForm({
             client_name: entry.client_name || "",
             project_name: entry.project_name || "",
@@ -249,64 +311,151 @@ export default function DPRManagement() {
             dpr_month: entryMonth,
             dpr_year: entryYear,
             remarks: entry.remarks || "",
-            lines: entry.lines.map((ln) => ({
-                line_date: ln.line_date || entry.dpr_date || defaultDateForMonth(entryMonth, entryYear),
-                size: ln.size,
-                shift: ln.shift,
-                a_type_qty: String(ln.a_type_qty),
-                b_type_qty: String(ln.b_type_qty),
-            })),
+            rows: buildMatrixRowsFromLines(entry.lines || [], fallbackDate, allSizes),
         });
         setModalOpen(true);
     };
+
+    const tableSizes = useMemo(() => {
+        const list = [...sizes];
+        for (const row of form.rows) {
+            for (const sz of Object.keys(row.cells || {})) {
+                if (!list.includes(sz)) list.push(sz);
+            }
+        }
+        return list;
+    }, [sizes, form.rows]);
 
     const handlePeriodChange = (newMonth, newYear) => {
         const m = Number(newMonth);
         const y = Number(newYear);
         const { daysInMonth } = getMonthBounds(m, y);
-        setForm((prev) => ({
-            ...prev,
-            dpr_month: m,
-            dpr_year: y,
-            lines: prev.lines.map((ln) => {
-                if (!ln.line_date) return { ...ln, line_date: defaultDateForMonth(m, y) };
-                const parts = ln.line_date.split("-");
-                if (parts.length === 3 && Number(parts[0]) === y && Number(parts[1]) === m) {
-                    return ln;
+        setForm((prev) => {
+            const seen = new Set();
+            const mapped = [];
+            for (const r of prev.rows) {
+                let nextDate;
+                if (!r.line_date) {
+                    nextDate = defaultDateForMonth(m, y);
+                } else {
+                    const parts = r.line_date.split("-");
+                    if (parts.length === 3 && Number(parts[0]) === y && Number(parts[1]) === m) {
+                        nextDate = r.line_date;
+                    } else {
+                        const origDay = Math.min(Number(parts[2]) || 1, daysInMonth);
+                        nextDate = `${y}-${pad2(m)}-${pad2(origDay)}`;
+                    }
                 }
-                const origDay = Math.min(Number(parts[2]) || 1, daysInMonth);
-                return { ...ln, line_date: `${y}-${pad2(m)}-${pad2(origDay)}` };
-            }),
-        }));
-    };
-
-    const updateLine = (idx, key, val) => {
-        setForm((prev) => {
-            const next = [...prev.lines];
-            next[idx] = { ...next[idx], [key]: val };
-            return { ...prev, lines: next };
+                if (!seen.has(nextDate)) {
+                    seen.add(nextDate);
+                    mapped.push({ ...r, line_date: nextDate });
+                }
+            }
+            return {
+                ...prev,
+                dpr_month: m,
+                dpr_year: y,
+                rows: mapped.length ? mapped : [createEmptyDateRow(defaultDateForMonth(m, y), sizes)],
+            };
         });
     };
 
-    const addLine = () =>
+    const updateRowDate = (idx, newDate) => {
+        if (newDate && form.rows.some((r, i) => i !== idx && r.line_date === newDate)) {
+            toast.error(`Date ${fmtShortDate(newDate)} already exists in the table. Please update the existing row.`);
+            return;
+        }
         setForm((prev) => {
-            const lastDate = prev.lines[prev.lines.length - 1]?.line_date || defaultDateForMonth(prev.dpr_month, prev.dpr_year);
-            return { ...prev, lines: [...prev.lines, emptyRow(lastDate)] };
+            const next = [...prev.rows];
+            next[idx] = { ...next[idx], line_date: newDate };
+            return { ...prev, rows: next };
         });
-    const removeLine = (idx) =>
+    };
+
+    const updateCell = (idx, size, field, val) => {
+        setForm((prev) => {
+            const next = [...prev.rows];
+            const row = next[idx];
+            const prevSizeCells = row.cells[size] || emptySizeCells();
+            next[idx] = {
+                ...row,
+                cells: {
+                    ...row.cells,
+                    [size]: {
+                        ...prevSizeCells,
+                        [field]: val,
+                    },
+                },
+            };
+            return { ...prev, rows: next };
+        });
+    };
+
+    const addDateRow = () => {
+        const nextDate = nextAvailableDate(form.rows, form.dpr_month, form.dpr_year);
+        if (!nextDate) {
+            toast.info("All dates for this month are already added.");
+            return;
+        }
         setForm((prev) => ({
             ...prev,
-            lines: prev.lines.length > 1 ? prev.lines.filter((_, i) => i !== idx) : prev.lines,
+            rows: [...prev.rows, createEmptyDateRow(nextDate, tableSizes)],
+        }));
+    };
+
+    const removeDateRow = (idx) =>
+        setForm((prev) => ({
+            ...prev,
+            rows: prev.rows.length > 1 ? prev.rows.filter((_, i) => i !== idx) : prev.rows,
         }));
 
-    const formTotal = useMemo(
-        () =>
-            form.lines.reduce(
-                (acc, ln) => acc + (parseFloat(ln.a_type_qty) || 0) + (parseFloat(ln.b_type_qty) || 0),
-                0
-            ),
-        [form.lines]
-    );
+    const formTotals = useMemo(() => {
+        const columnTotals = Object.fromEntries(
+            tableSizes.map((sz) => [sz, { day_a: 0, day_b: 0, night_a: 0, night_b: 0, total: 0 }])
+        );
+        const rowTotals = [];
+        let dayShiftTotal = 0;
+        let nightShiftTotal = 0;
+        let aTypeTotal = 0;
+        let bTypeTotal = 0;
+        let overallTotal = 0;
+
+        for (const row of form.rows) {
+            let rowTot = 0;
+            for (const sz of tableSizes) {
+                const c = row.cells?.[sz] || {};
+                const da = parseFloat(c.day_a) || 0;
+                const db = parseFloat(c.day_b) || 0;
+                const na = parseFloat(c.night_a) || 0;
+                const nb = parseFloat(c.night_b) || 0;
+                const cellSum = da + db + na + nb;
+
+                columnTotals[sz].day_a += da;
+                columnTotals[sz].day_b += db;
+                columnTotals[sz].night_a += na;
+                columnTotals[sz].night_b += nb;
+                columnTotals[sz].total += cellSum;
+
+                dayShiftTotal += da + db;
+                nightShiftTotal += na + nb;
+                aTypeTotal += da + na;
+                bTypeTotal += db + nb;
+                rowTot += cellSum;
+                overallTotal += cellSum;
+            }
+            rowTotals.push(rowTot);
+        }
+
+        return {
+            rowTotals,
+            columnTotals,
+            dayShiftTotal,
+            nightShiftTotal,
+            aTypeTotal,
+            bTypeTotal,
+            overallTotal,
+        };
+    }, [form.rows, tableSizes]);
 
     const monthBounds = useMemo(
         () => getMonthBounds(form.dpr_month, form.dpr_year),
@@ -320,39 +469,63 @@ export default function DPRManagement() {
             return;
         }
         const parsedLines = [];
-        for (let i = 0; i < form.lines.length; i++) {
-            const ln = form.lines[i];
-            if (!ln.line_date) {
+        const seenDates = new Set();
+        for (let i = 0; i < form.rows.length; i++) {
+            const row = form.rows[i];
+            if (!row.line_date) {
                 toast.error(`Row ${i + 1}: Please select a Date.`);
                 return;
             }
-            const [ry, rm] = ln.line_date.split("-").map(Number);
+            if (seenDates.has(row.line_date)) {
+                toast.error(`Duplicate date ${fmtShortDate(row.line_date)} found. Please keep only one row per date.`);
+                return;
+            }
+            seenDates.add(row.line_date);
+
+            const [ry, rm] = row.line_date.split("-").map(Number);
             if (ry !== Number(form.dpr_year) || rm !== Number(form.dpr_month)) {
                 const mLabel = MONTHS.find((m) => m.value === Number(form.dpr_month))?.label || form.dpr_month;
                 toast.error(`Row ${i + 1}: Date must be within ${mLabel} ${form.dpr_year}.`);
                 return;
             }
-            if (!ln.size || !ln.shift) {
-                toast.error(`Row ${i + 1}: Size and Shift are required.`);
-                return;
+
+            for (const sz of tableSizes) {
+                const c = row.cells?.[sz] || {};
+                const da = c.day_a === "" || c.day_a === undefined ? 0 : Number(c.day_a);
+                const db = c.day_b === "" || c.day_b === undefined ? 0 : Number(c.day_b);
+                const na = c.night_a === "" || c.night_a === undefined ? 0 : Number(c.night_a);
+                const nb = c.night_b === "" || c.night_b === undefined ? 0 : Number(c.night_b);
+                if (
+                    !Number.isFinite(da) || !Number.isFinite(db) ||
+                    !Number.isFinite(na) || !Number.isFinite(nb) ||
+                    da < 0 || db < 0 || na < 0 || nb < 0
+                ) {
+                    toast.error(`${fmtShortDate(row.line_date)} (${sz}): Enter valid non-negative numbers.`);
+                    return;
+                }
+                if (da + db > 0) {
+                    parsedLines.push({
+                        line_date: row.line_date,
+                        size: sz,
+                        shift: "Day",
+                        a_type_qty: da,
+                        b_type_qty: db,
+                    });
+                }
+                if (na + nb > 0) {
+                    parsedLines.push({
+                        line_date: row.line_date,
+                        size: sz,
+                        shift: "Night",
+                        a_type_qty: na,
+                        b_type_qty: nb,
+                    });
+                }
             }
-            const aQty = ln.a_type_qty === "" ? 0 : Number(ln.a_type_qty);
-            const bQty = ln.b_type_qty === "" ? 0 : Number(ln.b_type_qty);
-            if (!Number.isFinite(aQty) || !Number.isFinite(bQty) || aQty < 0 || bQty < 0) {
-                toast.error(`Row ${i + 1}: Enter valid non-negative numbers for A Type and B Type.`);
-                return;
-            }
-            if (aQty + bQty <= 0) {
-                toast.error(`Row ${i + 1}: Each production row must have A Type or B Type quantity > 0.`);
-                return;
-            }
-            parsedLines.push({
-                line_date: ln.line_date,
-                size: ln.size,
-                shift: ln.shift,
-                a_type_qty: aQty,
-                b_type_qty: bQty,
-            });
+        }
+        if (parsedLines.length === 0) {
+            toast.error("Please enter at least one production quantity greater than 0.");
+            return;
         }
         saveMutation.mutate({
             client_name: form.client_name.trim(),
@@ -759,57 +932,59 @@ export default function DPRManagement() {
 
             {/* Add / Edit DPR Dialog */}
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col">
-                    <DialogHeader>
-                        <DialogTitle>{editingId ? "Edit DPR Entry" : "Add DPR Entry"}</DialogTitle>
+                <DialogContent className="w-[95vw] max-w-[1240px] sm:max-w-[1240px] max-h-[90vh] flex flex-col p-5">
+                    <DialogHeader className="pb-2 border-b">
+                        <DialogTitle className="text-base font-bold text-slate-800">
+                            {editingId ? "Edit DPR Entry" : "Add DPR Entry"}
+                        </DialogTitle>
                     </DialogHeader>
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-4 min-h-0 flex-1">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 shrink-0">
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-3 min-h-0 flex-1 pt-1">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 shrink-0 bg-slate-50/80 p-3 rounded-lg border border-slate-200">
                             <div>
-                                <label className="text-xs font-medium block mb-1">Client *</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Client *</label>
                                 <input
                                     type="text"
                                     autoComplete="off"
                                     value={form.client_name}
                                     onChange={(e) => setForm({ ...form, client_name: e.target.value })}
-                                    placeholder="Type Client Name"
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    placeholder="Client Name"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-500 focus:outline-none"
                                     required
                                 />
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium block mb-1">Project *</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Project *</label>
                                 <input
                                     type="text"
                                     autoComplete="off"
                                     value={form.project_name}
                                     onChange={(e) => setForm({ ...form, project_name: e.target.value })}
-                                    placeholder="Type Project Name"
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    placeholder="Project Name"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-500 focus:outline-none"
                                     required
                                 />
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium block mb-1">Station *</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Station *</label>
                                 <input
                                     type="text"
                                     autoComplete="off"
                                     value={form.station_name}
                                     onChange={(e) => setForm({ ...form, station_name: e.target.value })}
-                                    placeholder="Type Station Name"
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    placeholder="Station Name"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-500 focus:outline-none"
                                     required
                                 />
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium block mb-1">Month *</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Month *</label>
                                 <select
                                     value={form.dpr_month}
                                     onChange={(e) => handlePeriodChange(e.target.value, form.dpr_year)}
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus:border-blue-500 focus:outline-none"
                                     required
                                 >
                                     {MONTHS.map((m) => (
@@ -819,11 +994,11 @@ export default function DPRManagement() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium block mb-1">Year *</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Year *</label>
                                 <select
                                     value={form.dpr_year}
                                     onChange={(e) => handlePeriodChange(form.dpr_month, e.target.value)}
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs focus:border-blue-500 focus:outline-none"
                                     required
                                 >
                                     {years.map((y) => (
@@ -833,123 +1008,161 @@ export default function DPRManagement() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-medium block mb-1">Remarks</label>
+                                <label className="text-[11px] font-semibold text-slate-600 block mb-1">Remarks</label>
                                 <input
                                     type="text"
                                     autoComplete="off"
                                     value={form.remarks}
                                     onChange={(e) => setForm({ ...form, remarks: e.target.value })}
                                     placeholder="Optional remarks"
-                                    className="h-9 w-full rounded-md border bg-background px-2.5 text-sm"
+                                    className="h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs focus:border-blue-500 focus:outline-none"
                                 />
                             </div>
                         </div>
 
-                        {/* Production Rows */}
-                        <div className="flex flex-col border rounded-lg p-3 bg-muted/20 min-h-0 flex-1">
-                            <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
-                                <span className="text-sm font-semibold">
-                                    Production Rows (Multiple Dates, Sizes &amp; Shifts)
+                        {/* Excel-Style Horizontal Production Table */}
+                        <div className="flex flex-col border border-slate-200 rounded-lg p-3 bg-slate-50/50 min-h-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
+                                <span className="text-xs sm:text-sm font-semibold text-slate-800">
+                                    Production Entry (Multiple Dates, Sizes &amp; Shifts)
                                 </span>
-                                <Button type="button" size="sm" variant="outline" onClick={addLine}>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={addDateRow}
+                                    className="h-8 text-xs border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
+                                >
                                     <Plus className="h-3.5 w-3.5 mr-1" /> Add Row
                                 </Button>
                             </div>
 
-                            <div className="overflow-auto max-h-[42vh] rounded border bg-background">
-                                <table className="w-full text-sm border-collapse">
-                                    <thead className="sticky top-0 z-10 bg-muted/80 backdrop-blur border-b text-[11px] text-muted-foreground">
-                                        <tr>
-                                            <th className="p-2 text-left font-medium min-w-[148px]">Date</th>
-                                            <th className="p-2 text-left font-medium min-w-[110px]">Size</th>
-                                            <th className="p-2 text-left font-medium min-w-[125px]">Shift</th>
-                                            <th className="p-2 text-left font-medium min-w-[95px]">A Type</th>
-                                            <th className="p-2 text-left font-medium min-w-[95px]">B Type</th>
-                                            <th className="p-2 text-right font-medium min-w-[85px]">Total</th>
-                                            <th className="p-2 text-center font-medium w-[48px]"></th>
+                            <div className="overflow-auto max-h-[46vh] rounded-md border border-slate-300 bg-white shadow-xs">
+                                <table className="w-full text-xs border-collapse">
+                                    <thead className="sticky top-0 z-20">
+                                        <tr className="bg-[#1e3a5f] text-white">
+                                            <th
+                                                rowSpan={2}
+                                                className="border border-slate-600/80 p-2 sticky left-0 bg-[#1e3a5f] z-30 min-w-[132px] text-center font-semibold tracking-wide"
+                                            >
+                                                DATE
+                                            </th>
+                                            {tableSizes.map((sz) => (
+                                                <th
+                                                    key={sz}
+                                                    colSpan={4}
+                                                    className="border border-slate-600/80 p-1.5 text-center font-semibold whitespace-nowrap tracking-wide"
+                                                >
+                                                    {sz}
+                                                </th>
+                                            ))}
+                                            <th
+                                                rowSpan={2}
+                                                className="border border-slate-600/80 p-2 bg-[#0f4c5c] text-center font-semibold min-w-[74px]"
+                                            >
+                                                TOTAL
+                                            </th>
+                                            <th
+                                                rowSpan={2}
+                                                className="border border-slate-600/80 p-1.5 bg-[#162b47] text-center w-[40px]"
+                                            ></th>
+                                        </tr>
+                                        <tr className="text-white text-[10px] font-medium">
+                                            {tableSizes.map((sz) => (
+                                                <ExcelEntrySubHeaders key={sz} />
+                                            ))}
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {form.lines.map((ln, idx) => {
-                                            const rowTot = (parseFloat(ln.a_type_qty) || 0) + (parseFloat(ln.b_type_qty) || 0);
-                                            return (
-                                                <tr key={idx} className="border-b last:border-b-0 hover:bg-muted/20">
-                                                    <td className="p-1.5">
-                                                        <input
-                                                            type="date"
-                                                            value={ln.line_date}
-                                                            min={monthBounds.minDate}
-                                                            max={monthBounds.maxDate}
-                                                            onChange={(e) => updateLine(idx, "line_date", e.target.value)}
-                                                            className="h-9 w-full rounded border bg-background px-2 text-sm"
-                                                            required
+                                        {form.rows.map((row, idx) => (
+                                            <tr key={idx} className="odd:bg-white even:bg-slate-50/70 hover:bg-blue-50/30 transition-colors">
+                                                <td className="border border-slate-200 p-1 sticky left-0 bg-inherit z-10">
+                                                    <input
+                                                        type="date"
+                                                        value={row.line_date}
+                                                        min={monthBounds.minDate}
+                                                        max={monthBounds.maxDate}
+                                                        onChange={(e) => updateRowDate(idx, e.target.value)}
+                                                        className="h-8 w-full min-w-[122px] rounded border border-slate-300 bg-white px-1.5 text-xs font-medium text-slate-800 focus:border-blue-500 focus:outline-none"
+                                                        required
+                                                    />
+                                                </td>
+                                                {tableSizes.map((sz) => {
+                                                    const cell = row.cells?.[sz] || emptySizeCells();
+                                                    return (
+                                                        <ExcelEntrySizeCells
+                                                            key={sz}
+                                                            cell={cell}
+                                                            onChange={(field, val) => updateCell(idx, sz, field, val)}
                                                         />
-                                                    </td>
-                                                    <td className="p-1.5">
-                                                        <select
-                                                            value={ln.size}
-                                                            onChange={(e) => updateLine(idx, "size", e.target.value)}
-                                                            className="h-9 w-full rounded border bg-background px-2 text-sm"
-                                                        >
-                                                            {sizes.map((s) => <option key={s} value={s}>{s}</option>)}
-                                                        </select>
-                                                    </td>
-                                                    <td className="p-1.5">
-                                                        <select
-                                                            value={ln.shift}
-                                                            onChange={(e) => updateLine(idx, "shift", e.target.value)}
-                                                            className="h-9 w-full rounded border bg-background px-2 text-sm"
-                                                        >
-                                                            <option value="Day">Day Shift</option>
-                                                            <option value="Night">Night Shift</option>
-                                                        </select>
-                                                    </td>
-                                                    <td className="p-1.5">
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            step="any"
-                                                            value={ln.a_type_qty}
-                                                            onChange={(e) => updateLine(idx, "a_type_qty", e.target.value)}
-                                                            className="h-9 w-full rounded border bg-background px-2 text-sm"
-                                                            placeholder="0"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5">
-                                                        <input
-                                                            type="number"
-                                                            min="0"
-                                                            step="any"
-                                                            value={ln.b_type_qty}
-                                                            onChange={(e) => updateLine(idx, "b_type_qty", e.target.value)}
-                                                            className="h-9 w-full rounded border bg-background px-2 text-sm"
-                                                            placeholder="0"
-                                                        />
-                                                    </td>
-                                                    <td className="p-1.5 text-right font-bold text-sm pr-3">
-                                                        {rowTot}
-                                                    </td>
-                                                    <td className="p-1.5 text-center">
-                                                        <Button
-                                                            type="button"
-                                                            size="icon"
-                                                            variant="ghost"
-                                                            onClick={() => removeLine(idx)}
-                                                            disabled={form.lines.length === 1}
-                                                            title="Remove row"
-                                                        >
-                                                            <Trash2 className="h-4 w-4 text-red-500" />
-                                                        </Button>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
+                                                    );
+                                                })}
+                                                <td className="border border-slate-200 p-1.5 text-center font-bold bg-teal-50/90 text-teal-800">
+                                                    {fmtQty(formTotals.rowTotals[idx] || 0)}
+                                                </td>
+                                                <td className="border border-slate-200 p-1 text-center">
+                                                    <Button
+                                                        type="button"
+                                                        size="icon"
+                                                        variant="ghost"
+                                                        className="h-7 w-7 hover:bg-red-50"
+                                                        onClick={() => removeDateRow(idx)}
+                                                        disabled={form.rows.length === 1}
+                                                        title="Remove date row"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                                                    </Button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        <tr className="bg-slate-100 font-bold sticky bottom-0 z-10 border-t-2 border-slate-300 text-slate-800">
+                                            <td className="border border-slate-300 p-2 text-center sticky left-0 bg-slate-200 z-20">
+                                                TOTAL
+                                            </td>
+                                            {tableSizes.map((sz) => {
+                                                const col = formTotals.columnTotals[sz] || {};
+                                                return (
+                                                    <FragmentCells key={sz} v={{
+                                                        day_a: fmtQty(col.day_a),
+                                                        day_b: fmtQty(col.day_b),
+                                                        night_a: fmtQty(col.night_a),
+                                                        night_b: fmtQty(col.night_b),
+                                                    }} />
+                                                );
+                                            })}
+                                            <td className="border border-slate-300 p-2 text-center bg-teal-600 text-white font-bold">
+                                                {fmtQty(formTotals.overallTotal)}
+                                            </td>
+                                            <td className="border border-slate-300 p-1 bg-slate-100"></td>
+                                        </tr>
                                     </tbody>
                                 </table>
                             </div>
 
-                            <div className="text-right text-sm font-bold pt-2 shrink-0">
-                                Total Production: <span className="text-teal-700">{formTotal}</span>
+                            {/* Automatic Summary Totals */}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 text-xs shrink-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-sky-900">
+                                        <strong>Day Shift:</strong> {fmtQty(formTotals.dayShiftTotal)}
+                                    </span>
+                                    <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-indigo-900">
+                                        <strong>Night Shift:</strong> {fmtQty(formTotals.nightShiftTotal)}
+                                    </span>
+                                    <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-900">
+                                        <strong>A Type:</strong> {fmtQty(formTotals.aTypeTotal)}
+                                    </span>
+                                    <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-900">
+                                        <strong>B Type:</strong> {fmtQty(formTotals.bTypeTotal)}
+                                    </span>
+                                    {tableSizes.map((sz) => (
+                                        <span key={sz} className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-slate-700">
+                                            <strong>{sz}:</strong> {fmtQty(formTotals.columnTotals[sz]?.total || 0)}
+                                        </span>
+                                    ))}
+                                </div>
+                                <div className="text-xs sm:text-sm font-bold rounded-md bg-teal-600 text-white px-3.5 py-1.5 shadow-xs">
+                                    Overall Total Production: {fmtQty(formTotals.overallTotal)}
+                                </div>
                             </div>
                         </div>
 
@@ -1032,6 +1245,53 @@ export default function DPRManagement() {
                 </DialogContent>
             </Dialog>
         </div>
+    );
+}
+
+function ExcelEntrySubHeaders() {
+    return (
+        <>
+            <th className="border border-slate-600/80 bg-sky-700 px-2 py-1.5 text-center min-w-[74px]" title="Day Shift - A Type">Day A</th>
+            <th className="border border-slate-600/80 bg-sky-700 px-2 py-1.5 text-center min-w-[74px]" title="Day Shift - B Type">Day B</th>
+            <th className="border border-slate-600/80 bg-indigo-900 px-2 py-1.5 text-center min-w-[74px]" title="Night Shift - A Type">Night A</th>
+            <th className="border border-slate-600/80 bg-indigo-900 px-2 py-1.5 text-center min-w-[74px]" title="Night Shift - B Type">Night B</th>
+        </>
+    );
+}
+
+function ExcelEntrySizeCells({ cell, onChange }) {
+    const fields = [
+        { key: "day_a", tdCls: "bg-sky-50/40", focusCls: "focus:border-sky-500 focus:bg-sky-50" },
+        { key: "day_b", tdCls: "bg-sky-50/40", focusCls: "focus:border-sky-500 focus:bg-sky-50" },
+        { key: "night_a", tdCls: "bg-indigo-50/40", focusCls: "focus:border-indigo-500 focus:bg-indigo-50" },
+        { key: "night_b", tdCls: "bg-indigo-50/40", focusCls: "focus:border-indigo-500 focus:bg-indigo-50" },
+    ];
+    return (
+        <>
+            {fields.map(({ key, tdCls, focusCls }) => {
+                const rawVal = cell[key] ?? "0";
+                const isNonZero = (parseFloat(rawVal) || 0) > 0;
+                return (
+                    <td key={key} className={`border border-slate-200 p-1 ${tdCls}`}>
+                        <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={rawVal}
+                            onFocus={(e) => e.target.select()}
+                            onBlur={(e) => {
+                                if (e.target.value === "") onChange(key, "0");
+                            }}
+                            onChange={(e) => onChange(key, e.target.value)}
+                            className={`h-9 w-full min-w-[66px] rounded border border-slate-200/80 hover:border-slate-400 focus:outline-none bg-white/70 px-1.5 text-center text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${focusCls} ${
+                                isNonZero ? "font-bold text-slate-950" : "text-slate-600"
+                            }`}
+                            placeholder="0"
+                        />
+                    </td>
+                );
+            })}
+        </>
     );
 }
 

@@ -83,10 +83,10 @@ export default function MicropileEntry() {
     const { data: paintingRows = [] } = useQuery({ queryKey: ["mp-painting"], queryFn: fetchMPPainting });
     const { data: rawIssues = [] } = useQuery({ queryKey: ["mp-raw-issues"], queryFn: fetchMPRawMaterialIssues });
     const { data: prodSettings = {} } = useQuery({ queryKey: ["prod-settings"], queryFn: fetchProdSettings });
-    const operatorNames = useMemo(() => prodSettings.operator_names || [], [prodSettings.operator_names]);
+    const operatorNames = useMemo(() => prodSettings.operator_names_micropile || [], [prodSettings.operator_names_micropile]);
 
     const saveOperatorsMut = useMutation({
-        mutationFn: saveProdOperatorNames,
+        mutationFn: (names) => saveProdOperatorNames(names, "micropile"),
         onSuccess: () => {
             toast.success("Operator list updated.");
             qc.invalidateQueries({ queryKey: ["prod-settings"] });
@@ -1076,9 +1076,9 @@ export default function MicropileEntry() {
             <Dialog open={manageSizesOpen} onOpenChange={setManageSizesOpen}>
                 <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Manage Product Sizes &amp; Specs</DialogTitle>
+                        <DialogTitle>Manage Micropile Sizes &amp; Specs</DialogTitle>
                     </DialogHeader>
-                    <ProductionSettings forcedTab="sizes" hideTabs />
+                    <ProductionSettings forcedTab="sizes" hideTabs unit="micropile" />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setManageSizesOpen(false)}>Close</Button>
                     </DialogFooter>
@@ -1089,7 +1089,7 @@ export default function MicropileEntry() {
             <Dialog open={operatorModalOpen} onOpenChange={setOperatorModalOpen}>
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>Manage Operator Names</DialogTitle>
+                        <DialogTitle>Manage Micropile Operator Names</DialogTitle>
                     </DialogHeader>
                     <form
                         onSubmit={(e) => {

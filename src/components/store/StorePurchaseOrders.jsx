@@ -254,6 +254,11 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
     const completeOrder = useMutation({ mutationFn: completeStoreOrder, onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["store-orders"] }); toast.success("Purchase Order marked as Completed."); }, onError: error => toast.error(error.message) });
     const [shortCloseTarget, setShortCloseTarget] = useState(null);
     const [shortCloseReason, setShortCloseReason] = useState("");
+    const [shortClosedModalOpen, setShortClosedModalOpen] = useState(false);
+    const shortClosedOrders = useMemo(
+        () => orders.filter(o => o.short_closed || o.status === "Short Closed"),
+        [orders]
+    );
     const shortCloseOrder = useMutation({
         mutationFn: ({ id, reason }) => shortCloseStoreOrder(id, reason),
         onSuccess: () => {
@@ -462,6 +467,19 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
     )}
     <Button variant="outline" onClick={() => navigate("/store-purchase/approvals")}>
         <ClipboardCheck className="mr-2 h-4 w-4" />PO Approvals
+    </Button>
+    <Button
+        variant="outline"
+        onClick={() => setShortClosedModalOpen(true)}
+        className="border-rose-200 bg-rose-50/70 text-rose-800 hover:bg-rose-100 font-semibold shadow-2xs"
+    >
+        <Ban className="mr-1.5 h-4 w-4 text-rose-600" />
+        Short Closed
+        {shortClosedOrders.length > 0 && (
+            <span className="ml-1.5 rounded-full bg-rose-200 px-1.5 py-0.5 text-[10.5px] font-bold text-rose-900">
+                {shortClosedOrders.length}
+            </span>
+        )}
     </Button>
     {admin && (
         <Button onClick={() => { setSelectedCompany(null); setCreateType(null); setScreen("create"); }} className="bg-gradient-primary shadow-elegant hover:opacity-90">
@@ -724,13 +742,18 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
                 </DialogHeader>
 
                 <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
-                    {myPendingApprovals.map(order => (
+                    {myPendingApprovals.map(order => {
+                        const isJbec = (order.company || "").toLowerCase().includes("jbec");
+                        return (
                         <div key={order.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 transition-all hover:border-amber-300">
                             <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <span className="font-extrabold text-primary text-base">
                                             {order.order_number}
+                                        </span>
+                                        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${isJbec ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                            {isJbec ? "JBEC PO" : "Re-Bar PO"}
                                         </span>
                                         <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
                                             {order.status}
@@ -766,7 +789,8 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-between items-center gap-3 border-t pt-4">
@@ -810,10 +834,25 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
                             <DialogTitle className="text-lg font-bold text-slate-900">
                                 {realtimePopup?.title}
                             </DialogTitle>
-                            <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                                {realtimePopup?.title?.includes("Stock Alert")
-                                    ? "Inventory Low Stock / Out of Stock Alert"
-                                    : "Purchase Order Workflow Notification"}
+                            <DialogDescription className="text-xs text-muted-foreground mt-0.5 flex items-center gap-2 flex-wrap">
+                                <span>
+                                    {realtimePopup?.title?.includes("Stock Alert")
+                                        ? "Inventory Low Stock / Out of Stock Alert"
+                                        : "Purchase Order Workflow Notification"}
+                                </span>
+                                {(() => {
+                                    if (realtimePopup?.title?.includes("Stock Alert")) return null;
+                                    const target = realtimePopup?.order_id ? orders.find(o => o.id === realtimePopup.order_id) : null;
+                                    const companyText = target?.company || "";
+                                    const isJbec = companyText.toLowerCase().includes("jbec") || (realtimePopup?.title || "").toLowerCase().includes("jbec");
+                                    const isRebar = companyText ? !isJbec : (realtimePopup?.title || "").toLowerCase().includes("re-bar");
+                                    if (!isJbec && !isRebar) return null;
+                                    return (
+                                        <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${isJbec ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                            {isJbec ? "JBEC PO" : "Re-Bar PO"}
+                                        </span>
+                                    );
+                                })()}
                             </DialogDescription>
                         </div>
                     </div>
@@ -902,6 +941,76 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
             </DialogContent>
         </Dialog>
         <StorePOSequenceDialog open={poSequenceModalOpen} onOpenChange={setPoSequenceModalOpen} />
+        <Dialog open={shortClosedModalOpen} onOpenChange={setShortClosedModalOpen}>
+            <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto bg-white">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2 text-rose-800">
+                        <Ban className="h-5 w-5 text-rose-600" />
+                        Short Closed Purchase Orders ({shortClosedOrders.length})
+                    </DialogTitle>
+                    <DialogDescription>
+                        List of purchase orders that have been short closed.
+                    </DialogDescription>
+                </DialogHeader>
+                {shortClosedOrders.length === 0 ? (
+                    <div className="py-12 text-center text-sm text-muted-foreground">
+                        No short closed purchase orders found.
+                    </div>
+                ) : (
+                    <div className="mt-3 overflow-x-auto rounded-lg border">
+                        <table className="w-full text-sm">
+                            <thead className="bg-slate-50 text-left border-b">
+                                <tr>
+                                    <th className="p-3 font-semibold text-slate-700 whitespace-nowrap">Short Closed Date</th>
+                                    <th className="p-3 font-semibold text-slate-700">PO #</th>
+                                    <th className="p-3 font-semibold text-slate-700 text-center">Company</th>
+                                    <th className="p-3 font-semibold text-slate-700">Vendor</th>
+                                    <th className="p-3 font-semibold text-slate-700 text-right">Amount</th>
+                                    <th className="p-3 font-semibold text-slate-700">Reason</th>
+                                    <th className="p-3 font-semibold text-slate-700 text-right">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {shortClosedOrders.map(order => {
+                                    const isJbec = (order.company || "").toLowerCase().includes("jbec");
+                                    return (
+                                        <tr key={order.id} className="border-t hover:bg-slate-50/80">
+                                            <td className="p-3 text-slate-600 whitespace-nowrap">
+                                                {order.short_closed_at ? formatDate(order.short_closed_at) : "—"}
+                                            </td>
+                                            <td className="p-3 font-bold text-primary whitespace-nowrap">{order.order_number}</td>
+                                            <td className="p-3 text-center">
+                                                <span className={`inline-block rounded-full px-2 py-0.5 text-[10.5px] font-bold ${isJbec ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                                    {isJbec ? "JBEC" : "Re-Bar"}
+                                                </span>
+                                            </td>
+                                            <td className="p-3 font-medium text-slate-900">{order.supplier}</td>
+                                            <td className="p-3 text-right font-semibold whitespace-nowrap">₹{formatNumber(order.grand_total)}</td>
+                                            <td className="p-3 text-xs text-slate-600 max-w-[220px] truncate" title={order.short_closed_reason || "—"}>
+                                                {order.short_closed_reason || "—"}
+                                            </td>
+                                            <td className="p-3 text-right">
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setShortClosedModalOpen(false);
+                                                        setViewOrder(order);
+                                                    }}
+                                                    className="gap-1"
+                                                >
+                                                    <Eye className="h-3.5 w-3.5" /> View
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </DialogContent>
+        </Dialog>
     </div></main>;
 }
 

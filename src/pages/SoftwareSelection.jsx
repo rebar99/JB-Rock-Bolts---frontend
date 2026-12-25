@@ -6,7 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
-import { fetchMyPendingPOApprovals, fetchOnlineUsers, openLogStream, fetchApplicationAccessUsers, forceLogoutUser } from "@/lib/api";
+import { fetchMyPendingPOApprovals, fetchMyPendingWOApprovals, fetchOnlineUsers, openLogStream, fetchApplicationAccessUsers, forceLogoutUser } from "@/lib/api";
 import { toast } from "sonner";
 
 const apps = [
@@ -101,10 +101,15 @@ export default function SoftwareSelection() {
         queryKey: ["my-pending-po-approvals"], queryFn: fetchMyPendingPOApprovals,
         enabled: !!user && applicationRole("store_purchase") !== "none", refetchInterval: 30_000,
     });
+    const { data: pendingWoApprovals = [] } = useQuery({
+        queryKey: ["my-pending-wo-approvals"], queryFn: fetchMyPendingWOApprovals,
+        enabled: !!user && applicationRole("store_purchase") !== "none", refetchInterval: 30_000,
+    });
     useEffect(() => {
-        if (pendingApprovals.length) setApprovalPopupOpen(true);
-    }, [pendingApprovals.length]);
+        if (pendingApprovals.length || pendingWoApprovals.length) setApprovalPopupOpen(true);
+    }, [pendingApprovals.length, pendingWoApprovals.length]);
     const openApprovals = () => { setApprovalPopupOpen(false); selectApplication("store_purchase"); navigate("/store-purchase/approvals"); };
+    const openWoApprovals = () => { setApprovalPopupOpen(false); selectApplication("store_purchase"); navigate("/store-purchase/wo-approvals"); };
 
     const [dismissedUserIds, setDismissedUserIds] = useState(() => new Set());
 
@@ -285,6 +290,68 @@ export default function SoftwareSelection() {
 
             <p className="pb-2 text-center text-xs text-slate-500">Secure business portal · One login, multiple workspaces</p>
         </section>
-        <Dialog open={approvalPopupOpen} onOpenChange={setApprovalPopupOpen}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle className="flex items-center gap-2 text-amber-700"><BellRing className="h-5 w-5" />New PO Approval Required</DialogTitle><DialogDescription>You have Purchase Orders waiting for your approval.</DialogDescription></DialogHeader><div className="max-h-72 space-y-3 overflow-y-auto">{pendingApprovals.map(order => <div key={order.id} className="rounded-lg border bg-slate-50 p-3 text-sm"><p className="font-bold text-slate-900">{order.order_number} · ₹{Number(order.grand_total || 0).toLocaleString("en-IN")}</p><p className="mt-1 text-slate-600">Vendor: {order.supplier}</p><p className="text-slate-600">Requested by: {order.created_by || "—"}</p></div>)}</div><div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setApprovalPopupOpen(false)}>Later</Button><Button onClick={openApprovals}>View PO Approvals</Button></div></DialogContent></Dialog>
+        <Dialog open={approvalPopupOpen} onOpenChange={setApprovalPopupOpen}>
+            <DialogContent className="sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2 text-amber-700">
+                        <BellRing className="h-5 w-5" />
+                        New Approval Required
+                    </DialogTitle>
+                    <DialogDescription>
+                        You have {pendingApprovals.length > 0 ? `${pendingApprovals.length} Purchase Order${pendingApprovals.length > 1 ? "s" : ""}` : ""}
+                        {pendingApprovals.length > 0 && pendingWoApprovals.length > 0 ? " and " : ""}
+                        {pendingWoApprovals.length > 0 ? `${pendingWoApprovals.length} Work Order${pendingWoApprovals.length > 1 ? "s" : ""}` : ""} waiting for your approval.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-72 space-y-3 overflow-y-auto">
+                    {pendingApprovals.map(order => {
+                        const isJbec = (order.company || "").toLowerCase().includes("jbec");
+                        return (
+                            <div key={`po-${order.id}`} className="rounded-lg border bg-slate-50 p-3 text-sm">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-bold text-slate-900">{order.order_number} · ₹{Number(order.grand_total || 0).toLocaleString("en-IN")}</p>
+                                    <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${isJbec ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                        {isJbec ? "JBEC PO" : "Re-Bar PO"}
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-slate-600">Vendor: {order.supplier}</p>
+                                <p className="text-slate-600">Requested by: {order.created_by || "—"}</p>
+                            </div>
+                        );
+                    })}
+                    {pendingWoApprovals.map(wo => {
+                        const isJbec = (wo.company || "").toLowerCase().includes("jb");
+                        return (
+                            <div key={`wo-${wo.id}`} className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-bold text-slate-900">{wo.order_number} · ₹{Number(wo.total_amount || 0).toLocaleString("en-IN")}</p>
+                                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10.5px] font-bold text-indigo-800">
+                                        Work Order
+                                    </span>
+                                    <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${isJbec ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"}`}>
+                                        {isJbec ? "JBEC" : "Re-Bar"}
+                                    </span>
+                                </div>
+                                <p className="mt-1 text-slate-600">Vendor: {wo.vendor_name || "—"}</p>
+                                <p className="text-slate-600">Requested by: {wo.created_by || "—"}</p>
+                            </div>
+                        );
+                    })}
+                </div>
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="outline" onClick={() => setApprovalPopupOpen(false)}>Later</Button>
+                    {pendingWoApprovals.length > 0 && (
+                        <Button variant="outline" className="border-indigo-300 text-indigo-700 hover:bg-indigo-50" onClick={openWoApprovals}>
+                            View WO Approvals ({pendingWoApprovals.length})
+                        </Button>
+                    )}
+                    {pendingApprovals.length > 0 && (
+                        <Button onClick={openApprovals}>
+                            View PO Approvals ({pendingApprovals.length})
+                        </Button>
+                    )}
+                </div>
+            </DialogContent>
+        </Dialog>
     </main>;
 }
