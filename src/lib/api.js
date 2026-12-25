@@ -1183,6 +1183,9 @@ export const updateProdUserPermissions = (userId, body) => put(`/api/production/
 
 export const fetchProdSettings = () => get("/api/production/settings");
 export const updateProdSettings = (body) => put("/api/production/settings", body);
+export const saveProdOperatorNames = (operator_names) => put("/api/production/operator-names", { operator_names });
+export const renameMachineCategory = (body) => put("/api/production/machine-categories/rename", body);
+export const deleteMachineCategory = (name) => del(`/api/production/machine-categories?name=${encodeURIComponent(name)}`);
 
 export const fetchProdDashboard = (params) => {
     if (!params) return get("/api/production/dashboard");
@@ -1201,6 +1204,11 @@ export const deleteProdMachine = (id) => del(`/api/production/machines/${id}`);
 
 export const fetchProdDowntime = (machineId) => get("/api/production/downtime", machineId ? { machine_id: machineId } : {});
 export const createProdDowntime = (body) => post("/api/production/downtime", body);
+
+export const fetchMachineActivities = (params = {}) => get("/api/production/machine-activities", params);
+export const createMachineActivity = (body) => post("/api/production/machine-activities", body);
+export const updateMachineActivity = (id, body) => put(`/api/production/machine-activities/${id}`, body);
+export const deleteMachineActivity = (id) => del(`/api/production/machine-activities/${id}`);
 
 export const fetchProdHREmployees = () => get("/api/production/hr-employees");
 export const fetchProdShifts = () => get("/api/production/shifts");
@@ -1229,6 +1237,32 @@ export const createProdDispatch = (body) => post("/api/production/dispatches", b
 export const fetchProdFGSummary = (params) => get("/api/production/finished-goods-summary", params);
 export const addProdOpeningFG = (body) => post("/api/production/finished-goods/opening-stock", body);
 export const updateProdOpeningFG = (body) => put("/api/production/finished-goods/opening-stock", body);
+
+export const fetchCouplerStockOverview = (params = {}) => get("/api/production/coupler-stock/overview", params);
+export const addCouplerSFOpening = (body) => post("/api/production/coupler-stock/semi-finished/opening", body);
+export const addCouplerCNCProduction = (body) => post("/api/production/coupler-stock/semi-finished/cnc-production", body);
+export const addCouplerPunchingTransfer = (body) => post("/api/production/coupler-stock/punching-transfer", body);
+export const addCouplerFFOpening = (body) => post("/api/production/coupler-stock/final-finished/opening", body);
+export const addCouplerFFDispatch = (body) => post("/api/production/coupler-stock/final-finished/dispatch", body);
+export const updateCouplerStockTx = (id, body) => put(`/api/production/coupler-stock/transactions/${id}`, body);
+export const deleteCouplerStockTx = (id) => del(`/api/production/coupler-stock/transactions/${id}`);
+export const fetchCouplerStockLedger = (params = {}) => get("/api/production/coupler-stock/ledger", params);
+export const exportCouplerStockLedgerExcel = async (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.append(k, String(v));
+    });
+    const url = `${BASE}/api/production/coupler-stock/ledger/excel${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const token = getToken();
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to export Coupler Stock Ledger Excel");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "coupler_stock_ledger.xlsx";
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
 
 export const fetchProdStageStock = () => get("/api/production/stage-stock");
 export const fetchProdStageLedger = (params = {}) => get("/api/production/stage-stock/ledger", params);
@@ -1276,6 +1310,15 @@ export const fetchMPDashboard = (params = {}) => get("/api/production/micropile/
 export const fetchMPMachines = (params = {}) => get("/api/production/micropile/machines", params);
 export const createMPMachine = (body) => post("/api/production/micropile/machines", body);
 export const updateMPMachine = (id, body) => put(`/api/production/micropile/machines/${id}`, body);
+export const deleteMPMachine = (id) => del(`/api/production/micropile/machines/${id}`);
+export const fetchMPMachineCategories = () => get("/api/production/micropile/machine-categories");
+export const addMPMachineCategory = (body) => post("/api/production/micropile/machine-categories", body);
+export const renameMPMachineCategory = (body) => put("/api/production/micropile/machine-categories/rename", body);
+export const deleteMPMachineCategory = (value) => del(`/api/production/micropile/machine-categories?value=${encodeURIComponent(value)}`);
+export const fetchMPMachineActivities = (params = {}) => get("/api/production/micropile/machine-activities", params);
+export const createMPMachineActivity = (body) => post("/api/production/micropile/machine-activities", body);
+export const updateMPMachineActivity = (id, body) => put(`/api/production/micropile/machine-activities/${id}`, body);
+export const deleteMPMachineActivity = (id) => del(`/api/production/micropile/machine-activities/${id}`);
 export const fetchMPMaintenance = (params = {}) => get("/api/production/micropile/machines/maintenance", params);
 export const createMPMaintenance = (body) => post("/api/production/micropile/machines/maintenance", body);
 
@@ -1339,6 +1382,15 @@ export const saveDCPSettings = (values) => put("/api/production/dcp/settings", {
 export const fetchDCPMachines = (params = {}) => get("/api/production/dcp/machines", params);
 export const createDCPMachine = (body) => post("/api/production/dcp/machines", body);
 export const updateDCPMachine = (id, body) => put(`/api/production/dcp/machines/${id}`, body);
+export const deleteDCPMachine = (id) => del(`/api/production/dcp/machines/${id}`);
+export const fetchDCPMachineCategories = () => get("/api/production/dcp/machine-categories");
+export const addDCPMachineCategory = (body) => post("/api/production/dcp/machine-categories", body);
+export const renameDCPMachineCategory = (body) => put("/api/production/dcp/machine-categories/rename", body);
+export const deleteDCPMachineCategory = (value) => del(`/api/production/dcp/machine-categories?value=${encodeURIComponent(value)}`);
+export const fetchDCPMachineActivities = (params = {}) => get("/api/production/dcp/machine-activities", params);
+export const createDCPMachineActivity = (body) => post("/api/production/dcp/machine-activities", body);
+export const updateDCPMachineActivity = (id, body) => put(`/api/production/dcp/machine-activities/${id}`, body);
+export const deleteDCPMachineActivity = (id) => del(`/api/production/dcp/machine-activities/${id}`);
 export const fetchDCPMaintenance = () => get("/api/production/dcp/machines/maintenance");
 export const createDCPMaintenance = (body) => post("/api/production/dcp/machines/maintenance", body);
 

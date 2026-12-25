@@ -5,8 +5,8 @@ import { Topbar } from "@/components/layout/Topbar";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
 import ManufacturingDashboard from "@/components/production/ManufacturingDashboard";
 import ProductionDashboard from "@/components/production/ProductionDashboard";
-import ProductionPlanning from "@/components/production/ProductionPlanning";
 import MachineManagement from "@/components/production/MachineManagement";
+import MachinePerformanceDetails from "@/components/production/MachinePerformanceDetails";
 import ProductionEntry from "@/components/production/ProductionEntry";
 import ShiftManagement from "@/components/production/ShiftManagement";
 import QualityInspection from "@/components/production/QualityInspection";
@@ -16,13 +16,11 @@ import StockManagement from "@/components/production/StockManagement";
 import ProductionReports from "@/components/production/ProductionReports";
 import ProductionSettings from "@/components/production/ProductionSettings";
 import MicropileDashboard from "@/components/production/micropile/MicropileDashboard";
-import MicropilePlanning from "@/components/production/micropile/MicropilePlanning";
 import MicropileMachines from "@/components/production/micropile/MicropileMachines";
 import MicropileEntry from "@/components/production/micropile/MicropileEntry";
 import MicropileShifts from "@/components/production/micropile/MicropileShifts";
 import MicropileReports from "@/components/production/micropile/MicropileReports";
 import DCPDashboard from "@/components/production/dcp/DCPDashboard";
-import DCPPlanning from "@/components/production/dcp/DCPPlanning";
 import DCPMachines from "@/components/production/dcp/DCPMachines";
 import DCPEntry from "@/components/production/dcp/DCPEntry";
 import DCPShifts from "@/components/production/dcp/DCPShifts";
@@ -31,7 +29,6 @@ import DCPReports from "@/components/production/dcp/DCPReports";
 const COUPLER_TITLES = {
     "": ["Coupler — Production Dashboard", "Rebar Couplers India Pvt. Ltd. — Live Manufacturing Overview"],
     dashboard: ["Coupler — Production Dashboard", "Rebar Couplers India Pvt. Ltd. — Live Manufacturing Overview"],
-    planning: ["Coupler — Production Planning & Raw Material", "Customer Order & Stock Production Plans + KG/NOS Raw Material"],
     machines: ["Coupler — Machine Management", "Machines, Working Hours, Breakdown & Maintenance"],
     entry: ["Coupler — Production Entry", "Machine-wise Production: Cutting → Drilling → CNC → Punching"],
     shifts: ["Coupler — Shift Management", "Day & Night Shift Timings and HR Employee-Machine Assignments"],
@@ -45,7 +42,6 @@ const COUPLER_TITLES = {
 
 const MICROPILE_TITLES = {
     "": ["Micropile/Umbrellapipes — Production Dashboard", "Live Overview: Raw Pipe → Cutting → Threading → CNC → Painting → Dispatch"],
-    planning: ["Micropile/Umbrellapipes — Production Planning & Raw Material", "Raw Material Pipe Received (KG & NOS) & Stage Pending Stock"],
     machines: ["Micropile/Umbrellapipes — Machine Management", "Pipe Cutting / Grinder, Threading & CNC Machines + Maintenance"],
     entry: ["Micropile/Umbrellapipes — Production Entry", "Pipe Cutting → Threading → CNC → Painting → Final Dispatch"],
     shifts: ["Micropile/Umbrellapipes — Shift Management", "Day & Night Shift Timings and HR Employee-Machine Assignments"],
@@ -55,7 +51,6 @@ const MICROPILE_TITLES = {
 
 const SECTION_LABELS = {
     "": "Production Dashboard",
-    planning: "Production Planning",
     machines: "Machine Management",
     entry: "Production Entry",
     shifts: "Shift Management",
@@ -64,7 +59,6 @@ const SECTION_LABELS = {
 
 const DCP_TITLES = {
     "": ["DCP Anchor — Production Dashboard", "Live Overview: Cutting → Chemical Wash → Zinc → Oven 1 → Epoxy → Oven 2 → Pipe Fill → Grout → Packing"],
-    planning: ["DCP Anchor — Production Planning & Raw Material", "Raw Material (KG & NOS), Stage Stock & Admin Oven Settings"],
     machines: ["DCP Anchor — Machine Management", "All 9 DCP Anchor Machine Categories + Downtime & Maintenance"],
     entry: ["DCP Anchor — Production Entry", "9-Stage Transactional Production Workflow with Auto Stage Transfers"],
     shifts: ["DCP Anchor — Shift Management", "Day & Night Shift Timings and HR Employee Assignments"],
@@ -113,8 +107,8 @@ export default function Production() {
                             <Route path="dashboard" element={<ManufacturingDashboard />} />
 
                             {/* Coupler workspace */}
-                            <Route path="planning" element={<ProductionPlanning />} />
                             <Route path="machines" element={<MachineManagement />} />
+                            <Route path="machines/:machineId" element={<MachinePerformanceDetails />} />
                             <Route path="entry" element={<ProductionEntry />} />
                             <Route path="shifts" element={<ShiftManagement />} />
                             <Route path="quality" element={<QualityInspection />} />
@@ -126,8 +120,8 @@ export default function Production() {
 
                             {/* Micropile (separate production workspace) */}
                             <Route path="micropile" element={<MicropileDashboard />} />
-                            <Route path="micropile/planning" element={<MicropilePlanning />} />
                             <Route path="micropile/machines" element={<MicropileMachines />} />
+                            <Route path="micropile/machines/:machineId" element={<MachinePerformanceDetails workspace="micropile" />} />
                             <Route path="micropile/entry" element={<MicropileEntry />} />
                             <Route path="micropile/shifts" element={<MicropileShifts />} />
                             <Route path="micropile/stock" element={<StockManagement unit="micropile" />} />
@@ -135,8 +129,8 @@ export default function Production() {
 
                             {/* DCP Anchor (separate complete production workspace) */}
                             <Route path="dcp" element={<DCPDashboard />} />
-                            <Route path="dcp/planning" element={<DCPPlanning />} />
                             <Route path="dcp/machines" element={<DCPMachines />} />
+                            <Route path="dcp/machines/:machineId" element={<MachinePerformanceDetails workspace="dcp" />} />
                             <Route path="dcp/entry" element={<DCPEntry />} />
                             <Route path="dcp/shifts" element={<DCPShifts />} />
                             <Route path="dcp/stock" element={<StockManagement unit="dcp" />} />

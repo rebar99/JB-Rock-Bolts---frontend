@@ -5,7 +5,6 @@ import {
     Boxes,
     ChevronDown,
     ChevronRight,
-    ClipboardList,
     Cog,
     Factory,
     Layers,
@@ -17,7 +16,6 @@ import { cn } from "@/lib/utils";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 const SUB_MENUS = [
-    { key: "planning", label: "Production Planning", Icon: ClipboardList },
     { key: "machines", label: "Machine Management", Icon: Cog },
     { key: "entry", label: "Production Entry", Icon: PlaySquare },
     { key: "stock", label: "Stock Management", Icon: Boxes },

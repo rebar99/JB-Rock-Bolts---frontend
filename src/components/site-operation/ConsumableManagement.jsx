@@ -461,25 +461,27 @@ export default function ConsumableManagement() {
                 <CardContent className="p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                            <h2 className="text-lg font-bold">Consumable Management — Chaser Stock System</h2>
+                            <h2 className="text-lg font-bold">Consumable Management</h2>
                             <p className="text-xs text-muted-foreground">
-                                Category-wise Received Details, Dispatch Details, Stock Transfer &amp; Balance Stock
+                                Category-wise Received Details, Dispatch Details &amp; Balance Stock
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
+                            {viewMode !== "ledger" && (
+                                <Button size="sm" className="h-8 px-2.5 text-xs" variant="outline" onClick={() => setViewMode("ledger")}>
+                                    ← Back
+                                </Button>
+                            )}
                             <Button size="sm" className="h-8 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white" onClick={openAddReceived}>
-                                <Plus className="h-3.5 w-3.5 mr-1" /> Add Received
+                                <Plus className="h-3.5 w-3.5 mr-1" /> Add
                             </Button>
                             <Button size="sm" className="h-8 px-2.5 text-xs bg-blue-600 hover:bg-blue-700 text-white" onClick={openAddDispatch}>
                                 <Plus className="h-3.5 w-3.5 mr-1" /> Add Dispatch
                             </Button>
-                            <Button size="sm" className="h-8 px-2.5 text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={openAddTransfer}>
-                                <ArrowLeftRight className="h-3.5 w-3.5 mr-1" /> Stock Transfer
-                            </Button>
-                            <Button size="sm" className="h-8 px-2.5 text-xs" variant={viewMode === "balance" ? "default" : "outline"} onClick={() => setViewMode("balance")}>
+                            <Button size="sm" className="h-8 px-2.5 text-xs" variant={viewMode === "balance" ? "default" : "outline"} onClick={() => setViewMode((v) => (v === "balance" ? "ledger" : "balance"))}>
                                 <Layers className="h-3.5 w-3.5 mr-1" /> Balance Stock
                             </Button>
-                            <Button size="sm" className="h-8 px-2.5 text-xs" variant={viewMode === "report" ? "default" : "outline"} onClick={() => setViewMode("report")}>
+                            <Button size="sm" className="h-8 px-2.5 text-xs" variant={viewMode === "report" ? "default" : "outline"} onClick={() => setViewMode((v) => (v === "report" ? "ledger" : "report"))}>
                                 <BarChart3 className="h-3.5 w-3.5 mr-1" /> Monthly Report
                             </Button>
                             <Button size="sm" className="h-8 px-2 text-xs" variant="outline" onClick={() => setSizeModal(true)}>
@@ -545,11 +547,6 @@ export default function ConsumableManagement() {
                             <TabsTrigger value="dispatch">
                                 <ArrowUpFromLine className="h-3.5 w-3.5 mr-1.5" /> Dispatch Details ({dispatchRows.length})
                             </TabsTrigger>
-                            <TabsTrigger value="transfer">
-                                <ArrowLeftRight className="h-3.5 w-3.5 mr-1.5" />
-                                {activeCat.name.toLowerCase().includes("landies") ? "Sided to Sided Transfer" : "Stock Transfer"} ({transferRows.length})
-                            </TabsTrigger>
-                            <TabsTrigger value="balance">Balance Stock</TabsTrigger>
                         </TabsList>
 
                         {/* Received Details */}
@@ -783,17 +780,22 @@ export default function ConsumableManagement() {
             {/* VIEW 2: BALANCE STOCK (ALL CATEGORIES) */}
             {viewMode === "balance" && (
                 <Card>
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-base">Category-wise Balance Stock</CardTitle>
-                        <p className="text-xs text-muted-foreground">
-                            Formula: Balance Stock = Total Received - Total Dispatch + Transfer In - Transfer Out
-                        </p>
+                    <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
+                        <div>
+                            <CardTitle className="text-base">Category-wise Balance Stock</CardTitle>
+                            <p className="text-xs text-muted-foreground">
+                                Formula: Balance Stock = Total Received - Total Dispatch + Transfer In - Transfer Out
+                            </p>
+                        </div>
+                        <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => setViewMode("ledger")}>
+                            ← Back to Stock Ledger
+                        </Button>
                     </CardHeader>
                     <CardContent className="p-0 overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead className="bg-muted/60 border-b">
                                 <tr>
-                                    <th className="p-3 text-left">Chaser Category</th>
+                                    <th className="p-3 text-left">Category</th>
                                     {(balanceData?.sizes || chaserSizes.map((s) => s.key)).map((sz) => (
                                         <th key={sz} className="p-3 text-right">{sz}</th>
                                     ))}
@@ -1029,7 +1031,7 @@ export default function ConsumableManagement() {
                     >
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label className="text-xs font-medium block mb-1">Chaser Category *</label>
+                                <label className="text-xs font-medium block mb-1">Category *</label>
                                 <select required className="h-9 w-full rounded border px-2 text-sm" value={recForm.category_id} onChange={(e) => setRecForm({ ...recForm, category_id: e.target.value })}>
                                     <option value="">Select Category</option>
                                     {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -1105,7 +1107,7 @@ export default function ConsumableManagement() {
                     >
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label className="text-xs font-medium block mb-1">Chaser Category *</label>
+                                <label className="text-xs font-medium block mb-1">Category *</label>
                                 <select
                                     required
                                     className="h-9 w-full rounded border px-2 text-sm"
@@ -1213,7 +1215,7 @@ export default function ConsumableManagement() {
                     >
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             <div>
-                                <label className="text-xs font-medium block mb-1">Chaser Category *</label>
+                                <label className="text-xs font-medium block mb-1">Category *</label>
                                 <select required className="h-9 w-full rounded border px-2 text-sm" value={trForm.category_id} onChange={(e) => setTrForm({ ...trForm, category_id: e.target.value })}>
                                     {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 </select>
@@ -1337,7 +1339,7 @@ export default function ConsumableManagement() {
             {/* MODAL: ADD CATEGORY */}
             <Dialog open={catModal} onOpenChange={setCatModal}>
                 <DialogContent className="max-w-md">
-                    <DialogHeader><DialogTitle>Add Chaser Category</DialogTitle></DialogHeader>
+                    <DialogHeader><DialogTitle>Add Category</DialogTitle></DialogHeader>
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();

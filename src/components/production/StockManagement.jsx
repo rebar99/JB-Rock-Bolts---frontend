@@ -27,8 +27,36 @@ import {
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Eye, PackageCheck, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
+import { Eye, FilterX, PackageCheck, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
+import CouplerStockManagement from "@/components/production/CouplerStockManagement";
+import { FilterableHeader } from "@/components/FilterableHeader";
+import { useResizableColumns } from "@/hooks/useResizableColumns";
+import { useColumnFilters } from "@/hooks/useColumnFilters";
+import { useSortableRows } from "@/hooks/useSortableRows";
+
+const STOCK_DEFAULT_WIDTHS = {
+    sno: 65,
+    item_size: 165,
+    batch: 145,
+    opening: 145,
+    newly_packed: 145,
+    total_packed: 145,
+    dispatched: 135,
+    balance: 165,
+    action: 255,
+};
+
+const SEMI_WIP_WIDTHS = {
+    sno: 65,
+    item_size: 175,
+    stage: 165,
+    received: 135,
+    processed: 135,
+    accepted: 135,
+    rejected: 135,
+    pending: 165,
+};
 
 const UNIT_META = {
     coupler: {
@@ -66,11 +94,19 @@ const isPreviousMonthDate = (dateStr) => {
 };
 
 export default function StockManagement({ unit = "coupler" }) {
+    if (unit === "coupler") {
+        return <CouplerStockManagement />;
+    }
     const qc = useQueryClient();
     const meta = UNIT_META[unit] || UNIT_META.coupler;
+    const [activeTab, setActiveTab] = useState("semi"); // semi | final
     const [search, setSearch] = useState("");
     const [fromDate, setFromDate] = useState("");
     const [toDate, setToDate] = useState("");
+    const { widths: colWidths, startResize: startColResize } = useResizableColumns(`colw:stock-${unit}-v1`, STOCK_DEFAULT_WIDTHS);
+    const { widths: semiWidths, startResize: startSemiResize } = useResizableColumns(`colw:stock-semi-${unit}-v1`, SEMI_WIP_WIDTHS);
+    const { filters: colFilters, setFilter: setColFilter, clearAllFilters: clearAllColFilters } = useColumnFilters();
+    const { filters: semiFilters, setFilter: setSemiFilter, clearAllFilters: clearAllSemiFilters } = useColumnFilters();
     const [openModal, setOpenModal] = useState(false);
     const [editingRow, setEditingRow] = useState(null);
     const [editOpeningQty, setEditOpeningQty] = useState("");
@@ -601,8 +637,88 @@ export default function StockManagement({ unit = "coupler" }) {
         );
     }, [unit, couplerFG, couplerFGError, couplerSizes, couplerStage, couplerDispatches, mpFG, mpFGError, mpStage, mpDispatches, dcpFG, dcpFGError, dcpStage, dcpDispatches, search]);
 
+    const stockAccessors = useMemo(() => ({
+        item_size: (r) => r.coupler_size || r.size_label || r.product_size || "—",
+        batch: (r) => (unit === "coupler" ? r.product_category : (r.batch_number || "—")),
+        opening_qty: (r) => Number(r.opening_qty ?? 0),
+        newly_packed_qty: (r) => Number(r.newly_packed_qty ?? 0),
+        total_packed_qty: (r) => Number(r.total_packed_qty ?? 0),
+        dispatched_qty: (r) => Number(r.dispatched_qty ?? 0),
+        balance_qty: (r) => Number(r.balance_qty ?? 0),
+    }), [unit]);
+
+    const colFilteredRows = useMemo(() => {
+        const entries = Object.entries(colFilters);
+        if (!entries.length) return rows;
+        return rows.filter((r) =>
+            entries.every(([key, allowed]) => {
+                const raw = stockAccessors[key]?.(r);
+                const val = raw == null || raw === "" ? "—" : String(raw);
+                return allowed.has(val);
+            })
+        );
+    }, [rows, colFilters, stockAccessors]);
+
+    const { sortedRows: displayRows, sortConfig, setSort } = useSortableRows(colFilteredRows);
+    const activeFilterCount = Object.keys(colFilters).length;
+
+    const semiRawRows = useMemo(() => {
+        const src = unit === "micropile"
+            ? mpStage.filter((s) => s.stage !== "ready_dispatch").map((s) => ({
+                id: s.id,
+                item_size: `${s.pipe_diameter || ""} / ${s.pipe_length || ""}`.replace(/^\s*\/\s*|\s*\/\s*$/g, "") || "—",
+                stage: (s.stage || "").replace(/_/g, " "),
+                received_qty: Number(s.received_qty || 0),
+                processed_qty: Number(s.processed_qty || 0),
+                accepted_qty: Number(s.accepted_qty || 0),
+                rejected_qty: Number(s.rejected_qty || 0),
+                pending_qty: Number(s.pending_qty || 0),
+            }))
+            : dcpStage.filter((s) => s.stage !== "finished_goods").map((s) => ({
+                id: s.id,
+                item_size: `${s.product_size || ""}${s.batch_number ? ` / ${s.batch_number}` : ""}` || "—",
+                stage: (s.stage || "").replace(/_/g, " "),
+                received_qty: Number(s.received_qty || 0),
+                processed_qty: Number(s.processed_qty || 0),
+                accepted_qty: Number(s.accepted_qty || 0),
+                rejected_qty: Number(s.rejected_qty || 0),
+                pending_qty: Number(s.pending_qty || 0),
+            }));
+        const q = search.trim().toLowerCase();
+        if (!q) return src;
+        return src.filter((r) =>
+            r.item_size.toLowerCase().includes(q) || r.stage.toLowerCase().includes(q)
+        );
+    }, [unit, mpStage, dcpStage, search]);
+
+    const semiFilteredRows = useMemo(() => {
+        const entries = Object.entries(semiFilters);
+        if (!entries.length) return semiRawRows;
+        return semiRawRows.filter((r) =>
+            entries.every(([key, allowed]) => {
+                const raw = r[key];
+                const val = raw == null || raw === "" ? "—" : String(raw);
+                return allowed.has(val);
+            })
+        );
+    }, [semiRawRows, semiFilters]);
+
+    const { sortedRows: semiDisplayRows, sortConfig: semiSortConfig, setSort: setSemiSort } = useSortableRows(semiFilteredRows);
+    const semiActiveFilterCount = Object.keys(semiFilters).length;
+
+    const semiTotals = useMemo(() => semiDisplayRows.reduce(
+        (acc, r) => ({
+            received: acc.received + r.received_qty,
+            processed: acc.processed + r.processed_qty,
+            accepted: acc.accepted + r.accepted_qty,
+            rejected: acc.rejected + r.rejected_qty,
+            pending: acc.pending + r.pending_qty,
+        }),
+        { received: 0, processed: 0, accepted: 0, rejected: 0, pending: 0 }
+    ), [semiDisplayRows]);
+
     const totals = useMemo(() => {
-        return rows.reduce(
+        return displayRows.reduce(
             (acc, r) => ({
                 opening: acc.opening + Number(r.opening_qty || 0),
                 newlyPacked: acc.newlyPacked + Number(r.newly_packed_qty || 0),
@@ -612,15 +728,44 @@ export default function StockManagement({ unit = "coupler" }) {
             }),
             { opening: 0, newlyPacked: 0, totalPacked: 0, dispatched: 0, balance: 0 }
         );
-    }, [rows]);
+    }, [displayRows]);
 
     return (
         <div className="space-y-6">
+            {/* 1. Stock Management Tabs (Full-Width Top) */}
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl border bg-slate-100 p-1.5">
+                <button
+                    type="button"
+                    onClick={() => setActiveTab("semi")}
+                    className={`w-full rounded-lg px-4 py-2.5 text-sm font-bold transition ${
+                        activeTab === "semi" ? "bg-slate-900 text-white shadow-sm" : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                >
+                    Semi Finished Stock
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setActiveTab("final")}
+                    className={`w-full rounded-lg px-4 py-2.5 text-sm font-bold transition ${
+                        activeTab === "final" ? "bg-slate-900 text-white shadow-sm" : "text-slate-700 hover:bg-slate-200"
+                    }`}
+                >
+                    Final Finished Stock
+                </button>
+            </div>
+
             {/* Header + Summary Cards */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 className="text-lg font-bold text-slate-900">{meta.title}</h2>
-                    <p className="text-xs text-slate-500">{meta.subtitle}</p>
+                    <h2 className="text-lg font-bold text-slate-900">
+                        {unit === "micropile" ? "Micropile/Umbrellapipes" : "DCP Anchor"} —{" "}
+                        {activeTab === "semi" ? "Semi Finished Stock" : "Final Finished Stock"}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                        {activeTab === "semi"
+                            ? "Stage-Wise Work-In-Progress (WIP) Stock Summary"
+                            : "Packed, Dispatched & Available Ready Stock"}
+                    </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 h-8 text-xs">
@@ -677,86 +822,183 @@ export default function StockManagement({ unit = "coupler" }) {
                     <Button type="button" size="sm" variant="outline" onClick={handleRefresh} disabled={isFetching} className="h-8">
                         <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} /> Refresh
                     </Button>
-                    <Button type="button" size="sm" onClick={() => setOpenModal(true)}>
-                        <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Opening Stock
-                    </Button>
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {[
-                    ["Opening Stock", totals.opening, "text-slate-900"],
-                    ["Newly Packed", totals.newlyPacked, "text-blue-700"],
-                    ["Total Packed", totals.totalPacked, "text-indigo-700"],
-                    ["Total Dispatched", totals.dispatched, "text-amber-700"],
-                    ["Pending / Balance", totals.balance, "text-emerald-700"],
-                ].map(([lbl, val, cls]) => (
-                    <div key={lbl} className="rounded-xl border bg-white p-3.5 shadow-sm">
-                        <p className="text-[11px] font-semibold uppercase text-slate-500">{lbl}</p>
-                        <p className={`mt-1 text-xl font-bold tabular-nums ${cls}`}>{val.toLocaleString("en-IN")} Nos</p>
+            {activeTab === "semi" ? (
+                <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {[
+                            ["Total Semi Finished Stock", semiTotals.pending, "text-blue-700"],
+                            ["Total Received (WIP)", semiTotals.received, "text-indigo-700"],
+                            ["Total Accepted (WIP)", semiTotals.accepted, "text-emerald-700"],
+                            ["Rejected Qty", semiTotals.rejected, "text-rose-700"],
+                        ].map(([lbl, val, cls]) => (
+                            <div key={lbl} className="rounded-xl border bg-white p-3.5 shadow-sm">
+                                <p className="text-[11px] font-semibold uppercase text-slate-500">{lbl}</p>
+                                <p className={`mt-1 text-xl font-bold tabular-nums ${cls}`}>{val.toLocaleString("en-IN")} Nos</p>
+                            </div>
+                        ))}
                     </div>
-                ))}
-            </div>
+
+                    <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
+                        <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-base font-bold text-slate-900">Semi Finished Stock (Stage-Wise WIP)</span>
+                            {semiActiveFilterCount > 0 && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={clearAllSemiFilters}
+                                    className="h-7 px-2.5 text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
+                                >
+                                    <FilterX className="mr-1 h-3.5 w-3.5" /> Clear Filters ({semiActiveFilterCount})
+                                </Button>
+                            )}
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm border-collapse">
+                                <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
+                                    <tr>
+                                        <th style={{ width: semiWidths.sno, minWidth: semiWidths.sno, maxWidth: semiWidths.sno }} className="relative select-none px-3 py-3 text-center">
+                                            <span>S.No.</span>
+                                            <div onMouseDown={startSemiResize("sno")} className="group absolute right-0 top-0 h-full w-2.5 cursor-col-resize hover:bg-primary/20 z-10 flex justify-center" title="Drag to resize column">
+                                                <div className="w-[3px] h-full bg-border group-hover:bg-primary rounded-full transition-colors" />
+                                            </div>
+                                        </th>
+                                        <FilterableHeader label="Item / Size" columnKey="item_size" width={semiWidths.item_size} onResizeStart={startSemiResize("item_size")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.item_size} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Stage / Process" columnKey="stage" width={semiWidths.stage} onResizeStart={startSemiResize("stage")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.stage} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Received" columnKey="received_qty" type="number" width={semiWidths.received} onResizeStart={startSemiResize("received")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.received_qty} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Processed" columnKey="processed_qty" type="number" width={semiWidths.processed} onResizeStart={startSemiResize("processed")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.processed_qty} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Accepted" columnKey="accepted_qty" type="number" width={semiWidths.accepted} onResizeStart={startSemiResize("accepted")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.accepted_qty} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Rejected" columnKey="rejected_qty" type="number" width={semiWidths.rejected} onResizeStart={startSemiResize("rejected")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.rejected_qty} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                        <FilterableHeader label="Available / Pending" columnKey="pending_qty" type="number" width={semiWidths.pending} onResizeStart={startSemiResize("pending")} sortConfig={semiSortConfig} setSort={setSemiSort} rows={semiRawRows} filterValue={semiFilters.pending_qty} onApplyFilter={setSemiFilter} className="px-3 py-3" />
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {semiDisplayRows.length ? semiDisplayRows.map((r, idx) => (
+                                        <tr key={r.id || idx} className="hover:bg-slate-50">
+                                            <td className="px-3 py-3 text-center text-slate-500 tabular-nums">{idx + 1}</td>
+                                            <td className="px-3 py-3 text-center font-bold text-slate-900">{r.item_size}</td>
+                                            <td className="px-3 py-3 text-center capitalize font-medium text-slate-700">{r.stage}</td>
+                                            <td className="px-3 py-3 text-center tabular-nums">{r.received_qty} Nos</td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-blue-700 font-semibold">{r.processed_qty} Nos</td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-indigo-700 font-semibold">{r.accepted_qty} Nos</td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-rose-700 font-semibold">{r.rejected_qty} Nos</td>
+                                            <td className="px-3 py-3 text-center tabular-nums font-bold text-emerald-700">{r.pending_qty} Nos</td>
+                                        </tr>
+                                    )) : (
+                                        <tr><td colSpan={8} className="p-8 text-center text-slate-400">No semi finished WIP stock found.</td></tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </>
+            ) : (
+                <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {[
+                            ["Total Final Finished Stock", totals.balance, "text-emerald-700"],
+                            ["Opening Stock", totals.opening, "text-slate-900"],
+                            ["Newly Packed", totals.newlyPacked, "text-blue-700"],
+                            ["Total Dispatched", totals.dispatched, "text-amber-700"],
+                        ].map(([lbl, val, cls]) => (
+                            <div key={lbl} className="rounded-xl border bg-white p-3.5 shadow-sm">
+                                <p className="text-[11px] font-semibold uppercase text-slate-500">{lbl}</p>
+                                <p className={`mt-1 text-xl font-bold tabular-nums ${cls}`}>{val.toLocaleString("en-IN")} Nos</p>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="flex justify-end">
+                        <Button type="button" size="sm" variant="outline" onClick={() => setOpenModal(true)}>
+                            <Plus className="mr-1.5 h-3.5 w-3.5" /> Add Opening Stock
+                        </Button>
+                    </div>
 
             {/* Item-Wise Packed, Dispatched & Balance Table */}
             <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex items-center gap-2">
-                    <PackageCheck className="h-4 w-4 text-emerald-600" />
-                    <h3 className="text-sm font-bold text-slate-900">Item-Wise Packed, Dispatched &amp; Balance Stock</h3>
+                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <PackageCheck className="h-4 w-4 text-emerald-600" />
+                        <h3 className="text-base font-bold text-slate-900">Item-Wise Packed, Dispatched &amp; Balance Stock</h3>
+                    </div>
+                    {activeFilterCount > 0 && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={clearAllColFilters}
+                            className="h-7 px-2.5 text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
+                        >
+                            <FilterX className="mr-1 h-3.5 w-3.5" /> Clear Filters ({activeFilterCount})
+                        </Button>
+                    )}
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
+                    <table className="w-full text-sm border-collapse">
+                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
                             <tr>
-                                <th className="px-3 py-2.5 text-left">S.No.</th>
-                                <th className="px-3 py-2.5 text-left">Item / Size</th>
+                                <th style={{ width: colWidths.sno, minWidth: colWidths.sno, maxWidth: colWidths.sno }} className="relative select-none px-3 py-3 text-center">
+                                    <span>S.No.</span>
+                                    <div onMouseDown={startColResize("sno")} className="group absolute right-0 top-0 h-full w-2.5 cursor-col-resize hover:bg-primary/20 z-10 flex justify-center" title="Drag to resize column">
+                                        <div className="w-[3px] h-full bg-border group-hover:bg-primary rounded-full transition-colors" />
+                                    </div>
+                                </th>
+                                <FilterableHeader label="Item / Size" columnKey="item_size" accessor={stockAccessors.item_size} width={colWidths.item_size} onResizeStart={startColResize("item_size")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.item_size} onApplyFilter={setColFilter} className="px-3 py-3" />
                                 {unit !== "micropile" && (
-                                    <th className="px-3 py-2.5 text-left">{unit === "coupler" ? "Category" : "Batch No"}</th>
+                                    <FilterableHeader label={unit === "coupler" ? "Category" : "Batch No"} columnKey="batch" accessor={stockAccessors.batch} width={colWidths.batch} onResizeStart={startColResize("batch")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.batch} onApplyFilter={setColFilter} className="px-3 py-3" />
                                 )}
-                                <th className="px-3 py-2.5 text-right">Opening Stock</th>
-                                <th className="px-3 py-2.5 text-right">Newly Packed</th>
-                                <th className="px-3 py-2.5 text-right">Total Packed</th>
-                                <th className="px-3 py-2.5 text-right">Dispatched</th>
-                                <th className="px-3 py-2.5 text-right">Pending / Balance</th>
-                                <th className="px-3 py-2.5 text-center">Action</th>
+                                <FilterableHeader label="Opening Stock" columnKey="opening_qty" type="number" accessor={stockAccessors.opening_qty} width={colWidths.opening} onResizeStart={startColResize("opening")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.opening_qty} onApplyFilter={setColFilter} className="px-3 py-3" />
+                                <FilterableHeader label="Newly Packed" columnKey="newly_packed_qty" type="number" accessor={stockAccessors.newly_packed_qty} width={colWidths.newly_packed} onResizeStart={startColResize("newly_packed")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.newly_packed_qty} onApplyFilter={setColFilter} className="px-3 py-3" />
+                                <FilterableHeader label="Total Packed" columnKey="total_packed_qty" type="number" accessor={stockAccessors.total_packed_qty} width={colWidths.total_packed} onResizeStart={startColResize("total_packed")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.total_packed_qty} onApplyFilter={setColFilter} className="px-3 py-3" />
+                                <FilterableHeader label="Dispatched" columnKey="dispatched_qty" type="number" accessor={stockAccessors.dispatched_qty} width={colWidths.dispatched} onResizeStart={startColResize("dispatched")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.dispatched_qty} onApplyFilter={setColFilter} className="px-3 py-3" />
+                                <FilterableHeader label="Pending / Balance" columnKey="balance_qty" type="number" accessor={stockAccessors.balance_qty} width={colWidths.balance} onResizeStart={startColResize("balance")} sortConfig={sortConfig} setSort={setSort} rows={rows} filterValue={colFilters.balance_qty} onApplyFilter={setColFilter} className="px-3 py-3" />
+                                <th style={{ width: colWidths.action, minWidth: colWidths.action, maxWidth: colWidths.action }} className="relative select-none px-3 py-3 text-center">
+                                    <span>Action</span>
+                                    <div onMouseDown={startColResize("action")} className="group absolute right-0 top-0 h-full w-2.5 cursor-col-resize hover:bg-primary/20 z-10 flex justify-center" title="Drag to resize column">
+                                        <div className="w-[3px] h-full bg-border group-hover:bg-primary rounded-full transition-colors" />
+                                    </div>
+                                </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y">
-                            {rows.length ? rows.map((r, idx) => (
+                            {displayRows.length ? displayRows.map((r, idx) => (
                                 <tr key={r.product_size_id || r.id || idx} className="hover:bg-slate-50">
-                                    <td className="px-3 py-2.5 text-slate-500 tabular-nums">{idx + 1}</td>
-                                    <td className="px-3 py-2.5 font-bold text-slate-900">
+                                    <td className="px-3 py-3 text-center text-slate-500 tabular-nums">{idx + 1}</td>
+                                    <td className="px-3 py-3 text-center font-bold text-slate-900">
                                         {r.coupler_size || r.size_label || r.product_size}
                                     </td>
                                     {unit !== "micropile" && (
-                                        <td className="px-3 py-2.5 text-slate-600">
+                                        <td className="px-3 py-3 text-center text-slate-600">
                                             {unit === "coupler" ? r.product_category : (r.batch_number || "—")}
                                         </td>
                                     )}
-                                    <td className="px-3 py-2.5 text-right tabular-nums">{r.opening_qty}</td>
-                                    <td className="px-3 py-2.5 text-right tabular-nums text-blue-700">{r.newly_packed_qty}</td>
-                                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{r.total_packed_qty}</td>
-                                    <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 font-semibold">{r.dispatched_qty}</td>
-                                    <td className="px-3 py-2.5 text-right tabular-nums font-bold text-emerald-700">{r.balance_qty} Nos</td>
-                                    <td className="px-3 py-2.5 text-center">
+                                    <td className="px-3 py-3 text-center tabular-nums">{r.opening_qty} Nos</td>
+                                    <td className="px-3 py-3 text-center tabular-nums text-blue-700 font-semibold">{r.newly_packed_qty} Nos</td>
+                                    <td className="px-3 py-3 text-center tabular-nums font-semibold">{r.total_packed_qty} Nos</td>
+                                    <td className="px-3 py-3 text-center tabular-nums text-amber-700 font-semibold">{r.dispatched_qty} Nos</td>
+                                    <td className="px-3 py-3 text-center tabular-nums font-bold text-emerald-700">{r.balance_qty} Nos</td>
+                                    <td className="px-3 py-3 text-center">
                                         <div className="inline-flex items-center justify-center gap-1.5">
                                             <Button
                                                 type="button"
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => openViewRow(r)}
-                                                className="h-7 px-2.5 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                                                className="h-8 px-3 text-xs text-indigo-700 border-indigo-200 hover:bg-indigo-50"
                                             >
-                                                <Eye className="mr-1 h-3 w-3" /> View
+                                                <Eye className="mr-1 h-3.5 w-3.5" /> View
                                             </Button>
                                             <Button
                                                 type="button"
                                                 size="sm"
                                                 variant="outline"
                                                 onClick={() => openEditRow(r)}
-                                                className="h-7 px-2.5 text-[11px]"
+                                                className="h-8 px-3 text-xs"
                                             >
-                                                <Pencil className="mr-1 h-3 w-3" /> Edit
+                                                <Pencil className="mr-1 h-3.5 w-3.5" /> Edit
                                             </Button>
                                             <Button
                                                 type="button"
@@ -764,9 +1006,9 @@ export default function StockManagement({ unit = "coupler" }) {
                                                 variant="outline"
                                                 disabled={Number(r.balance_qty || 0) <= 0}
                                                 onClick={() => openDispatchRow(r)}
-                                                className="h-7 px-2.5 text-[11px] text-amber-700 border-amber-200 hover:bg-amber-50 disabled:opacity-40"
+                                                className="h-8 px-3 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 disabled:opacity-40"
                                             >
-                                                <Truck className="mr-1 h-3 w-3" /> Dispatch
+                                                <Truck className="mr-1 h-3.5 w-3.5" /> Dispatch
                                             </Button>
                                         </div>
                                     </td>
@@ -778,6 +1020,8 @@ export default function StockManagement({ unit = "coupler" }) {
                     </table>
                 </div>
             </div>
+                </>
+            )}
 
             {/* Add Opening Stock Dialog */}
             <Dialog open={openModal} onOpenChange={setOpenModal}>
