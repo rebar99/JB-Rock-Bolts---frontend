@@ -1,4 +1,5 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { ArrowUpDown, ArrowUpAZ, ArrowDownAZ, FilterX, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -16,19 +17,46 @@ export default function ColumnFilterDropdown({
 }) {
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState("");
+    const [pos, setPos] = useState({ top: 0, left: 0 });
     const ref = useRef(null);
+    const dropdownRef = useRef(null);
 
-    // Close on outside click
+    const alignRight = align === "right" || ["salary", "status", "salary_calc", "net_salary"].includes(colKey);
+
+    const updatePosition = useCallback(() => {
+        if (!ref.current) return;
+        const rect = ref.current.getBoundingClientRect();
+        const menuWidth = 224; // w-56
+        let left = alignRight ? rect.right - menuWidth : rect.left;
+        if (left + menuWidth > window.innerWidth - 8) {
+            left = window.innerWidth - menuWidth - 8;
+        }
+        if (left < 8) left = 8;
+        const top = rect.bottom + 6;
+        setPos({ top, left });
+    }, [alignRight]);
+
+    // Close on outside click & keep position synced while scrolling/resizing
     useEffect(() => {
         if (!open) return;
+        updatePosition();
         const handler = (e) => {
-            if (ref.current && !ref.current.contains(e.target)) {
+            const insideTrigger = ref.current && ref.current.contains(e.target);
+            const insideMenu = dropdownRef.current && dropdownRef.current.contains(e.target);
+            if (!insideTrigger && !insideMenu) {
                 setOpen(false);
             }
         };
+        const onScrollOrResize = () => updatePosition();
         document.addEventListener("mousedown", handler);
-        return () => document.removeEventListener("mousedown", handler);
-    }, [open]);
+        window.addEventListener("resize", onScrollOrResize);
+        window.addEventListener("scroll", onScrollOrResize, true);
+        return () => {
+            document.removeEventListener("mousedown", handler);
+            window.removeEventListener("resize", onScrollOrResize);
+            window.removeEventListener("scroll", onScrollOrResize, true);
+        };
+    }, [open, updatePosition]);
 
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -144,13 +172,14 @@ export default function ColumnFilterDropdown({
                 </span>
             </button>
 
-            {open && (
-                <div
-                    className={cn(
-                        "absolute top-full mt-1.5 z-[999] w-56 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl text-xs overflow-hidden normal-case font-normal text-slate-700 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-100",
-                        dropdownAlignClass
-                    )}
-                >
+            {open &&
+                createPortal(
+                    <div
+                        ref={dropdownRef}
+                        style={{ position: "fixed", top: pos.top, left: pos.left }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="z-[9999] w-56 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl text-xs overflow-hidden normal-case font-normal text-slate-700 dark:text-slate-200 animate-in fade-in zoom-in-95 duration-100"
+                    >
                     {/* Sort buttons */}
                     <div className="py-1">
                         <button
@@ -259,8 +288,9 @@ export default function ColumnFilterDropdown({
                             })
                         )}
                     </div>
-                </div>
-            )}
+                </div>,
+                    document.body
+                )}
         </div>
     );
 }

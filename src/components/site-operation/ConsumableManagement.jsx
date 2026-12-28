@@ -6,6 +6,7 @@ import {
     ArrowUpFromLine,
     BarChart3,
     FileSpreadsheet,
+    FilterX,
     Layers,
     Pencil,
     Plus,
@@ -15,6 +16,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { siteApi } from "@/lib/siteOperationApi";
+import { useResizableColumns } from "@/hooks/useResizableColumns";
+import ColumnFilterDropdown from "@/components/ui/ColumnFilterDropdown";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -49,6 +53,102 @@ const parseQtysMap = (qtysObj) => {
     });
     return out;
 };
+
+const REC_COL_DEFAULTS = {
+    received_date: 120,
+    received_from: 160,
+    total_qty: 90,
+    remarks: 160,
+    audit: 160,
+    actions: 96,
+};
+
+const DIS_COL_DEFAULTS = {
+    dispatch_date: 120,
+    make: 130,
+    total_qty: 90,
+    delivery_site: 150,
+    audit: 160,
+    actions: 96,
+};
+
+const BAL_COL_DEFAULTS = {
+    category_name: 180,
+    total_stock: 110,
+    delete: 72,
+};
+
+const SIZE_COL_DEFAULT = 96;
+
+const getRecCellVal = (r, key) => {
+    if (key.startsWith("sz:")) return String(r.qtys?.[key.slice(3)] ?? 0);
+    switch (key) {
+        case "received_date": return r.received_date || "";
+        case "received_from": return r.received_from || "";
+        case "total_qty": return String(r.total_qty ?? 0);
+        case "remarks": return r.remarks || "";
+        case "audit": return r.created_by || "";
+        default: return "";
+    }
+};
+
+const getDisCellVal = (d, key) => {
+    if (key.startsWith("sz:")) return String(d.qtys?.[key.slice(3)] ?? 0);
+    switch (key) {
+        case "dispatch_date": return d.dispatch_date || "";
+        case "make": return d.make || "";
+        case "total_qty": return String(d.total_qty ?? 0);
+        case "delivery_site": return d.delivery_site || "";
+        case "audit": return d.created_by || "";
+        default: return "";
+    }
+};
+
+const getBalCellVal = (r, key) => {
+    if (key.startsWith("sz:")) return String(r.qtys?.[key.slice(3)] ?? 0);
+    switch (key) {
+        case "category_name": return r.category_name || "";
+        case "total_stock": return String(r.total_stock ?? 0);
+        default: return "";
+    }
+};
+
+const isNumericKey = (key) => key.startsWith("sz:") || key === "total_qty" || key === "total_stock";
+
+function buildUniqueValues(rows, keys, getter) {
+    const out = {};
+    keys.forEach((k) => {
+        const arr = Array.from(new Set(rows.map((r) => getter(r, k))));
+        if (isNumericKey(k)) {
+            arr.sort((a, b) => Number(a) - Number(b));
+        } else {
+            arr.sort((a, b) => a.localeCompare(b));
+        }
+        out[k] = arr;
+    });
+    return out;
+}
+
+function applyColFiltersAndSort(rows, filters, sortKey, sortDir, getter) {
+    let result = rows;
+    Object.entries(filters).forEach(([k, allowed]) => {
+        if (Array.isArray(allowed)) {
+            const set = new Set(allowed);
+            result = result.filter((r) => set.has(getter(r, k)));
+        }
+    });
+    if (sortKey) {
+        result = [...result].sort((a, b) => {
+            const av = getter(a, sortKey);
+            const bv = getter(b, sortKey);
+            const cmp = isNumericKey(sortKey)
+                ? Number(av) - Number(bv)
+                : av.localeCompare(bv);
+            return sortDir === "desc" ? -cmp : cmp;
+        });
+    }
+    return result;
+}
 
 export default function ConsumableManagement() {
     const qc = useQueryClient();
@@ -154,6 +254,65 @@ export default function ConsumableManagement() {
         qc.invalidateQueries({ queryKey: ["chaser-transfers"] });
         qc.invalidateQueries({ queryKey: ["chaser-report"] });
     };
+
+    // ── Column Resize, Filter & Sort State ──
+    const { widths: recWidths, startResize: startRecResize } = useResizableColumns("colw:chaser-received-v1", REC_COL_DEFAULTS);
+    const [recFilters, setRecFilters] = useState({});
+    const [recSortKey, setRecSortKey] = useState(null);
+    const [recSortDir, setRecSortDir] = useState("asc");
+    const handleRecSort = (k, d) => { setRecSortKey(d ? k : null); setRecSortDir(d || "asc"); };
+    const hasRecFilters = useMemo(() => Object.values(recFilters).some(Array.isArray), [recFilters]);
+
+    const { widths: disWidths, startResize: startDisResize } = useResizableColumns("colw:chaser-dispatch-v1", DIS_COL_DEFAULTS);
+    const [disFilters, setDisFilters] = useState({});
+    const [disSortKey, setDisSortKey] = useState(null);
+    const [disSortDir, setDisSortDir] = useState("asc");
+    const handleDisSort = (k, d) => { setDisSortKey(d ? k : null); setDisSortDir(d || "asc"); };
+    const hasDisFilters = useMemo(() => Object.values(disFilters).some(Array.isArray), [disFilters]);
+
+    const { widths: balWidths, startResize: startBalResize } = useResizableColumns("colw:chaser-balance-v1", BAL_COL_DEFAULTS);
+    const [balFilters, setBalFilters] = useState({});
+    const [balSortKey, setBalSortKey] = useState(null);
+    const [balSortDir, setBalSortDir] = useState("asc");
+    const handleBalSort = (k, d) => { setBalSortKey(d ? k : null); setBalSortDir(d || "asc"); };
+    const hasBalFilters = useMemo(() => Object.values(balFilters).some(Array.isArray), [balFilters]);
+
+    const recUniqueValues = useMemo(() => {
+        const keys = ["received_date", "received_from", ...chaserSizes.map((s) => `sz:${s.key}`), "total_qty", "remarks", "audit"];
+        return buildUniqueValues(receivedRows, keys, getRecCellVal);
+    }, [receivedRows, chaserSizes]);
+
+    const displayedReceivedRows = useMemo(
+        () => applyColFiltersAndSort(receivedRows, recFilters, recSortKey, recSortDir, getRecCellVal),
+        [receivedRows, recFilters, recSortKey, recSortDir]
+    );
+
+    const disUniqueValues = useMemo(() => {
+        const keys = ["dispatch_date", "make", ...chaserSizes.map((s) => `sz:${s.key}`), "total_qty", "delivery_site", "audit"];
+        return buildUniqueValues(dispatchRows, keys, getDisCellVal);
+    }, [dispatchRows, chaserSizes]);
+
+    const displayedDispatchRows = useMemo(
+        () => applyColFiltersAndSort(dispatchRows, disFilters, disSortKey, disSortDir, getDisCellVal),
+        [dispatchRows, disFilters, disSortKey, disSortDir]
+    );
+
+    const balanceSizes = useMemo(
+        () => balanceData?.sizes || chaserSizes.map((s) => s.key),
+        [balanceData, chaserSizes]
+    );
+
+    const balanceRows = useMemo(() => balanceData?.rows || [], [balanceData]);
+
+    const balUniqueValues = useMemo(() => {
+        const keys = ["category_name", ...balanceSizes.map((sz) => `sz:${sz}`), "total_stock"];
+        return buildUniqueValues(balanceRows, keys, getBalCellVal);
+    }, [balanceRows, balanceSizes]);
+
+    const displayedBalanceRows = useMemo(
+        () => applyColFiltersAndSort(balanceRows, balFilters, balSortKey, balSortDir, getBalCellVal),
+        [balanceRows, balFilters, balSortKey, balSortDir]
+    );
 
     // ── Modals State ──
     const [recModal, setRecModal] = useState(false);
@@ -540,47 +699,113 @@ export default function ConsumableManagement() {
                     </div>
 
                     <Tabs value={ledgerTab} onValueChange={setLedgerTab}>
-                        <TabsList>
-                            <TabsTrigger value="received">
-                                <ArrowDownToLine className="h-3.5 w-3.5 mr-1.5" /> Received Details ({receivedRows.length})
-                            </TabsTrigger>
-                            <TabsTrigger value="dispatch">
-                                <ArrowUpFromLine className="h-3.5 w-3.5 mr-1.5" /> Dispatch Details ({dispatchRows.length})
-                            </TabsTrigger>
-                        </TabsList>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <TabsList>
+                                <TabsTrigger value="received">
+                                    <ArrowDownToLine className="h-3.5 w-3.5 mr-1.5" /> Received Details ({displayedReceivedRows.length}{hasRecFilters ? ` / ${receivedRows.length}` : ""})
+                                </TabsTrigger>
+                                <TabsTrigger value="dispatch">
+                                    <ArrowUpFromLine className="h-3.5 w-3.5 mr-1.5" /> Dispatch Details ({displayedDispatchRows.length}{hasDisFilters ? ` / ${dispatchRows.length}` : ""})
+                                </TabsTrigger>
+                            </TabsList>
+                            {ledgerTab === "received" && hasRecFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setRecFilters({})}
+                                    className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                                >
+                                    <FilterX className="h-3.5 w-3.5 mr-1.5" /> Clear Column Filters
+                                </Button>
+                            )}
+                            {ledgerTab === "dispatch" && hasDisFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setDisFilters({})}
+                                    className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                                >
+                                    <FilterX className="h-3.5 w-3.5 mr-1.5" /> Clear Column Filters
+                                </Button>
+                            )}
+                        </div>
 
                         {/* Received Details */}
                         <TabsContent value="received" className="mt-3">
                             <Card>
                                 <CardContent className="p-0 overflow-x-auto">
-                                    <table className="w-full text-sm">
+                                    <table className="w-full text-sm table-fixed">
                                         <thead className="bg-emerald-50 border-b">
                                             <tr>
-                                                <th className="p-3 text-left">Received Date</th>
-                                                <th className="p-3 text-left">Received From</th>
-                                                {chaserSizes.map((s) => <th key={s.key} className="p-3 text-right">{s.received_label}</th>)}
-                                                <th className="p-3 text-right">Total</th>
-                                                <th className="p-3 text-left">Remarks</th>
-                                                <th className="p-3 text-left">Audit</th>
-                                                <th className="p-3 text-center">Actions</th>
+                                                {[
+                                                    { key: "received_date", label: "Received Date", alignClass: "text-left px-3" },
+                                                    { key: "received_from", label: "Received From", alignClass: "text-left px-3" },
+                                                    ...chaserSizes.map((s) => ({ key: `sz:${s.key}`, label: s.received_label, alignClass: "text-right px-3" })),
+                                                    { key: "total_qty", label: "Total", alignClass: "text-right px-3" },
+                                                    { key: "remarks", label: "Remarks", alignClass: "text-left px-3" },
+                                                    { key: "audit", label: "Activity", alignClass: "text-left px-3" },
+                                                    { key: "actions", label: "Actions", alignClass: "text-center px-3" },
+                                                ].map(({ key, label, alignClass }) => {
+                                                    const w = recWidths[key] ?? (key.startsWith("sz:") ? SIZE_COL_DEFAULT : 120);
+                                                    return (
+                                                        <th
+                                                            key={key}
+                                                            style={{ width: w, minWidth: w, maxWidth: w }}
+                                                            className={cn("relative py-2.5 border-r border-emerald-200/70 last:border-r-0 select-none group/col", alignClass)}
+                                                        >
+                                                            {key === "actions" ? (
+                                                                <span className="truncate block font-semibold">{label}</span>
+                                                            ) : (
+                                                                <ColumnFilterDropdown
+                                                                    label={label}
+                                                                    colKey={key}
+                                                                    allValues={recUniqueValues[key] || []}
+                                                                    activeFilters={recFilters}
+                                                                    setActiveFilters={setRecFilters}
+                                                                    sortKey={recSortKey}
+                                                                    sortDir={recSortDir}
+                                                                    onSort={handleRecSort}
+                                                                    align={alignClass.includes("text-right") ? "right" : alignClass.includes("text-center") ? "center" : "left"}
+                                                                />
+                                                            )}
+                                                            <div
+                                                                onMouseDown={startRecResize(key)}
+                                                                className="absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-20 flex items-center justify-center hover:bg-blue-500/20 group/handle"
+                                                                title="Drag to resize column"
+                                                            >
+                                                                <div className="w-[2px] h-full bg-blue-400/70 group-hover/handle:bg-blue-600 group-hover/handle:w-[3px] transition-all" />
+                                                            </div>
+                                                        </th>
+                                                    );
+                                                })}
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {receivedRows.length === 0 ? (
-                                                <tr><td colSpan={6 + chaserSizes.length} className="p-6 text-center text-muted-foreground">No received entries for this period.</td></tr>
+                                            {displayedReceivedRows.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={6 + chaserSizes.length} className="p-6 text-center text-muted-foreground">
+                                                        {hasRecFilters ? "No received entries match the selected column filters." : "No received entries for this period."}
+                                                    </td>
+                                                </tr>
                                             ) : (
-                                                receivedRows.map((r) => (
+                                                displayedReceivedRows.map((r) => (
                                                     <tr key={r.id} className="border-b hover:bg-muted/30">
-                                                        <td className="p-3 whitespace-nowrap">{r.received_date}</td>
-                                                        <td className="p-3 font-medium">{r.received_from}</td>
-                                                        {chaserSizes.map((s) => <td key={s.key} className="p-3 text-right">{r.qtys?.[s.key] ?? 0}</td>)}
-                                                        <td className="p-3 text-right font-bold text-emerald-700">{r.total_qty}</td>
-                                                        <td className="p-3 text-xs">{r.remarks || "-"}</td>
-                                                        <td className="p-3 text-xs text-muted-foreground">
-                                                            <div>{r.created_by}</div>
-                                                            <div>{fmtDateTime(r.created_at)}</div>
+                                                        <td style={{ width: recWidths.received_date, minWidth: recWidths.received_date, maxWidth: recWidths.received_date }} className="p-3 whitespace-nowrap truncate">{r.received_date}</td>
+                                                        <td style={{ width: recWidths.received_from, minWidth: recWidths.received_from, maxWidth: recWidths.received_from }} className="p-3 font-medium truncate" title={r.received_from || ""}>{r.received_from}</td>
+                                                        {chaserSizes.map((s) => {
+                                                            const k = `sz:${s.key}`;
+                                                            const w = recWidths[k] ?? SIZE_COL_DEFAULT;
+                                                            return <td key={s.key} style={{ width: w, minWidth: w, maxWidth: w }} className="p-3 text-right truncate">{r.qtys?.[s.key] ?? 0}</td>;
+                                                        })}
+                                                        <td style={{ width: recWidths.total_qty, minWidth: recWidths.total_qty, maxWidth: recWidths.total_qty }} className="p-3 text-right font-bold text-emerald-700 truncate">{r.total_qty}</td>
+                                                        <td style={{ width: recWidths.remarks, minWidth: recWidths.remarks, maxWidth: recWidths.remarks }} className="p-3 text-xs truncate" title={r.remarks || ""}>{r.remarks || "-"}</td>
+                                                        <td style={{ width: recWidths.audit, minWidth: recWidths.audit, maxWidth: recWidths.audit }} className="p-3 text-xs text-muted-foreground">
+                                                            <div className="truncate" title={r.created_by || ""}>{r.created_by}</div>
+                                                            <div className="truncate">{fmtDateTime(r.created_at)}</div>
                                                         </td>
-                                                        <td className="p-3 text-center whitespace-nowrap">
+                                                        <td style={{ width: recWidths.actions, minWidth: recWidths.actions, maxWidth: recWidths.actions }} className="p-3 text-center whitespace-nowrap">
                                                             <Button
                                                                 size="icon"
                                                                 variant="ghost"
@@ -619,34 +844,76 @@ export default function ConsumableManagement() {
                         <TabsContent value="dispatch" className="mt-3">
                             <Card>
                                 <CardContent className="p-0 overflow-x-auto">
-                                    <table className="w-full text-sm">
+                                    <table className="w-full text-sm table-fixed">
                                         <thead className="bg-blue-50 border-b">
                                             <tr>
-                                                <th className="p-3 text-left">Dispatch Date</th>
-                                                <th className="p-3 text-left">Make</th>
-                                                {chaserSizes.map((s) => <th key={s.key} className="p-3 text-right">{s.dispatch_label}</th>)}
-                                                <th className="p-3 text-right">Total</th>
-                                                <th className="p-3 text-left">Delivery Site</th>
-                                                <th className="p-3 text-left">Audit</th>
-                                                <th className="p-3 text-center">Actions</th>
+                                                {[
+                                                    { key: "dispatch_date", label: "Dispatch Date", alignClass: "text-left px-3" },
+                                                    { key: "make", label: "Make", alignClass: "text-left px-3" },
+                                                    ...chaserSizes.map((s) => ({ key: `sz:${s.key}`, label: s.dispatch_label, alignClass: "text-right px-3" })),
+                                                    { key: "total_qty", label: "Total", alignClass: "text-right px-3" },
+                                                    { key: "delivery_site", label: "Delivery Site", alignClass: "text-left px-3" },
+                                                    { key: "audit", label: "Activity", alignClass: "text-left px-3" },
+                                                    { key: "actions", label: "Actions", alignClass: "text-center px-3" },
+                                                ].map(({ key, label, alignClass }) => {
+                                                    const w = disWidths[key] ?? (key.startsWith("sz:") ? SIZE_COL_DEFAULT : 120);
+                                                    return (
+                                                        <th
+                                                            key={key}
+                                                            style={{ width: w, minWidth: w, maxWidth: w }}
+                                                            className={cn("relative py-2.5 border-r border-blue-200/70 last:border-r-0 select-none group/col", alignClass)}
+                                                        >
+                                                            {key === "actions" ? (
+                                                                <span className="truncate block font-semibold">{label}</span>
+                                                            ) : (
+                                                                <ColumnFilterDropdown
+                                                                    label={label}
+                                                                    colKey={key}
+                                                                    allValues={disUniqueValues[key] || []}
+                                                                    activeFilters={disFilters}
+                                                                    setActiveFilters={setDisFilters}
+                                                                    sortKey={disSortKey}
+                                                                    sortDir={disSortDir}
+                                                                    onSort={handleDisSort}
+                                                                    align={alignClass.includes("text-right") ? "right" : alignClass.includes("text-center") ? "center" : "left"}
+                                                                />
+                                                            )}
+                                                            <div
+                                                                onMouseDown={startDisResize(key)}
+                                                                className="absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-20 flex items-center justify-center hover:bg-blue-500/20 group/handle"
+                                                                title="Drag to resize column"
+                                                            >
+                                                                <div className="w-[2px] h-full bg-blue-400/70 group-hover/handle:bg-blue-600 group-hover/handle:w-[3px] transition-all" />
+                                                            </div>
+                                                        </th>
+                                                    );
+                                                })}
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {dispatchRows.length === 0 ? (
-                                                <tr><td colSpan={6 + chaserSizes.length} className="p-6 text-center text-muted-foreground">No dispatch entries for this period.</td></tr>
+                                            {displayedDispatchRows.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={6 + chaserSizes.length} className="p-6 text-center text-muted-foreground">
+                                                        {hasDisFilters ? "No dispatch entries match the selected column filters." : "No dispatch entries for this period."}
+                                                    </td>
+                                                </tr>
                                             ) : (
-                                                dispatchRows.map((d) => (
+                                                displayedDispatchRows.map((d) => (
                                                     <tr key={d.id} className="border-b hover:bg-muted/30">
-                                                        <td className="p-3 whitespace-nowrap">{d.dispatch_date}</td>
-                                                        <td className="p-3 font-medium">{d.make}</td>
-                                                        {chaserSizes.map((s) => <td key={s.key} className="p-3 text-right">{d.qtys?.[s.key] ?? 0}</td>)}
-                                                        <td className="p-3 text-right font-bold text-blue-700">{d.total_qty}</td>
-                                                        <td className="p-3">{d.delivery_site}</td>
-                                                        <td className="p-3 text-xs text-muted-foreground">
-                                                            <div>{d.created_by}</div>
-                                                            <div>{fmtDateTime(d.created_at)}</div>
+                                                        <td style={{ width: disWidths.dispatch_date, minWidth: disWidths.dispatch_date, maxWidth: disWidths.dispatch_date }} className="p-3 whitespace-nowrap truncate">{d.dispatch_date}</td>
+                                                        <td style={{ width: disWidths.make, minWidth: disWidths.make, maxWidth: disWidths.make }} className="p-3 font-medium truncate" title={d.make || ""}>{d.make}</td>
+                                                        {chaserSizes.map((s) => {
+                                                            const k = `sz:${s.key}`;
+                                                            const w = disWidths[k] ?? SIZE_COL_DEFAULT;
+                                                            return <td key={s.key} style={{ width: w, minWidth: w, maxWidth: w }} className="p-3 text-right truncate">{d.qtys?.[s.key] ?? 0}</td>;
+                                                        })}
+                                                        <td style={{ width: disWidths.total_qty, minWidth: disWidths.total_qty, maxWidth: disWidths.total_qty }} className="p-3 text-right font-bold text-blue-700 truncate">{d.total_qty}</td>
+                                                        <td style={{ width: disWidths.delivery_site, minWidth: disWidths.delivery_site, maxWidth: disWidths.delivery_site }} className="p-3 truncate" title={d.delivery_site || ""}>{d.delivery_site}</td>
+                                                        <td style={{ width: disWidths.audit, minWidth: disWidths.audit, maxWidth: disWidths.audit }} className="p-3 text-xs text-muted-foreground">
+                                                            <div className="truncate" title={d.created_by || ""}>{d.created_by}</div>
+                                                            <div className="truncate">{fmtDateTime(d.created_at)}</div>
                                                         </td>
-                                                        <td className="p-3 text-center whitespace-nowrap">
+                                                        <td style={{ width: disWidths.actions, minWidth: disWidths.actions, maxWidth: disWidths.actions }} className="p-3 text-center whitespace-nowrap">
                                                             <Button
                                                                 size="icon"
                                                                 variant="ghost"
@@ -787,55 +1054,112 @@ export default function ConsumableManagement() {
                                 Formula: Balance Stock = Total Received - Total Dispatch + Transfer In - Transfer Out
                             </p>
                         </div>
-                        <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => setViewMode("ledger")}>
-                            ← Back to Stock Ledger
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {hasBalFilters && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setBalFilters({})}
+                                    className="h-8 px-2.5 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                                >
+                                    <FilterX className="h-3.5 w-3.5 mr-1.5" /> Clear Column Filters
+                                </Button>
+                            )}
+                            <Button size="sm" variant="outline" className="h-8 px-2.5 text-xs shrink-0" onClick={() => setViewMode("ledger")}>
+                                ← Back to Stock Ledger
+                            </Button>
+                        </div>
                     </CardHeader>
                     <CardContent className="p-0 overflow-x-auto">
-                        <table className="w-full text-sm">
+                        <table className="w-full text-sm table-fixed">
                             <thead className="bg-muted/60 border-b">
                                 <tr>
-                                    <th className="p-3 text-left">Category</th>
-                                    {(balanceData?.sizes || chaserSizes.map((s) => s.key)).map((sz) => (
-                                        <th key={sz} className="p-3 text-right">{sz}</th>
-                                    ))}
-                                    <th className="p-3 text-right">Total Stock</th>
-                                    {isAdmin && <th className="p-3 text-center w-16">Delete</th>}
+                                    {[
+                                        { key: "category_name", label: "Category", alignClass: "text-left px-3" },
+                                        ...balanceSizes.map((sz) => ({ key: `sz:${sz}`, label: sz, alignClass: "text-right px-3" })),
+                                        { key: "total_stock", label: "Total Stock", alignClass: "text-right px-3" },
+                                        ...(isAdmin ? [{ key: "delete", label: "Delete", alignClass: "text-center px-3" }] : []),
+                                    ].map(({ key, label, alignClass }) => {
+                                        const w = balWidths[key] ?? (key.startsWith("sz:") ? SIZE_COL_DEFAULT : 120);
+                                        return (
+                                            <th
+                                                key={key}
+                                                style={{ width: w, minWidth: w, maxWidth: w }}
+                                                className={cn("relative py-2.5 border-r border-border/60 last:border-r-0 select-none group/col", alignClass)}
+                                            >
+                                                {key === "delete" ? (
+                                                    <span className="truncate block font-semibold">{label}</span>
+                                                ) : (
+                                                    <ColumnFilterDropdown
+                                                        label={label}
+                                                        colKey={key}
+                                                        allValues={balUniqueValues[key] || []}
+                                                        activeFilters={balFilters}
+                                                        setActiveFilters={setBalFilters}
+                                                        sortKey={balSortKey}
+                                                        sortDir={balSortDir}
+                                                        onSort={handleBalSort}
+                                                        align={alignClass.includes("text-right") ? "right" : alignClass.includes("text-center") ? "center" : "left"}
+                                                    />
+                                                )}
+                                                <div
+                                                    onMouseDown={startBalResize(key)}
+                                                    className="absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-20 flex items-center justify-center hover:bg-blue-500/20 group/handle"
+                                                    title="Drag to resize column"
+                                                >
+                                                    <div className="w-[2px] h-full bg-blue-400/70 group-hover/handle:bg-blue-600 group-hover/handle:w-[3px] transition-all" />
+                                                </div>
+                                            </th>
+                                        );
+                                    })}
                                 </tr>
                             </thead>
                             <tbody>
-                                {(balanceData?.rows || []).map((r) => (
-                                    <tr key={r.category_id} className="border-b hover:bg-muted/30">
-                                        <td className="p-3 font-semibold">{r.category_name}</td>
-                                        {(balanceData?.sizes || chaserSizes.map((s) => s.key)).map((sz) => (
-                                            <td key={sz} className="p-3 text-right">{r.qtys?.[sz] ?? 0}</td>
-                                        ))}
-                                        <td className="p-3 text-right font-bold text-teal-700">{r.total_stock}</td>
-                                        {isAdmin && (
-                                            <td className="p-3 text-center">
-                                                <Button
-                                                    size="icon"
-                                                    variant="ghost"
-                                                    title={`Delete ${r.category_name}`}
-                                                    onClick={() =>
-                                                        window.confirm(`Delete category "${r.category_name}"?`) &&
-                                                        delCatMut.mutate(r.category_id)
-                                                    }
-                                                >
-                                                    <Trash2 className="h-4 w-4 text-red-500" />
-                                                </Button>
-                                            </td>
-                                        )}
+                                {displayedBalanceRows.length === 0 ? (
+                                    <tr>
+                                        <td colSpan={balanceSizes.length + (isAdmin ? 3 : 2)} className="p-6 text-center text-muted-foreground">
+                                            {hasBalFilters ? "No categories match the selected column filters." : "No balance stock data found."}
+                                        </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    displayedBalanceRows.map((r) => (
+                                        <tr key={r.category_id} className="border-b hover:bg-muted/30">
+                                            <td style={{ width: balWidths.category_name, minWidth: balWidths.category_name, maxWidth: balWidths.category_name }} className="p-3 font-semibold truncate" title={r.category_name || ""}>{r.category_name}</td>
+                                            {balanceSizes.map((sz) => {
+                                                const k = `sz:${sz}`;
+                                                const w = balWidths[k] ?? SIZE_COL_DEFAULT;
+                                                return <td key={sz} style={{ width: w, minWidth: w, maxWidth: w }} className="p-3 text-right truncate">{r.qtys?.[sz] ?? 0}</td>;
+                                            })}
+                                            <td style={{ width: balWidths.total_stock, minWidth: balWidths.total_stock, maxWidth: balWidths.total_stock }} className="p-3 text-right font-bold text-teal-700 truncate">{r.total_stock}</td>
+                                            {isAdmin && (
+                                                <td style={{ width: balWidths.delete, minWidth: balWidths.delete, maxWidth: balWidths.delete }} className="p-3 text-center">
+                                                    <Button
+                                                        size="icon"
+                                                        variant="ghost"
+                                                        title={`Delete ${r.category_name}`}
+                                                        onClick={() =>
+                                                            window.confirm(`Delete category "${r.category_name}"?`) &&
+                                                            delCatMut.mutate(r.category_id)
+                                                        }
+                                                    >
+                                                        <Trash2 className="h-4 w-4 text-red-500" />
+                                                    </Button>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))
+                                )}
                                 {balanceData?.grand_total && (
                                     <tr className="bg-slate-100 font-bold">
-                                        <td className="p-3">GRAND TOTAL</td>
-                                        {(balanceData?.sizes || chaserSizes.map((s) => s.key)).map((sz) => (
-                                            <td key={sz} className="p-3 text-right">{balanceData.grand_total[sz] ?? 0}</td>
-                                        ))}
-                                        <td className="p-3 text-right text-teal-800">{balanceData.grand_total.total}</td>
-                                        {isAdmin && <td className="p-3"></td>}
+                                        <td style={{ width: balWidths.category_name, minWidth: balWidths.category_name, maxWidth: balWidths.category_name }} className="p-3 truncate">GRAND TOTAL</td>
+                                        {balanceSizes.map((sz) => {
+                                            const k = `sz:${sz}`;
+                                            const w = balWidths[k] ?? SIZE_COL_DEFAULT;
+                                            return <td key={sz} style={{ width: w, minWidth: w, maxWidth: w }} className="p-3 text-right truncate">{balanceData.grand_total[sz] ?? 0}</td>;
+                                        })}
+                                        <td style={{ width: balWidths.total_stock, minWidth: balWidths.total_stock, maxWidth: balWidths.total_stock }} className="p-3 text-right text-teal-800 truncate">{balanceData.grand_total.total}</td>
+                                        {isAdmin && <td style={{ width: balWidths.delete, minWidth: balWidths.delete, maxWidth: balWidths.delete }} className="p-3"></td>}
                                     </tr>
                                 )}
                             </tbody>

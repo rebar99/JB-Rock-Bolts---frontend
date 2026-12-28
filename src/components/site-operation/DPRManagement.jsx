@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
     Calendar,
     FileSpreadsheet,
+    FilterX,
     Pencil,
     Plus,
     Printer,
@@ -12,6 +13,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { siteApi } from "@/lib/siteOperationApi";
+import { useResizableColumns } from "@/hooks/useResizableColumns";
+import ColumnFilterDropdown from "@/components/ui/ColumnFilterDropdown";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -27,6 +31,33 @@ import { fmtDateTime } from "@/lib/format";
 import jbEngineeringLogo from "@/assets/jb-engineering-logo.jpg";
 
 const SIZES = ["16mm", "20mm", "25mm", "32mm", "40mm"];
+const DPR_COL_DEFAULTS = {
+    date: 150,
+    client_name: 180,
+    project_name: 220,
+    station_name: 180,
+    total_production: 110,
+    audit: 180,
+    actions: 120,
+};
+
+const getDprPeriodLabel = (d) =>
+    d.dpr_month && d.dpr_year
+        ? `${MONTHS.find((m) => m.value === Number(d.dpr_month))?.label || d.dpr_month} ${d.dpr_year}`
+        : fmtShortDate(d.dpr_date);
+
+const getDprColDisplayValue = (d, key) => {
+    switch (key) {
+        case "date": return getDprPeriodLabel(d) || "";
+        case "client_name": return d.client_name || "";
+        case "project_name": return d.project_name || "";
+        case "station_name": return d.station_name || "";
+        case "total_production": return String(d.total_production ?? 0);
+        case "audit": return d.created_by || "";
+        default: return "";
+    }
+};
+
 const MONTHS = [
     { value: 1, label: "January" }, { value: 2, label: "February" }, { value: 3, label: "March" },
     { value: 4, label: "April" }, { value: 5, label: "May" }, { value: 6, label: "June" },
@@ -152,7 +183,27 @@ export default function DPRManagement() {
     });
 
     // Delete confirmation
+    const [viewTarget, setViewTarget] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const { widths: colWidths, startResize } = useResizableColumns("colw:dpr-entries-v1", DPR_COL_DEFAULTS);
+    const [colFilters, setColFilters] = useState({});
+    const [sortKey, setSortKey] = useState(null);
+    const [sortDir, setSortDir] = useState("asc");
+
+    const handleColSort = (key, dir) => {
+        if (!dir) {
+            setSortKey(null);
+            setSortDir("asc");
+        } else {
+            setSortKey(key);
+            setSortDir(dir);
+        }
+    };
+
+    const hasActiveColFilters = useMemo(
+        () => Object.values(colFilters).some((v) => Array.isArray(v)),
+        [colFilters]
+    );
 
     const years = useMemo(() => {
         const y = now.getFullYear();
@@ -234,6 +285,43 @@ export default function DPRManagement() {
                 year,
             }),
     });
+
+    const columnUniqueValues = useMemo(() => {
+        const keys = ["date", "client_name", "project_name", "station_name", "total_production", "audit"];
+        const out = {};
+        keys.forEach((k) => {
+            const set = new Set(dprs.map((d) => getDprColDisplayValue(d, k)));
+            const arr = Array.from(set);
+            if (k === "total_production") {
+                arr.sort((a, b) => Number(a) - Number(b));
+            } else {
+                arr.sort((a, b) => a.localeCompare(b));
+            }
+            out[k] = arr;
+        });
+        return out;
+    }, [dprs]);
+
+    const displayedDprs = useMemo(() => {
+        let rows = dprs;
+        Object.entries(colFilters).forEach(([colKey, allowed]) => {
+            if (Array.isArray(allowed)) {
+                const allowedSet = new Set(allowed);
+                rows = rows.filter((d) => allowedSet.has(getDprColDisplayValue(d, colKey)));
+            }
+        });
+        if (sortKey) {
+            rows = [...rows].sort((a, b) => {
+                const av = getDprColDisplayValue(a, sortKey);
+                const bv = getDprColDisplayValue(b, sortKey);
+                const cmp = sortKey === "total_production"
+                    ? Number(av) - Number(bv)
+                    : av.localeCompare(bv);
+                return sortDir === "desc" ? -cmp : cmp;
+            });
+        }
+        return rows;
+    }, [dprs, colFilters, sortKey, sortDir]);
 
     const { data: monthlyReport, isLoading: loadingReport } = useQuery({
         queryKey: ["so-monthly-dpr", clientId, projectId, stationId, equipmentId, month, year],
@@ -739,11 +827,23 @@ export default function DPRManagement() {
             <Tabs value={activeTab} onValueChange={setActiveTab}>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <TabsList>
-                        <TabsTrigger value="entries">Daily DPR Entries ({dprs.length})</TabsTrigger>
+                        <TabsTrigger value="entries">Daily DPR Entries ({displayedDprs.length}{hasActiveColFilters ? ` / ${dprs.length}` : ""})</TabsTrigger>
                         <TabsTrigger value="monthly">
                             <Eye className="h-4 w-4 mr-1.5" /> Monthly DPR Report (Excel Format)
                         </TabsTrigger>
                     </TabsList>
+
+                    {activeTab === "entries" && hasActiveColFilters && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setColFilters({})}
+                            className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+                        >
+                            <FilterX className="h-3.5 w-3.5 mr-1.5" /> Clear Column Filters
+                        </Button>
+                    )}
 
                     {activeTab === "monthly" && (
                         <div className="flex flex-wrap gap-2">
@@ -784,54 +884,90 @@ export default function DPRManagement() {
                 <TabsContent value="entries" className="mt-4">
                     <Card>
                         <CardContent className="p-0 overflow-x-auto">
-                            <table className="w-full text-sm">
+                            <table className="w-full text-sm table-fixed">
                                 <thead className="bg-muted/60 border-b">
                                     <tr>
-                                        <th className="p-3 text-left">Date</th>
-                                        <th className="p-3 text-left">Client / Project</th>
-                                        <th className="p-3 text-left">Station</th>
-                                        <th className="p-3 text-left">Equipment</th>
-                                        <th className="p-3 text-left">Production Breakdown</th>
-                                        <th className="p-3 text-right">Total</th>
-                                        <th className="p-3 text-left">Audit</th>
-                                        <th className="p-3 text-center">Actions</th>
+                                        {[
+                                            { key: "date", label: "Date", alignClass: "text-left px-3" },
+                                            { key: "client_name", label: "Client Name", alignClass: "text-left px-3" },
+                                            { key: "project_name", label: "Project Name", alignClass: "text-left px-3" },
+                                            { key: "station_name", label: "Station", alignClass: "text-left px-3" },
+                                            { key: "total_production", label: "Total", alignClass: "text-right px-3" },
+                                            { key: "audit", label: "Activity", alignClass: "text-left px-3" },
+                                            { key: "actions", label: "Actions", alignClass: "text-center px-3" },
+                                        ].map(({ key, label, alignClass }) => (
+                                            <th
+                                                key={key}
+                                                style={{ width: colWidths[key], minWidth: colWidths[key], maxWidth: colWidths[key] }}
+                                                className={cn(
+                                                    "relative py-2.5 border-r border-border/60 last:border-r-0 select-none group/col",
+                                                    alignClass
+                                                )}
+                                            >
+                                                {key === "actions" ? (
+                                                    <span className="truncate block font-semibold">{label}</span>
+                                                ) : (
+                                                    <ColumnFilterDropdown
+                                                        label={label}
+                                                        colKey={key}
+                                                        allValues={columnUniqueValues[key] || []}
+                                                        activeFilters={colFilters}
+                                                        setActiveFilters={setColFilters}
+                                                        sortKey={sortKey}
+                                                        sortDir={sortDir}
+                                                        onSort={handleColSort}
+                                                        align={alignClass.includes("text-right") ? "right" : alignClass.includes("text-center") ? "center" : "left"}
+                                                    />
+                                                )}
+                                                <div
+                                                    onMouseDown={startResize(key)}
+                                                    className="absolute right-0 top-0 bottom-0 w-2.5 cursor-col-resize z-20 flex items-center justify-center hover:bg-blue-500/20 group/handle"
+                                                    title="Drag to resize column"
+                                                >
+                                                    <div className="w-[2px] h-full bg-blue-400/70 group-hover/handle:bg-blue-600 group-hover/handle:w-[3px] transition-all" />
+                                                </div>
+                                            </th>
+                                        ))}
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {loadingDprs ? (
-                                        <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Loading DPR entries...</td></tr>
-                                    ) : dprs.length === 0 ? (
-                                        <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">No DPR entries found for selected filters.</td></tr>
+                                        <tr><td colSpan={7} className="p-6 text-center text-muted-foreground">Loading DPR entries...</td></tr>
+                                    ) : displayedDprs.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={7} className="p-6 text-center text-muted-foreground">
+                                                {hasActiveColFilters ? "No DPR entries match the selected column filters." : "No DPR entries found for selected filters."}
+                                            </td>
+                                        </tr>
                                     ) : (
-                                        dprs.map((d) => {
-                                            const periodLabel = d.dpr_month && d.dpr_year
-                                                ? `${MONTHS.find((m) => m.value === Number(d.dpr_month))?.label || d.dpr_month} ${d.dpr_year}`
-                                                : fmtShortDate(d.dpr_date);
+                                        displayedDprs.map((d) => {
+                                            const periodLabel = getDprPeriodLabel(d);
                                             return (
                                             <tr key={d.id} className="border-b hover:bg-muted/30">
-                                                <td className="p-3 whitespace-nowrap font-medium">{periodLabel}</td>
-                                                <td className="p-3">
-                                                    <div className="font-medium">{d.project_name}</div>
-                                                    <div className="text-xs text-muted-foreground">{d.client_name}</div>
+                                                <td style={{ width: colWidths.date, minWidth: colWidths.date, maxWidth: colWidths.date }} className="p-3 whitespace-nowrap font-medium truncate" title={periodLabel}>
+                                                    {periodLabel}
                                                 </td>
-                                                <td className="p-3">{d.station_name}</td>
-                                                <td className="p-3">{d.equipment_name || "-"}</td>
-                                                <td className="p-3">
-                                                    <div className="flex flex-wrap gap-1.5">
-                                                        {d.lines.map((ln, idx) => (
-                                                            <Badge key={idx} variant="secondary" className="text-xs font-normal">
-                                                                {ln.line_date ? `${fmtShortDate(ln.line_date)} • ` : ""}{ln.size} • {ln.shift}: A={ln.a_type_qty}, B={ln.b_type_qty}
-                                                            </Badge>
-                                                        ))}
-                                                    </div>
+                                                <td style={{ width: colWidths.client_name, minWidth: colWidths.client_name, maxWidth: colWidths.client_name }} className="p-3 truncate" title={d.client_name || ""}>
+                                                    {d.client_name || "—"}
                                                 </td>
-                                                <td className="p-3 text-right font-bold text-teal-700">{d.total_production}</td>
-                                                <td className="p-3 text-xs text-muted-foreground">
-                                                    <div>By: {d.created_by}</div>
-                                                    <div>{fmtDateTime(d.created_at)}</div>
+                                                <td style={{ width: colWidths.project_name, minWidth: colWidths.project_name, maxWidth: colWidths.project_name }} className="p-3 font-medium truncate" title={d.project_name || ""}>
+                                                    {d.project_name || "—"}
                                                 </td>
-                                                <td className="p-3 text-center whitespace-nowrap">
+                                                <td style={{ width: colWidths.station_name, minWidth: colWidths.station_name, maxWidth: colWidths.station_name }} className="p-3 truncate" title={d.station_name || ""}>
+                                                    {d.station_name || "—"}
+                                                </td>
+                                                <td style={{ width: colWidths.total_production, minWidth: colWidths.total_production, maxWidth: colWidths.total_production }} className="p-3 text-right font-bold text-teal-700 truncate">
+                                                    {d.total_production}
+                                                </td>
+                                                <td style={{ width: colWidths.audit, minWidth: colWidths.audit, maxWidth: colWidths.audit }} className="p-3 text-xs text-muted-foreground">
+                                                    <div className="truncate" title={d.created_by}>By: {d.created_by}</div>
+                                                    <div className="truncate">{fmtDateTime(d.created_at)}</div>
+                                                </td>
+                                                <td style={{ width: colWidths.actions, minWidth: colWidths.actions, maxWidth: colWidths.actions }} className="p-3 text-center whitespace-nowrap">
                                                     <div className="inline-flex gap-1">
+                                                        <Button size="icon" variant="ghost" onClick={() => setViewTarget(d)} title="View DPR">
+                                                            <Eye className="h-4 w-4 text-teal-600" />
+                                                        </Button>
                                                         {canEdit && (
                                                             <Button size="icon" variant="ghost" onClick={() => openEdit(d)} title="Edit DPR">
                                                                 <Pencil className="h-4 w-4 text-blue-600" />
@@ -1232,6 +1368,120 @@ export default function DPRManagement() {
             </Dialog>
 
             {/* Delete Confirmation */}
+            {/* View DPR Details Dialog */}
+            <Dialog open={!!viewTarget} onOpenChange={(o) => !o && setViewTarget(null)}>
+                <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>DPR Details</DialogTitle>
+                    </DialogHeader>
+                    {viewTarget && (
+                        <div className="space-y-4 text-sm">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3">
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Period / Date</p>
+                                    <p className="font-semibold">
+                                        {viewTarget.dpr_month && viewTarget.dpr_year
+                                            ? `${MONTHS.find((m) => m.value === Number(viewTarget.dpr_month))?.label || viewTarget.dpr_month} ${viewTarget.dpr_year}`
+                                            : fmtShortDate(viewTarget.dpr_date)}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Client</p>
+                                    <p className="font-medium">{viewTarget.client_name || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Project</p>
+                                    <p className="font-medium">{viewTarget.project_name || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Station</p>
+                                    <p className="font-medium">{viewTarget.station_name || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Equipment</p>
+                                    <p className="font-medium">{viewTarget.equipment_name || "—"}</p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total Production</p>
+                                    <p className="font-bold text-teal-700">{viewTarget.total_production}</p>
+                                </div>
+                                {viewTarget.remarks && (
+                                    <div className="col-span-2 sm:col-span-3">
+                                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remarks</p>
+                                        <p className="font-medium">{viewTarget.remarks}</p>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-2">
+                                <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Production Breakdown ({viewTarget.lines?.length || 0})
+                                </h4>
+                                <div className="overflow-x-auto rounded-md border">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-muted/60 border-b">
+                                            <tr>
+                                                <th className="p-2 text-left">Date</th>
+                                                <th className="p-2 text-left">Size</th>
+                                                <th className="p-2 text-left">Shift</th>
+                                                <th className="p-2 text-right">A Type</th>
+                                                <th className="p-2 text-right">B Type</th>
+                                                <th className="p-2 text-right">Line Total</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {(viewTarget.lines || []).length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={6} className="p-4 text-center text-muted-foreground">
+                                                        No production lines recorded.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                viewTarget.lines.map((ln, idx) => {
+                                                    const lineTotal = (Number(ln.a_type_qty) || 0) + (Number(ln.b_type_qty) || 0);
+                                                    return (
+                                                        <tr key={idx} className="border-b last:border-b-0">
+                                                            <td className="p-2 whitespace-nowrap">{ln.line_date ? fmtShortDate(ln.line_date) : "—"}</td>
+                                                            <td className="p-2 font-medium">{ln.size}</td>
+                                                            <td className="p-2">{ln.shift}</td>
+                                                            <td className="p-2 text-right">{ln.a_type_qty}</td>
+                                                            <td className="p-2 text-right">{ln.b_type_qty}</td>
+                                                            <td className="p-2 text-right font-semibold text-teal-700">{lineTotal}</td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div className="text-xs text-muted-foreground border-t pt-2 flex flex-wrap justify-between gap-2">
+                                <span>Created By: <strong className="text-foreground">{viewTarget.created_by || "—"}</strong></span>
+                                <span>{fmtDateTime(viewTarget.created_at)}</span>
+                            </div>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        {canEdit && viewTarget && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    const entry = viewTarget;
+                                    setViewTarget(null);
+                                    openEdit(entry);
+                                }}
+                            >
+                                <Pencil className="h-4 w-4 mr-1.5" /> Edit DPR
+                            </Button>
+                        )}
+                        <Button type="button" onClick={() => setViewTarget(null)}>Close</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Delete Confirm Dialog */}
             <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
