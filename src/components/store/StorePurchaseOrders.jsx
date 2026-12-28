@@ -295,9 +295,12 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
         return isNaN(d) ? 0 : d;
     };
 
-    const pendingStatuses = ["Approved", "Final Approved", "Finally Approved", "Completed"];
+    const isApprovalPendingPO = (order) =>
+        Boolean(order) &&
+        !order.short_closed &&
+        ["Pending Approval", "Partially Approved"].includes(order.status);
     const filtered = useMemo(() => orders.filter(order => {
-        if (showPendingOnly && (pendingStatuses.includes(order.status) || (order.status || "").startsWith("Rejected"))) return false;
+        if (showPendingOnly && !isApprovalPendingPO(order)) return false;
         const text = `${order.order_number} ${order.supplier} ${order.company || ""} ${order.reference || ""} ${itemText(order)}`.toLowerCase();
         return text.includes(search.toLowerCase());
     }).sort((a, b) => {
@@ -317,7 +320,7 @@ export default function StorePurchaseOrders({ orders = [], ordersError = null, a
         if (result !== 0) return sort.direction === "asc" ? result : -result;
         return Number(b.id || 0) - Number(a.id || 0);
     }), [orders, search, sort, showPendingOnly]);
-    const totals = useMemo(() => ({ count: orders.length, quantity: orders.reduce((sum, order) => sum + quantityFor(order), 0), value: orders.reduce((sum, order) => sum + Number(order.grand_total || 0), 0), pending: orders.filter(order => !["Approved", "Final Approved", "Finally Approved", "Completed"].includes(order.status) && !(order.status || "").startsWith("Rejected")).length }), [orders]);
+    const totals = useMemo(() => ({ count: orders.length, quantity: orders.reduce((sum, order) => sum + quantityFor(order), 0), value: orders.reduce((sum, order) => sum + Number(order.grand_total || 0), 0), pending: orders.filter(isApprovalPendingPO).length }), [orders]);
     const toggleSort = key => setSort(current => current.key === key ? { key, direction: current.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" });
     const toggleSelected = id => setSelectedIds(current => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; });
     const toggleAll = checked => setSelectedIds(checked ? new Set(filtered.map(order => order.id)) : new Set());

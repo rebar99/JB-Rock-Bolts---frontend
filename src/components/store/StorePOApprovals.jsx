@@ -44,8 +44,7 @@ export default function StorePOApprovals() {
     const allPendingOrders = useMemo(() => {
         return allStoreOrders.filter(o =>
             !o.short_closed &&
-            !["Approved", "Final Approved", "Finally Approved", "Completed", "Short Closed"].includes(o.status) &&
-            !(o.status || "").startsWith("Rejected")
+            ["Pending Approval", "Partially Approved"].includes(o.status)
         );
     }, [allStoreOrders]);
 
