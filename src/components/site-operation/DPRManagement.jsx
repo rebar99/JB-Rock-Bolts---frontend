@@ -693,7 +693,6 @@ export default function DPRManagement() {
                     <div><b>Client:</b> ${meta.client_name}</div>
                     <div><b>Project:</b> ${meta.project_name}</div>
                     <div><b>Station:</b> ${meta.station_name}</div>
-                    <div><b>Equipment:</b> ${meta.equipment_name}</div>
                     <div><b>Month:</b> ${meta.month_label}</div>
                 </div>
                 <table>
@@ -751,7 +750,7 @@ export default function DPRManagement() {
                         <div>
                             <h2 className="text-lg font-bold">DPR Management</h2>
                             <p className="text-xs text-muted-foreground">
-                                Project, Station, Equipment & Shift-wise Daily Production Reports
+                                Project, Station &amp; Shift-wise Daily Reports
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -761,7 +760,7 @@ export default function DPRManagement() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t">
                         <select
                             value={clientId}
                             onChange={(e) => {
@@ -794,15 +793,6 @@ export default function DPRManagement() {
                         >
                             <option value="">All Stations</option>
                             {filterStations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
-
-                        <select
-                            value={equipmentId}
-                            onChange={(e) => setEquipmentId(e.target.value)}
-                            className="h-9 rounded-md border bg-background px-2.5 text-sm"
-                        >
-                            <option value="">All Equipment</option>
-                            {equipmentList.map((eq) => <option key={eq.id} value={eq.id}>{eq.name}</option>)}
                         </select>
 
                         <select
@@ -1002,7 +992,6 @@ export default function DPRManagement() {
                                         <span><strong>Client:</strong> {monthlyReport.meta.client_name}</span>
                                         <span><strong>Project:</strong> {monthlyReport.meta.project_name}</span>
                                         <span><strong>Station:</strong> {monthlyReport.meta.station_name}</span>
-                                        <span><strong>Equipment:</strong> {monthlyReport.meta.equipment_name}</span>
                                         <span><strong>Month:</strong> {monthlyReport.meta.month_label}</span>
                                     </div>
                                 </CardHeader>
@@ -1396,10 +1385,6 @@ export default function DPRManagement() {
                                 <div>
                                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Station</p>
                                     <p className="font-medium">{viewTarget.station_name || "—"}</p>
-                                </div>
-                                <div>
-                                    <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Equipment</p>
-                                    <p className="font-medium">{viewTarget.equipment_name || "—"}</p>
                                 </div>
                                 <div>
                                     <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total Production</p>
