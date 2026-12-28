@@ -667,9 +667,6 @@ export default function DPRManagement() {
                             </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            <Button variant="outline" onClick={() => setSizeModalOpen(true)}>
-                                <Plus className="h-4 w-4 mr-1.5" /> Add / Manage Size
-                            </Button>
                             <Button onClick={openAdd} className="bg-teal-600 hover:bg-teal-700 text-white">
                                 <Plus className="h-4 w-4 mr-1.5" /> Add DPR
                             </Button>
@@ -1026,15 +1023,26 @@ export default function DPRManagement() {
                                 <span className="text-xs sm:text-sm font-semibold text-slate-800">
                                     Production Entry (Multiple Dates, Sizes &amp; Shifts)
                                 </span>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={addDateRow}
-                                    className="h-8 text-xs border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
-                                >
-                                    <Plus className="h-3.5 w-3.5 mr-1" /> Add Row
-                                </Button>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => setSizeModalOpen(true)}
+                                        className="h-8 text-xs"
+                                    >
+                                        <Plus className="h-3.5 w-3.5 mr-1" /> Add Size
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={addDateRow}
+                                        className="h-8 text-xs border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 hover:text-blue-800"
+                                    >
+                                        <Plus className="h-3.5 w-3.5 mr-1" /> Add Row
+                                    </Button>
+                                </div>
                             </div>
 
                             <div className="overflow-auto max-h-[46vh] rounded-md border border-slate-300 bg-white shadow-xs">

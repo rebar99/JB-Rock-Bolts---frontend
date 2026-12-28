@@ -54,6 +54,7 @@ import {
     deleteHREmployee,
     reorderHREmployees,
     uploadHREmployeeDoc,
+    deleteHREmployeeDoc,
     fetchHRDesignations,
     fetchHRLocations,
     fetchNextHREmployeeCode,
@@ -164,6 +165,160 @@ const calculateExperience = (dojString) => {
     if (years > 0 && remainingMonths > 0) return `${years} Year${years > 1 ? "s" : ""} ${remainingMonths} Month${remainingMonths > 1 ? "s" : ""}`;
     if (years > 0) return `${years} Year${years > 1 ? "s" : ""}`;
     return `${remainingMonths} Month${remainingMonths > 1 ? "s" : ""}`;
+};
+
+const isImageFilePath = (url = "") => /\.(jpe?g|png|gif|webp|bmp)(\?.*)?$/i.test(String(url));
+
+const getFileExtLabel = (url = "") => {
+    const clean = String(url).split("?")[0];
+    const parts = clean.split(".");
+    const ext = parts.length > 1 ? parts[parts.length - 1].toUpperCase() : "FILE";
+    return ext === "PDF" ? "PDF Document" : isImageFilePath(url) ? `${ext} Image` : `${ext} File`;
+};
+
+const EmployeeDocUploadField = ({
+    label,
+    docLabel,
+    file,
+    existingUrl,
+    error,
+    isDeleting,
+    onFileChange,
+    onRemoveFile,
+    onDeleteExisting,
+    resolveUrl,
+}) => {
+    const localPreviewUrl = useMemo(() => {
+        if (!file) return null;
+        try {
+            return URL.createObjectURL(file);
+        } catch {
+            return null;
+        }
+    }, [file]);
+
+    useEffect(() => {
+        return () => {
+            if (localPreviewUrl) {
+                try {
+                    URL.revokeObjectURL(localPreviewUrl);
+                } catch {}
+            }
+        };
+    }, [localPreviewUrl]);
+
+    const isLocalImage = file ? file.type?.startsWith("image/") : false;
+    const isExistingImage = existingUrl ? isImageFilePath(existingUrl) : false;
+    const resolvedExistingUrl = existingUrl ? resolveUrl(existingUrl) : null;
+
+    return (
+        <div>
+            <Label className="text-xs">{label}</Label>
+            {file ? (
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 px-2.5 py-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        {isLocalImage && localPreviewUrl ? (
+                            <img
+                                src={localPreviewUrl}
+                                alt={file.name}
+                                className="h-8 w-8 rounded object-cover border border-border shrink-0 bg-background"
+                            />
+                        ) : (
+                            <div className="h-8 w-8 rounded bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                                <FileText className="h-4 w-4" />
+                            </div>
+                        )}
+                        <div className="min-w-0">
+                            <p className="text-xs font-medium text-foreground truncate" title={file.name}>
+                                {file.name}
+                            </p>
+                            <p className="text-[10px] text-blue-700 dark:text-blue-300">
+                                {Math.max(1, Math.round(file.size / 1024))} KB • Ready to upload
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                        {localPreviewUrl && (
+                            <a
+                                href={localPreviewUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-1.5 rounded-md text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
+                                title="Preview selected file"
+                            >
+                                <Eye className="h-3.5 w-3.5" />
+                            </a>
+                        )}
+                        <button
+                            type="button"
+                            onClick={onRemoveFile}
+                            className="p-1.5 rounded-md text-red-600 hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors"
+                            title="Remove selected file"
+                        >
+                            <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </div>
+            ) : existingUrl ? (
+                <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 px-2.5 py-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                        {isExistingImage && resolvedExistingUrl ? (
+                            <img
+                                src={resolvedExistingUrl}
+                                alt={docLabel}
+                                className="h-8 w-8 rounded object-cover border border-border shrink-0 bg-background"
+                            />
+                        ) : (
+                            <div className="h-8 w-8 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                                <FileCheck className="h-4 w-4" />
+                            </div>
+                        )}
+                        <div className="min-w-0">
+                            <p className="text-xs font-medium text-foreground truncate" title={docLabel}>
+                                {docLabel}
+                            </p>
+                            <p className="text-[10px] text-emerald-700 dark:text-emerald-400">
+                                Uploaded • {getFileExtLabel(existingUrl)}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                        {resolvedExistingUrl && (
+                            <a
+                                href={resolvedExistingUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-1.5 rounded-md text-primary hover:bg-primary/10 transition-colors"
+                                title={`View / Download ${docLabel}`}
+                            >
+                                <Eye className="h-3.5 w-3.5" />
+                            </a>
+                        )}
+                        <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={onDeleteExisting}
+                            className="p-1.5 rounded-md text-red-600 hover:bg-red-100 dark:hover:bg-red-950/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title={`Delete ${docLabel}`}
+                        >
+                            <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                    </div>
+                </div>
+            ) : (
+                <>
+                    <Input
+                        type="file"
+                        accept="image/*,application/pdf"
+                        onChange={onFileChange}
+                        className="h-8 text-xs bg-background file:text-xs file:py-0"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
+                </>
+            )}
+            {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+        </div>
+    );
 };
 
 const ActivityEntry = ({ label, by, at, color = "primary", remark }) => {
@@ -281,7 +436,34 @@ export default function HREmployees() {
     const [qualificationDocFile, setQualificationDocFile] = useState(null);
     const [customQualInput, setCustomQualInput] = useState("");
     const [fileErrors, setFileErrors] = useState({});
+    const [deletingDocType, setDeletingDocType] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+
+    const handleDeleteExistingDoc = async (docType, docLabel, clearFile) => {
+        if (!editingEmployee?.id) return;
+        if (!window.confirm(`Are you sure you want to delete ${docLabel}?`)) return;
+        const fieldMap = {
+            aadhaar: "aadhaar_doc_url",
+            pan: "pan_doc_url",
+            bank: "bank_doc_url",
+            profile: "profile_image_url",
+            qualification: "qualification_doc_url",
+        };
+        setDeletingDocType(docType);
+        try {
+            await deleteHREmployeeDoc(editingEmployee.id, docType);
+            const urlKey = fieldMap[docType];
+            setEditingEmployee((prev) => (prev ? { ...prev, [urlKey]: null } : prev));
+            if (clearFile) clearFile(null);
+            setFileErrors((prev) => ({ ...prev, [docType]: null }));
+            toast.success(`${docLabel} deleted successfully.`);
+            queryClient.invalidateQueries({ queryKey: ["hr-employees"] });
+        } catch (err) {
+            toast.error(err.message || `Failed to delete ${docLabel}`);
+        } finally {
+            setDeletingDocType(null);
+        }
+    };
 
     // Profile preview URL (either new file blob or existing saved URL)
     const profilePreviewUrl = useMemo(() => {
@@ -576,6 +758,7 @@ export default function HREmployees() {
         setPanDocFile(null);
         setBankDocFile(null);
         setQualificationDocFile(null);
+        setFileErrors({});
         setCustomQualInput("");
         setFormModalOpen(true);
     };
@@ -616,6 +799,7 @@ export default function HREmployees() {
             setPanDocFile(null);
             setBankDocFile(null);
             setQualificationDocFile(null);
+            setFileErrors({});
             setCustomQualInput("");
             setFormModalOpen(true);
         } catch (err) {
@@ -1632,15 +1816,23 @@ export default function HREmployees() {
                                     )}
                                 </div>
                                 <div className="sm:col-span-3">
-                                    <Label className="text-xs">Upload Qualification Document (PDF / Image)</Label>
-                                    <Input
-                                        type="file"
-                                        accept="image/*,application/pdf"
-                                        onChange={handleFileChange("qualification", setQualificationDocFile)}
-                                        className="h-8 text-xs bg-background file:text-xs file:py-0"
+                                    <EmployeeDocUploadField
+                                        label="Upload Qualification Document (PDF / Image)"
+                                        docLabel="Qualification Document"
+                                        file={qualificationDocFile}
+                                        existingUrl={editingEmployee?.qualification_doc_url}
+                                        error={fileErrors.qualification}
+                                        isDeleting={deletingDocType === "qualification"}
+                                        onFileChange={handleFileChange("qualification", setQualificationDocFile)}
+                                        onRemoveFile={() => {
+                                            setQualificationDocFile(null);
+                                            setFileErrors((prev) => ({ ...prev, qualification: null }));
+                                        }}
+                                        onDeleteExisting={() =>
+                                            handleDeleteExistingDoc("qualification", "Qualification Document", setQualificationDocFile)
+                                        }
+                                        resolveUrl={resolveFileUrl}
                                     />
-                                    <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
-                                    {fileErrors.qualification && <p className="text-xs text-red-600 mt-1">{fileErrors.qualification}</p>}
                                 </div>
                             </div>
                         </div>
@@ -1752,15 +1944,23 @@ export default function HREmployees() {
                                     />
                                 </div>
                                 <div>
-                                    <Label className="text-xs">Upload Aadhaar Document (PDF / Image)</Label>
-                                    <Input
-                                        type="file"
-                                        accept="image/*,application/pdf"
-                                        onChange={handleFileChange("aadhaar", setAadhaarDocFile)}
-                                        className="h-8 text-xs bg-background file:text-xs file:py-0"
+                                    <EmployeeDocUploadField
+                                        label="Upload Aadhaar Document (PDF / Image)"
+                                        docLabel="Aadhaar Document"
+                                        file={aadhaarDocFile}
+                                        existingUrl={editingEmployee?.aadhaar_doc_url}
+                                        error={fileErrors.aadhaar}
+                                        isDeleting={deletingDocType === "aadhaar"}
+                                        onFileChange={handleFileChange("aadhaar", setAadhaarDocFile)}
+                                        onRemoveFile={() => {
+                                            setAadhaarDocFile(null);
+                                            setFileErrors((prev) => ({ ...prev, aadhaar: null }));
+                                        }}
+                                        onDeleteExisting={() =>
+                                            handleDeleteExistingDoc("aadhaar", "Aadhaar Document", setAadhaarDocFile)
+                                        }
+                                        resolveUrl={resolveFileUrl}
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
-                                     {fileErrors.aadhaar && <p className="text-xs text-red-600 mt-1">{fileErrors.aadhaar}</p>}
                                 </div>
                                 <div>
                                     <Label className="text-xs">PAN Card Number (10 Alphanumeric)</Label>
@@ -1773,15 +1973,23 @@ export default function HREmployees() {
                                     />
                                 </div>
                                 <div>
-                                    <Label className="text-xs">Upload PAN Document (PDF / Image)</Label>
-                                    <Input
-                                        type="file"
-                                        accept="image/*,application/pdf"
-                                        onChange={handleFileChange("pan", setPanDocFile)}
-                                        className="h-8 text-xs bg-background file:text-xs file:py-0"
+                                    <EmployeeDocUploadField
+                                        label="Upload PAN Document (PDF / Image)"
+                                        docLabel="PAN Document"
+                                        file={panDocFile}
+                                        existingUrl={editingEmployee?.pan_doc_url}
+                                        error={fileErrors.pan}
+                                        isDeleting={deletingDocType === "pan"}
+                                        onFileChange={handleFileChange("pan", setPanDocFile)}
+                                        onRemoveFile={() => {
+                                            setPanDocFile(null);
+                                            setFileErrors((prev) => ({ ...prev, pan: null }));
+                                        }}
+                                        onDeleteExisting={() =>
+                                            handleDeleteExistingDoc("pan", "PAN Document", setPanDocFile)
+                                        }
+                                        resolveUrl={resolveFileUrl}
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
-                                     {fileErrors.pan && <p className="text-xs text-red-600 mt-1">{fileErrors.pan}</p>}
                                 </div>
                             </div>
                         </div>
@@ -1839,15 +2047,23 @@ export default function HREmployees() {
                                     />
                                 </div>
                                 <div className="sm:col-span-2">
-                                    <Label className="text-xs">Upload Bank Document / Cheque / Passbook (PDF / Image)</Label>
-                                    <Input
-                                        type="file"
-                                        accept="image/*,application/pdf"
-                                        onChange={handleFileChange("bank", setBankDocFile)}
-                                        className="h-8 text-xs bg-background file:text-xs file:py-0"
+                                    <EmployeeDocUploadField
+                                        label="Upload Bank Document / Cheque / Passbook (PDF / Image)"
+                                        docLabel="Bank Document"
+                                        file={bankDocFile}
+                                        existingUrl={editingEmployee?.bank_doc_url}
+                                        error={fileErrors.bank}
+                                        isDeleting={deletingDocType === "bank"}
+                                        onFileChange={handleFileChange("bank", setBankDocFile)}
+                                        onRemoveFile={() => {
+                                            setBankDocFile(null);
+                                            setFileErrors((prev) => ({ ...prev, bank: null }));
+                                        }}
+                                        onDeleteExisting={() =>
+                                            handleDeleteExistingDoc("bank", "Bank Document", setBankDocFile)
+                                        }
+                                        resolveUrl={resolveFileUrl}
                                     />
-                                     <p className="text-[10px] text-muted-foreground mt-0.5">Max file size: 100 KB</p>
-                                     {fileErrors.bank && <p className="text-xs text-red-600 mt-1">{fileErrors.bank}</p>}
                                 </div>
                             </div>
                         </div>

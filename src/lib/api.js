@@ -981,6 +981,8 @@ export const uploadHREmployeeDoc = async (empId, docType, file) => {
     return res.json();
 };
 
+export const deleteHREmployeeDoc = (empId, docType) => del(`/api/hr/employees/${empId}/upload/${docType}`);
+
 export const fetchHRAttendance = (params = {}) => get("/api/hr/attendance", params);
 export const markHRAttendance = (body) => post("/api/hr/attendance/mark", body);
 export const markHROT = (body) => post("/api/hr/attendance/ot", body);
