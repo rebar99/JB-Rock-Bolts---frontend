@@ -313,27 +313,6 @@ export default function SiteOperationDashboard() {
             icon: Building2,
             iconCls: "text-teal-600 bg-teal-50 dark:bg-teal-950/50 dark:text-teal-300",
         },
-        {
-            label: "Total Equipment",
-            value: fmtNum(kpis.total_equipment),
-            icon: Cog,
-            iconCls: "text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300",
-        },
-        {
-            label: "Consumable Stock",
-            value: fmtNum(kpis.total_consumable_stock),
-            icon: Package,
-            iconCls: "text-violet-600 bg-violet-50 dark:bg-violet-950/50 dark:text-violet-300",
-        },
-        {
-            label: "Low Stock Alerts",
-            value: fmtNum(kpis.low_stock_alerts_count),
-            icon: (kpis.low_stock_alerts_count ?? 0) > 0 ? AlertTriangle : CheckCircle2,
-            iconCls:
-                (kpis.low_stock_alerts_count ?? 0) > 0
-                    ? "text-red-600 bg-red-50 dark:bg-red-950/50 dark:text-red-300"
-                    : "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300",
-        },
     ];
 
     return (
@@ -487,8 +466,8 @@ export default function SiteOperationDashboard() {
                 })}
             </div>
 
-            {/* Secondary Operational Metrics (Balanced 5-col) */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {/* Secondary Operational Metrics (Balanced 2-col) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {opsKpis.map((kpi) => {
                     const Icon = kpi.icon;
                     return (
@@ -637,100 +616,46 @@ export default function SiteOperationDashboard() {
                 </Card>
             </div>
 
-            {/* Row 3: Project-wise Breakdown + Stock Health */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                <Card className="lg:col-span-7">
-                    <CardHeader className="pb-2">
-                        <CardTitle className="text-sm font-bold">Project-wise DPR Summary</CardTitle>
-                        <CardDescription className="text-xs">
-                            Output contribution by project for {selectedMonthLabel} {year}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        {projectWise.length === 0 ? (
-                            <p className="text-xs text-muted-foreground py-6 text-center rounded-lg border border-dashed bg-muted/20">
-                                No project DPR data for {selectedMonthLabel} {year}.
-                            </p>
-                        ) : (
-                            <div className="space-y-3">
-                                {projectWise.map((p) => {
-                                    const share = totalProjectProd > 0 ? Math.round((Number(p.total || 0) / totalProjectProd) * 100) : 0;
-                                    return (
-                                        <div key={p.project_id} className="space-y-1.5">
-                                            <div className="flex items-center justify-between gap-2 text-xs">
-                                                <span className="font-semibold text-foreground truncate">{p.project_name}</span>
-                                                <div className="flex items-center gap-3 shrink-0 text-muted-foreground">
-                                                    <span>Day: <strong className="text-amber-600">{fmtNum(p.day_shift)}</strong></span>
-                                                    <span>Night: <strong className="text-indigo-600">{fmtNum(p.night_shift)}</strong></span>
-                                                    <span className="font-bold text-teal-700">{fmtNum(p.total)} ({share}%)</span>
-                                                </div>
-                                            </div>
-                                            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                                                <div
-                                                    className="h-full rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 transition-all"
-                                                    style={{ width: `${Math.max(share, 2)}%` }}
-                                                />
+            {/* Row 3: Project-wise Summary */}
+            <Card>
+                <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold">Project-wise DPR Summary</CardTitle>
+                    <CardDescription className="text-xs">
+                        Output contribution by project for {selectedMonthLabel} {year}
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-2">
+                    {projectWise.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-6 text-center rounded-lg border border-dashed bg-muted/20">
+                            No project DPR data for {selectedMonthLabel} {year}.
+                        </p>
+                    ) : (
+                        <div className="space-y-3">
+                            {projectWise.map((p) => {
+                                const share = totalProjectProd > 0 ? Math.round((Number(p.total || 0) / totalProjectProd) * 100) : 0;
+                                return (
+                                    <div key={p.project_id} className="space-y-1.5">
+                                        <div className="flex items-center justify-between gap-2 text-xs">
+                                            <span className="font-semibold text-foreground truncate">{p.project_name}</span>
+                                            <div className="flex items-center gap-3 shrink-0 text-muted-foreground">
+                                                <span>Day: <strong className="text-amber-600">{fmtNum(p.day_shift)}</strong></span>
+                                                <span>Night: <strong className="text-indigo-600">{fmtNum(p.night_shift)}</strong></span>
+                                                <span className="font-bold text-teal-700">{fmtNum(p.total)} ({share}%)</span>
                                             </div>
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card className={`lg:col-span-5 ${lowStockItems.length > 0 ? "border-red-200 bg-red-50/40" : "border-emerald-200/70 bg-emerald-50/30"}`}>
-                    <CardHeader className="pb-2">
-                        <CardTitle
-                            className={`text-sm font-bold flex items-center gap-2 ${
-                                lowStockItems.length > 0 ? "text-red-700" : "text-emerald-700"
-                            }`}
-                        >
-                            {lowStockItems.length > 0 ? (
-                                <>
-                                    <AlertTriangle className="h-4 w-4" />
-                                    Low Stock Material Alerts ({lowStockItems.length})
-                                </>
-                            ) : (
-                                <>
-                                    <CheckCircle2 className="h-4 w-4" />
-                                    Stock Health Status
-                                </>
-                            )}
-                        </CardTitle>
-                        <CardDescription className="text-xs">
-                            {lowStockItems.length > 0
-                                ? "Materials currently below minimum stock level"
-                                : "All tracked materials are above minimum threshold"}
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="pt-2">
-                        {lowStockItems.length > 0 ? (
-                            <div className="flex flex-wrap gap-2">
-                                {lowStockItems.map((item) => (
-                                    <Badge
-                                        key={item.id}
-                                        variant="outline"
-                                        className="border-red-300 bg-white text-red-700 py-1 px-2.5 text-xs"
-                                    >
-                                        {item.material_name} ({item.material_code}): {item.available_stock} / Min {item.min_stock_level} {item.unit}
-                                    </Badge>
-                                ))}
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-3 rounded-lg border border-emerald-200/80 bg-white/80 dark:bg-background p-3.5 text-xs text-emerald-800 dark:text-emerald-300">
-                                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                                <div>
-                                    <p className="font-semibold">No low stock alerts right now</p>
-                                    <p className="text-muted-foreground mt-0.5">
-                                        Total Consumable Stock: <strong className="text-foreground">{fmtNum(kpis.total_consumable_stock)}</strong>
-                                    </p>
-                                </div>
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+                                        <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                            <div
+                                                className="h-full rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 transition-all"
+                                                style={{ width: `${Math.max(share, 2)}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
             </>
             ) : (
             <>
@@ -792,8 +717,8 @@ export default function SiteOperationDashboard() {
                     </CardContent>
                 </Card>
 
-                {/* Consumable Hero KPIs (4-col) */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Consumable Hero KPIs (3-col) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <Card className="hover:shadow-md transition-all border-l-4 border-l-teal-600">
                         <CardContent className="p-4 flex items-center justify-between gap-3">
                             <div className="min-w-0">
@@ -837,21 +762,6 @@ export default function SiteOperationDashboard() {
                             </div>
                             <div className="h-11 w-11 rounded-xl grid place-items-center shrink-0 text-blue-700 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-300">
                                 <ArrowUpFromLine className="h-5 w-5" />
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className={`hover:shadow-md transition-all border-l-4 ${consumableMetrics.netMovement >= 0 ? "border-l-violet-600" : "border-l-amber-500"}`}>
-                        <CardContent className="p-4 flex items-center justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="text-xs font-semibold text-muted-foreground truncate">Net Movement</p>
-                                <p className="text-2xl sm:text-3xl font-bold tracking-tight mt-1">
-                                    {consumableLoading ? "…" : `${consumableMetrics.netMovement >= 0 ? "+" : ""}${fmtNum(consumableMetrics.netMovement)}`}
-                                </p>
-                                <p className="text-[11px] text-muted-foreground mt-0.5">Received − Dispatched</p>
-                            </div>
-                            <div className="h-11 w-11 rounded-xl grid place-items-center shrink-0 text-violet-700 bg-violet-50 dark:bg-violet-950/50 dark:text-violet-300">
-                                <ArrowLeftRight className="h-5 w-5" />
                             </div>
                         </CardContent>
                     </Card>
@@ -903,100 +813,46 @@ export default function SiteOperationDashboard() {
                     </Card>
                 </div>
 
-                {/* Consumable Charts Row 2: Category-wise Balance + Stock Health */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                    <Card className="lg:col-span-7">
-                        <CardHeader className="pb-2">
-                            <CardTitle className="text-sm font-bold">Category-wise Balance Stock</CardTitle>
-                            <CardDescription className="text-xs">
-                                Live available balance by consumable category
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="pt-2">
-                            {consumableMetrics.categoryChart.length === 0 ? (
-                                <p className="text-xs text-muted-foreground py-6 text-center rounded-lg border border-dashed bg-muted/20">
-                                    No consumable categories found.
-                                </p>
-                            ) : (
-                                <div className="space-y-3">
-                                    {consumableMetrics.categoryChart.map((cat) => {
-                                        const share = consumableMetrics.totalBalance > 0
-                                            ? Math.round((Number(cat.total_stock || 0) / consumableMetrics.totalBalance) * 100)
-                                            : 0;
-                                        return (
-                                            <div key={cat.category_id} className="space-y-1.5">
-                                                <div className="flex items-center justify-between gap-2 text-xs">
-                                                    <span className="font-semibold text-foreground truncate">{cat.category_name}</span>
-                                                    <span className="font-bold text-teal-700 shrink-0">
-                                                        {fmtNum(cat.total_stock)} ({share}%)
-                                                    </span>
-                                                </div>
-                                                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                                                    <div
-                                                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all"
-                                                        style={{ width: `${Math.max(Number(cat.total_stock || 0) > 0 ? share : 0, Number(cat.total_stock || 0) > 0 ? 2 : 0)}%` }}
-                                                    />
-                                                </div>
+                {/* Consumable Row 2: Category-wise Balance Stock */}
+                <Card>
+                    <CardHeader className="pb-2">
+                        <CardTitle className="text-sm font-bold">Category-wise Balance Stock</CardTitle>
+                        <CardDescription className="text-xs">
+                            Live available balance by consumable category
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-2">
+                        {consumableMetrics.categoryChart.length === 0 ? (
+                            <p className="text-xs text-muted-foreground py-6 text-center rounded-lg border border-dashed bg-muted/20">
+                                No consumable categories found.
+                            </p>
+                        ) : (
+                            <div className="space-y-3">
+                                {consumableMetrics.categoryChart.map((cat) => {
+                                    const share = consumableMetrics.totalBalance > 0
+                                        ? Math.round((Number(cat.total_stock || 0) / consumableMetrics.totalBalance) * 100)
+                                        : 0;
+                                    return (
+                                        <div key={cat.category_id} className="space-y-1.5">
+                                            <div className="flex items-center justify-between gap-2 text-xs">
+                                                <span className="font-semibold text-foreground truncate">{cat.category_name}</span>
+                                                <span className="font-bold text-teal-700 shrink-0">
+                                                    {fmtNum(cat.total_stock)} ({share}%)
+                                                </span>
                                             </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-
-                    <Card className={`lg:col-span-5 ${lowStockItems.length > 0 ? "border-red-200 bg-red-50/40" : "border-emerald-200/70 bg-emerald-50/30"}`}>
-                        <CardHeader className="pb-2">
-                            <CardTitle
-                                className={`text-sm font-bold flex items-center gap-2 ${
-                                    lowStockItems.length > 0 ? "text-red-700" : "text-emerald-700"
-                                }`}
-                            >
-                                {lowStockItems.length > 0 ? (
-                                    <>
-                                        <AlertTriangle className="h-4 w-4" />
-                                        Low Stock Material Alerts ({lowStockItems.length})
-                                    </>
-                                ) : (
-                                    <>
-                                        <CheckCircle2 className="h-4 w-4" />
-                                        Stock Health Status
-                                    </>
-                                )}
-                            </CardTitle>
-                            <CardDescription className="text-xs">
-                                {lowStockItems.length > 0
-                                    ? "Materials currently below minimum stock level"
-                                    : "All tracked materials are above minimum threshold"}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent className="pt-2">
-                            {lowStockItems.length > 0 ? (
-                                <div className="flex flex-wrap gap-2">
-                                    {lowStockItems.map((item) => (
-                                        <Badge
-                                            key={item.id}
-                                            variant="outline"
-                                            className="border-red-300 bg-white text-red-700 py-1 px-2.5 text-xs"
-                                        >
-                                            {item.material_name} ({item.material_code}): {item.available_stock} / Min {item.min_stock_level} {item.unit}
-                                        </Badge>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="flex items-center gap-3 rounded-lg border border-emerald-200/80 bg-white/80 dark:bg-background p-3.5 text-xs text-emerald-800 dark:text-emerald-300">
-                                    <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
-                                    <div>
-                                        <p className="font-semibold">No low stock alerts right now</p>
-                                        <p className="text-muted-foreground mt-0.5">
-                                            Live Balance Stock: <strong className="text-foreground">{fmtNum(consumableMetrics.totalBalance)}</strong>
-                                        </p>
-                                    </div>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
+                                            <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                                                <div
+                                                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all"
+                                                    style={{ width: `${Math.max(Number(cat.total_stock || 0) > 0 ? share : 0, Number(cat.total_stock || 0) > 0 ? 2 : 0)}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
             </>
             )}
         </div>
