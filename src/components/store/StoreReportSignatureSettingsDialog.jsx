@@ -64,6 +64,7 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
     const [isActive, setIsActive] = useState(true);
     const [pendingFile, setPendingFile] = useState(null);
     const [draftDailySigs, setDraftDailySigs] = useState([]);
+    const [draftDailySigMode, setDraftDailySigMode] = useState("signature");
     const [customDailySig, setCustomDailySig] = useState("");
 
     // Date config state
@@ -109,6 +110,7 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                 ? [...saved]
                 : ["Stores Officer", "QC Engineer", "Factory Manager"]
         );
+        setDraftDailySigMode(dailyConfig?.daily_signature_mode === "name_only" ? "name_only" : "signature");
         setCustomDailySig("");
     }, [open, tab, dailyConfig]);
 
@@ -855,14 +857,45 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                 {tab === "daily-signatures" && (
                     <div className="space-y-4">
                         <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                            <div>
-                                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                                    Day Wise Report — Select Signatures
-                                </h3>
-                                <p className="mt-1 text-xs text-slate-500">
-                                    Select which designations/signatures should appear at the bottom of the Daily Wise Report (View, PDF &amp; Excel).
-                                </p>
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                                        Day Wise Report — Select Signatures
+                                    </h3>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        Select which designations/signatures should appear at the bottom of the Daily Wise Report (View, PDF &amp; Excel).
+                                    </p>
+                                </div>
+                                <div className="inline-flex shrink-0 items-center rounded-lg border border-slate-300 bg-white p-1 shadow-sm">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDraftDailySigMode("signature")}
+                                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                                            draftDailySigMode === "signature"
+                                                ? "bg-slate-900 text-white shadow-sm"
+                                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                        }`}
+                                    >
+                                        Signature Image
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDraftDailySigMode("name_only")}
+                                        className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                                            draftDailySigMode === "name_only"
+                                                ? "bg-amber-600 text-white shadow-sm"
+                                                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                        }`}
+                                    >
+                                        Name Only
+                                    </button>
+                                </div>
                             </div>
+                            {draftDailySigMode === "name_only" && (
+                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                    <strong>Name Only mode active:</strong> Daily Monitoring Report (View, PDF &amp; Excel) mein sirf designation/name show hoga — signature images safely saved rahengi, jab chahein wapas <strong>Signature Image</strong> par switch kar sakte hain.
+                                </div>
+                            )}
 
                             {(() => {
                                 const presetDesigs = ["Stores Officer", "QC Engineer", "Factory Manager"];
@@ -994,7 +1027,12 @@ export default function StoreReportSignatureSettingsDialog({ open, onOpenChange,
                                             <Button
                                                 type="button"
                                                 disabled={saveDailySigsMut.isPending}
-                                                onClick={() => saveDailySigsMut.mutate({ daily_signatures: draftDailySigs })}
+                                                onClick={() =>
+                                                    saveDailySigsMut.mutate({
+                                                        daily_signatures: draftDailySigs,
+                                                        daily_signature_mode: draftDailySigMode,
+                                                    })
+                                                }
                                             >
                                                 {saveDailySigsMut.isPending ? "Saving..." : "Save Day Wise Signatures"}
                                             </Button>

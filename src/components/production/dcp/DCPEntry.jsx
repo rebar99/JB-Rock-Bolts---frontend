@@ -86,18 +86,37 @@ const EXTRA_FIELDS = {
     ],
 };
 
+const MACHINE_STATUSES = ["Working", "Maintenance", "Breakdown", "No Production"];
+
+const STATUS_SELECT_CLASS = {
+    Working: "border-emerald-300 bg-emerald-50/70 text-emerald-900 font-semibold",
+    Maintenance: "border-amber-300 bg-amber-50/70 text-amber-900 font-semibold",
+    Breakdown: "border-rose-300 bg-rose-50/70 text-rose-900 font-semibold",
+    "No Production": "border-slate-300 bg-slate-100 text-slate-700 font-semibold",
+};
+
+const defaultMachineRow = () => ({
+    status: "Working",
+    raw_material_id: "",
+    stock_key: "",
+    processed_qty: "",
+    operator_name: "",
+    rejected_qty: "0",
+    wastage_kg: "0",
+});
+
 const DCP_COL_WIDTHS = {
     production_date: 115,
-    shift_name: 110,
-    stage: 160,
+    shift_name: 115,
+    stage: 165,
     machine_name: 135,
     size_batch: 165,
-    processed_qty: 110,
-    accepted_qty: 105,
-    pending_qty: 120,
-    rejected_qty: 100,
-    operator_name: 135,
-    remarks: 160,
+    processed_qty: 145,
+    rejected_qty: 120,
+    wastage_kg: 125,
+    operator_name: 145,
+    incharge_name: 145,
+    actions: 140,
 };
 
 export default function DCPEntry() {
@@ -138,6 +157,8 @@ export default function DCPEntry() {
     // Modals
     const [entryModalOpen, setEntryModalOpen] = useState(false);
     const [stage, setStage] = useState("");
+    const [machineRowState, setMachineRowState] = useState({});
+    const [isSavingBatch, setIsSavingBatch] = useState(false);
     const [manageSizesOpen, setManageSizesOpen] = useState(false);
     const [operatorModalOpen, setOperatorModalOpen] = useState(false);
     const [newOperatorName, setNewOperatorName] = useState("");
@@ -307,15 +328,14 @@ export default function DCPEntry() {
         machine_name: (e) => e.machine_name || "—",
         size_batch: (e) => `${e.product_size || "—"} / ${e.batch_number || "—"}`,
         processed_qty: (e) => e.processed_qty ?? 0,
-        accepted_qty: (e) => e.accepted_qty ?? 0,
-        pending_qty: (e) => (e.stage === "cutting" ? 0 : (pendingMap.get(`${e.stage}:${e.product_size || ""}|||${e.batch_number || ""}`) ?? 0)),
         rejected_qty: (e) => e.rejected_qty ?? 0,
+        wastage_kg: (e) => (e.stage === "cutting" ? (e.wastage_kg ?? 0) : "—"),
         operator_name: (e) => e.operator_name || "—",
-        remarks: (e) => e.remarks || "—",
-    }), [pendingMap]);
+        incharge_name: (e) => e.incharge_name || "—",
+    }), []);
 
     const { filters: colFilters, setFilter: setColFilter, clearAllFilters: clearColFilters } = useColumnFilters();
-    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:dcp-entries-v1", DCP_COL_WIDTHS);
+    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:dcp-entries-v3", DCP_COL_WIDTHS);
 
     const colFilteredEntries = useMemo(
         () =>
@@ -330,11 +350,41 @@ export default function DCPEntry() {
 
     const { sortedRows: sortedEntries, sortConfig, setSort } = useSortableRows(colFilteredEntries);
 
+    const historySummary = useMemo(() => {
+        return sortedEntries.reduce(
+            (acc, e) => {
+                acc.totalProd += Number(e.processed_qty || 0);
+                acc.totalRej += Number(e.rejected_qty || 0);
+                if (e.stage === "cutting") {
+                    acc.totalWastage += Number(e.wastage_kg || 0);
+                }
+                return acc;
+            },
+            { totalProd: 0, totalRej: 0, totalWastage: 0 }
+        );
+    }, [sortedEntries]);
+
     const stageMeta = STAGES.find((s) => s.key === stage);
-    const stageMachines = useMemo(
-        () => (stage ? machines.filter((m) => (m.category || "").toLowerCase() === stage) : []),
-        [machines, stage]
-    );
+    const isCuttingProcess = stage === "cutting";
+
+    const getRowState = (machineId) => machineRowState[String(machineId)] || defaultMachineRow();
+    const updateRowState = (machineId, patch) => {
+        const key = String(machineId);
+        setMachineRowState((prev) => ({
+            ...prev,
+            [key]: { ...(prev[key] || defaultMachineRow()), ...patch },
+        }));
+    };
+
+    const stageMachines = useMemo(() => {
+        if (!stage) return [];
+        const matched = machines.filter((m) => (m.category || "").toLowerCase() === stage);
+        if (matched.length === 0 && stage === "packing") {
+            return [{ id: "packing-line", machine_name: "Final Packing Line", machine_code: "LINE", isVirtual: true }];
+        }
+        return matched;
+    }, [machines, stage]);
+
     const pendingOptions = useMemo(
         () => (stage && stage !== "cutting" ? stageStock.filter((s) => s.stage === stage && Number(s.pending_qty || 0) > 0) : []),
         [stageStock, stage]
@@ -343,54 +393,157 @@ export default function DCPEntry() {
         () => pendingOptions.reduce((sum, s) => sum + Number(s.pending_qty || 0), 0),
         [pendingOptions]
     );
-    const selectedPendingQty = useMemo(() => {
-        if (!stage || stage === "cutting" || !form.stock_key) return null;
-        const [sz = "", bn = ""] = (form.stock_key || "").split("|||");
-        const match = pendingOptions.find((s) => s.product_size === sz && (s.batch_number || "") === bn);
-        return match ? Number(match.pending_qty || 0) : 0;
-    }, [stage, form.stock_key, pendingOptions]);
-    const extraFields = EXTRA_FIELDS[stage] || [];
 
-    const handleSave = (e) => {
+    const batchSummary = useMemo(() => {
+        let entriesToSave = 0;
+        let totalProd = 0;
+        let totalRej = 0;
+        let totalAcc = 0;
+        let totalWastage = 0;
+        for (const m of stageMachines) {
+            const row = machineRowState[String(m.id)] || defaultMachineRow();
+            const prod = Number(row.processed_qty || 0);
+            const rej = Number(row.rejected_qty || 0);
+            const wast = isCuttingProcess ? Number(row.wastage_kg || 0) : 0;
+            if (row.status === "Working" && prod > 0) {
+                entriesToSave += 1;
+                totalProd += prod;
+                totalRej += Math.max(0, rej);
+                totalAcc += Math.max(0, prod - Math.max(0, rej));
+                totalWastage += Math.max(0, wast);
+            }
+        }
+        return { machineCount: stageMachines.length, entriesToSave, totalProd, totalRej, totalAcc, totalWastage };
+    }, [stageMachines, machineRowState, isCuttingProcess]);
+
+    const handleSave = async (e) => {
         e.preventDefault();
-        if (!stage) {
-            toast.error("Please select a Process.");
+        if (!form.production_date) {
+            toast.error("Please select Production Date.");
             return;
         }
-        let product_size = form.product_size;
-        let batch_number = form.batch_number;
-        if (stage === "cutting") {
-            const rm = rawMaterials.find((r) => String(r.id) === String(form.raw_material_id));
-            if (rm) {
-                product_size = product_size || `${rm.material_diameter}`;
-                batch_number = batch_number || rm.batch_number;
-            }
-        } else {
-            const [sz = "", bn = ""] = (form.stock_key || "").split("|||");
-            product_size = sz;
-            batch_number = bn;
+        if (!form.shift_id) {
+            toast.error("Please select Shift.");
+            return;
         }
-        saveMut.mutate({
-            stage,
-            production_date: form.production_date,
-            shift_id: Number(form.shift_id),
-            machine_id: form.machine_id ? Number(form.machine_id) : null,
-            raw_material_id: form.raw_material_id ? Number(form.raw_material_id) : null,
-            product_size,
-            batch_number,
-            processed_qty: Number(form.processed_qty || 0),
-            accepted_qty: Number(form.accepted_qty || 0),
-            rejected_qty: Number(form.rejected_qty || 0),
-            wastage_kg: Number(form.wastage_kg || 0),
-            chemical_consumption: Number(form.chemical_consumption || 0),
-            zinc_consumption_kg: Number(form.zinc_consumption_kg || 0),
-            epoxy_consumption_kg: Number(form.epoxy_consumption_kg || 0),
-            cement_consumption_kg: Number(form.cement_consumption_kg || 0),
-            extra: form.extra || {},
-            operator_name: (form.operator_name || "").trim() || null,
-            incharge_name: (form.incharge_name || "").trim() || null,
-            remarks: form.remarks || null,
-        });
+        if (!stage) {
+            toast.error("Please select Process.");
+            return;
+        }
+        if (stageMachines.length === 0) {
+            toast.error("No active machines found for the selected process.");
+            return;
+        }
+
+        const payloads = [];
+        for (const m of stageMachines) {
+            const row = getRowState(m.id);
+            const status = row.status || "Working";
+            const prodQty = status !== "Working" ? 0 : Number(row.processed_qty || 0);
+            const rejQty = Number(row.rejected_qty || 0);
+            const wastageKg = isCuttingProcess ? Number(row.wastage_kg || 0) : 0;
+
+            if (prodQty <= 0) continue;
+
+            let product_size = "";
+            let batch_number = "";
+            let raw_material_id = null;
+
+            if (stage === "cutting") {
+                if (!row.raw_material_id) {
+                    toast.error(`Please select Size for ${m.machine_name}.`);
+                    return;
+                }
+                raw_material_id = Number(row.raw_material_id);
+                const rm = rawMaterials.find((r) => String(r.id) === String(row.raw_material_id));
+                if (rm) {
+                    product_size = `${rm.material_diameter}`;
+                    batch_number = rm.batch_number;
+                }
+            } else {
+                if (!row.stock_key) {
+                    toast.error(`Please select Size for ${m.machine_name}.`);
+                    return;
+                }
+                const [sz = "", bn = ""] = (row.stock_key || "").split("|||");
+                product_size = sz;
+                batch_number = bn;
+            }
+
+            if (rejQty < 0 || rejQty > prodQty) {
+                toast.error(`Rejected Qty must be between 0 and Production Qty for ${m.machine_name}.`);
+                return;
+            }
+            if (isCuttingProcess && wastageKg < 0) {
+                toast.error(`Wastage cannot be negative for ${m.machine_name}.`);
+                return;
+            }
+
+            const acceptedQty = Math.max(0, prodQty - rejQty);
+            payloads.push({
+                machine: m,
+                body: {
+                    stage,
+                    production_date: form.production_date,
+                    shift_id: Number(form.shift_id),
+                    machine_id: m.isVirtual ? null : Number(m.id),
+                    raw_material_id,
+                    product_size,
+                    batch_number,
+                    processed_qty: prodQty,
+                    accepted_qty: acceptedQty,
+                    rejected_qty: rejQty,
+                    wastage_kg: isCuttingProcess ? wastageKg : 0,
+                    chemical_consumption: 0,
+                    zinc_consumption_kg: 0,
+                    epoxy_consumption_kg: 0,
+                    cement_consumption_kg: 0,
+                    extra: {},
+                    operator_name: (row.operator_name || "").trim() || null,
+                    incharge_name: (form.incharge_name || "").trim() || null,
+                    remarks: null,
+                },
+            });
+        }
+
+        if (payloads.length === 0) {
+            toast.warning("Enter Production Qty (> 0) for at least one machine to save.");
+            return;
+        }
+
+        setIsSavingBatch(true);
+        const savedIds = [];
+        const errors = [];
+        try {
+            for (const item of payloads) {
+                try {
+                    await createDCPEntry(item.body);
+                    savedIds.push(String(item.machine.id));
+                } catch (err) {
+                    errors.push(`${item.machine.machine_name}: ${err?.message || "Failed to save"}`);
+                }
+            }
+            if (savedIds.length > 0) {
+                ["dcp-raw", "dcp-stage-stock", "dcp-entries", "dcp-fg-summary", "dcp-dashboard"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+            }
+            if (errors.length === 0) {
+                toast.success(savedIds.length === 1 ? "Production entry saved & stock transferred." : `${savedIds.length} machine entries saved & stock transferred.`);
+                setMachineRowState({});
+                setEntryModalOpen(false);
+            } else {
+                if (savedIds.length > 0) {
+                    setMachineRowState((prev) => {
+                        const next = { ...prev };
+                        savedIds.forEach((id) => { next[id] = defaultMachineRow(); });
+                        return next;
+                    });
+                    toast.success(`Saved ${savedIds.length} entry(ies).`);
+                }
+                toast.error(errors.join(" | "));
+            }
+        } finally {
+            setIsSavingBatch(false);
+        }
     };
 
     return (
@@ -408,6 +561,7 @@ export default function DCPEntry() {
                         className="bg-slate-900 hover:bg-slate-800 text-white"
                         onClick={() => {
                             setStage("");
+                            setMachineRowState({});
                             setForm((f) => ({ ...f, machine_id: "", stock_key: "", extra: {} }));
                             setEntryModalOpen(true);
                         }}
@@ -499,10 +653,27 @@ export default function DCPEntry() {
 
             {/* All-Process Production History Table */}
             <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-slate-900">
-                        Production Entries History ({sortedEntries.length})
-                    </span>
+                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">
+                            Production Entries History ({sortedEntries.length})
+                        </span>
+                        {sortedEntries.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="rounded-md border bg-white px-2.5 py-0.5 font-semibold text-slate-700">
+                                    Production Qty: <strong className="tabular-nums text-slate-900">{historySummary.totalProd.toLocaleString("en-IN")}</strong>
+                                </span>
+                                <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-800">
+                                    Rejected Qty: <strong className="tabular-nums">{historySummary.totalRej.toLocaleString("en-IN")}</strong>
+                                </span>
+                                {historySummary.totalWastage > 0 && (
+                                    <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                                        Wastage: <strong className="tabular-nums">{historySummary.totalWastage.toLocaleString("en-IN")} KG</strong>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
                     {Object.keys(colFilters).length > 0 && (
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={clearColFilters}>
                             Clear Column Filters
@@ -511,19 +682,22 @@ export default function DCPEntry() {
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full table-fixed text-xs" style={{ minWidth: Object.values(colWidths).reduce((a, b) => a + b, 0) }}>
-                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
+                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider text-[11px]">
                             <tr>
-                                <FilterableHeader label="Date" columnKey="production_date" type="date" accessor={entryAccessors.production_date} sortConfig={sortConfig} setSort={setSort} width={colWidths.production_date} onResizeStart={startColResize("production_date")} rows={searchedEntries} filterValue={colFilters.production_date} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Shift" columnKey="shift_name" accessor={entryAccessors.shift_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.shift_name} onResizeStart={startColResize("shift_name")} rows={searchedEntries} filterValue={colFilters.shift_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Process" columnKey="stage" accessor={entryAccessors.stage} sortConfig={sortConfig} setSort={setSort} width={colWidths.stage} onResizeStart={startColResize("stage")} rows={searchedEntries} filterValue={colFilters.stage} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Machine" columnKey="machine_name" accessor={entryAccessors.machine_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.machine_name} onResizeStart={startColResize("machine_name")} rows={searchedEntries} filterValue={colFilters.machine_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Size / Batch" columnKey="size_batch" accessor={entryAccessors.size_batch} sortConfig={sortConfig} setSort={setSort} width={colWidths.size_batch} onResizeStart={startColResize("size_batch")} rows={searchedEntries} filterValue={colFilters.size_batch} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Total Qty" columnKey="processed_qty" type="number" accessor={entryAccessors.processed_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.processed_qty} onResizeStart={startColResize("processed_qty")} rows={searchedEntries} filterValue={colFilters.processed_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Accepted" columnKey="accepted_qty" type="number" accessor={entryAccessors.accepted_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.accepted_qty} onResizeStart={startColResize("accepted_qty")} rows={searchedEntries} filterValue={colFilters.accepted_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Pending Qty" columnKey="pending_qty" type="number" accessor={entryAccessors.pending_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.pending_qty} onResizeStart={startColResize("pending_qty")} rows={searchedEntries} filterValue={colFilters.pending_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Rejected" columnKey="rejected_qty" type="number" accessor={entryAccessors.rejected_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.rejected_qty} onResizeStart={startColResize("rejected_qty")} rows={searchedEntries} filterValue={colFilters.rejected_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Remarks" columnKey="remarks" accessor={entryAccessors.remarks} sortConfig={sortConfig} setSort={setSort} width={colWidths.remarks} onResizeStart={startColResize("remarks")} rows={searchedEntries} filterValue={colFilters.remarks} onApplyFilter={setColFilter} className="px-3 py-2.5" />
+                                <FilterableHeader label="Date" columnKey="production_date" type="date" accessor={entryAccessors.production_date} sortConfig={sortConfig} setSort={setSort} width={colWidths.production_date} onResizeStart={startColResize("production_date")} rows={searchedEntries} filterValue={colFilters.production_date} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Shift" columnKey="shift_name" accessor={entryAccessors.shift_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.shift_name} onResizeStart={startColResize("shift_name")} rows={searchedEntries} filterValue={colFilters.shift_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Process" columnKey="stage" accessor={entryAccessors.stage} sortConfig={sortConfig} setSort={setSort} width={colWidths.stage} onResizeStart={startColResize("stage")} rows={searchedEntries} filterValue={colFilters.stage} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Machine" columnKey="machine_name" accessor={entryAccessors.machine_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.machine_name} onResizeStart={startColResize("machine_name")} rows={searchedEntries} filterValue={colFilters.machine_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Size / Batch" columnKey="size_batch" accessor={entryAccessors.size_batch} sortConfig={sortConfig} setSort={setSort} width={colWidths.size_batch} onResizeStart={startColResize("size_batch")} rows={searchedEntries} filterValue={colFilters.size_batch} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Production Qty" columnKey="processed_qty" type="number" accessor={entryAccessors.processed_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.processed_qty} onResizeStart={startColResize("processed_qty")} rows={searchedEntries} filterValue={colFilters.processed_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Rejected Qty" columnKey="rejected_qty" type="number" accessor={entryAccessors.rejected_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.rejected_qty} onResizeStart={startColResize("rejected_qty")} rows={searchedEntries} filterValue={colFilters.rejected_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Wastage (KG)" columnKey="wastage_kg" type="number" accessor={entryAccessors.wastage_kg} sortConfig={sortConfig} setSort={setSort} width={colWidths.wastage_kg} onResizeStart={startColResize("wastage_kg")} rows={searchedEntries} filterValue={colFilters.wastage_kg} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Incharge" columnKey="incharge_name" accessor={entryAccessors.incharge_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.incharge_name} onResizeStart={startColResize("incharge_name")} rows={searchedEntries} filterValue={colFilters.incharge_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <th style={{ width: colWidths.actions }} className="relative px-2.5 py-2.5 text-center select-none whitespace-nowrap">
+                                    Status / Actions
+                                    <span onMouseDown={startColResize("actions")} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40" />
+                                </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y">
@@ -531,17 +705,29 @@ export default function DCPEntry() {
                                 <tr><td colSpan={11} className="p-8 text-center text-slate-400">Loading production entries...</td></tr>
                             ) : sortedEntries.length ? sortedEntries.map((r) => (
                                 <tr key={r.id} className="hover:bg-slate-50">
-                                    <td className="px-3 py-2.5 text-center whitespace-nowrap">{r.production_date}</td>
-                                    <td className="px-3 py-2.5 text-center whitespace-nowrap">{r.shift_name}</td>
-                                    <td className="px-3 py-2.5 text-center font-medium">{STAGE_LABEL[r.stage] || r.stage}</td>
-                                    <td className="px-3 py-2.5 text-center font-semibold">{r.machine_name || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center font-semibold">{r.product_size} / {r.batch_number || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{r.processed_qty}</td>
-                                    <td className="px-3 py-2.5 text-center text-emerald-700 font-bold tabular-nums">{r.accepted_qty}</td>
-                                    <td className="px-3 py-2.5 text-center text-amber-700 font-bold tabular-nums">{getPendingQty(r)}</td>
-                                    <td className="px-3 py-2.5 text-center text-rose-700 font-bold tabular-nums">{r.rejected_qty}</td>
-                                    <td className="px-3 py-2.5 text-center">{r.operator_name || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center truncate" title={r.remarks || ""}>{r.remarks || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-medium text-slate-800">{r.production_date}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">{r.shift_name}</td>
+                                    <td className="px-2.5 py-2.5 text-center font-medium whitespace-nowrap">{STAGE_LABEL[r.stage] || r.stage}</td>
+                                    <td className="px-2.5 py-2.5 text-center font-semibold whitespace-nowrap">{r.machine_name || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center font-semibold whitespace-nowrap">{r.product_size} / {r.batch_number || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center font-semibold tabular-nums whitespace-nowrap">{r.processed_qty}</td>
+                                    <td className="px-2.5 py-2.5 text-center text-rose-700 font-bold tabular-nums whitespace-nowrap">{r.rejected_qty}</td>
+                                    <td className="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap">
+                                        {r.stage === "cutting" ? (
+                                            <span className={Number(r.wastage_kg || 0) > 0 ? "font-bold text-amber-800" : "text-slate-500"}>
+                                                {r.wastage_kg ?? 0}
+                                            </span>
+                                        ) : (
+                                            <span className="text-slate-400">—</span>
+                                        )}
+                                    </td>
+                                    <td className="px-2.5 py-2.5 text-center truncate" title={r.operator_name || ""}>{r.operator_name || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center truncate" title={r.incharge_name || ""}>{r.incharge_name || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">
+                                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                                            Saved
+                                        </span>
+                                    </td>
                                 </tr>
                             )) : (
                                 <tr><td colSpan={11} className="p-8 text-center text-slate-400">No production entries found.</td></tr>
@@ -551,24 +737,20 @@ export default function DCPEntry() {
                 </div>
             </div>
 
-            {/* Production Entry Form Modal */}
+            {/* Production Entry Form Modal - Wide ERP Machine-Wise Layout */}
             <Dialog open={entryModalOpen} onOpenChange={setEntryModalOpen}>
-                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
-                    <DialogHeader className="border-b pb-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                <DialogContent className="w-[96vw] max-w-[1520px] max-h-[92vh] flex flex-col overflow-hidden p-0 gap-0">
+                    <DialogHeader className="shrink-0 border-b bg-slate-50 px-6 py-4 pr-12">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <DialogTitle className="text-lg font-bold text-slate-900">
-                                    {stageMeta ? `${stageMeta.label} Entry` : "Production Entry"}
+                                    {stageMeta ? `${stageMeta.label} — Production Entry` : "Production Entry"}
                                 </DialogTitle>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    {stageMeta ? `Accepted pieces automatically transfer to ${stageMeta.next}.` : "Select process to enter DCP Anchor production."}
+                                    Enter common shift details above, then record machine-wise production below. Accepted quantity transfers automatically to the next stage.
                                 </p>
                             </div>
-                            {selectedPendingQty !== null ? (
-                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
-                                    Available Pending Qty: {selectedPendingQty.toLocaleString("en-IN")} Nos
-                                </div>
-                            ) : stageMeta?.hasPrev ? (
+                            {stageMeta?.hasPrev && (
                                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
                                     Available Pending Qty: {totalPending.toLocaleString("en-IN")} Nos
                                     {pendingOptions.length > 0 && (
@@ -577,194 +759,319 @@ export default function DCPEntry() {
                                         </span>
                                     )}
                                 </div>
-                            ) : null}
+                            )}
                         </div>
                     </DialogHeader>
 
-                    <form onSubmit={handleSave} className="space-y-4 pt-1">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                            {/* Row 1: Production Date, Shift, Process, Machine */}
-                            <label className="space-y-1">
-                                <span className="font-semibold">Production Date *</span>
-                                <input type="date" required value={form.production_date} onChange={(e) => setForm((f) => ({ ...f, production_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Shift *</span>
-                                <select required value={form.shift_id} onChange={(e) => setForm((f) => ({ ...f, shift_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Select Shift --</option>
-                                    {shifts.filter((s) => s.is_active !== false).map((s) => (
-                                        <option key={s.id} value={s.id}>{s.shift_name} ({s.start_time}-{s.end_time})</option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Process *</span>
-                                <select
-                                    required
-                                    value={stage}
-                                    onChange={(e) => {
-                                        setStage(e.target.value);
-                                        setForm((f) => ({ ...f, machine_id: "", stock_key: "", extra: {} }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 bg-white"
-                                >
-                                    <option value="">-- Select Process --</option>
-                                    {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Machine *</span>
-                                <select value={form.machine_id} onChange={(e) => setForm((f) => ({ ...f, machine_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Select Machine --</option>
-                                    {stageMachines.map((m) => <option key={m.id} value={m.id}>{m.machine_code} — {m.machine_name}</option>)}
-                                </select>
-                            </label>
-
-                            {/* Row 2: Product Size, Shift Incharge Name, Lot No., Total Production Qty */}
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold">Product Size *</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setManageSizesOpen(true)}
-                                        className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                    >
-                                        <Plus className="h-2.5 w-2.5" /> Manage
-                                    </button>
-                                </div>
-                                {stage === "cutting" ? (
-                                    <select required value={form.raw_material_id} onChange={(e) => setForm((f) => ({ ...f, raw_material_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                        <option value="">-- Select Size --</option>
-                                        {rawMaterials.filter((r) => r.available_qty_nos > 0).map((r) => (
-                                            <option key={r.id} value={r.id}>{r.material_diameter} ({r.batch_number}) — Avail: {r.available_qty_nos}</option>
-                                        ))}
-                                    </select>
-                                ) : (
-                                    <select required value={form.stock_key} onChange={(e) => setForm((f) => ({ ...f, stock_key: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                        <option value="">-- Select Size --</option>
-                                        {pendingOptions.map((s) => (
-                                            <option key={s.id} value={`${s.product_size}|||${s.batch_number}`}>{s.product_size} | {s.batch_number} (Pending: {s.pending_qty})</option>
-                                        ))}
-                                    </select>
-                                )}
-                            </div>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Shift Incharge Name</span>
-                                <input
-                                    type="text"
-                                    value={form.incharge_name}
-                                    onChange={(e) => setForm((f) => ({ ...f, incharge_name: e.target.value }))}
-                                    placeholder="Enter shift incharge name"
-                                    className="h-9 w-full rounded-md border px-2"
-                                />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Lot No.</span>
-                                <input
-                                    type="text"
-                                    value={form.batch_number}
-                                    onChange={(e) => setForm((f) => ({ ...f, batch_number: e.target.value }))}
-                                    placeholder="Enter Lot No."
-                                    className="h-9 w-full rounded-md border px-2"
-                                />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">{stage === "packing" ? "Packed Qty *" : "Total Production Qty *"}</span>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    required
-                                    value={form.processed_qty}
-                                    onChange={(e) => {
-                                        const proc = e.target.value;
-                                        const acc = proc ? Math.max(0, Number(proc) - Number(form.rejected_qty || 0)) : "";
-                                        setForm((f) => ({ ...f, processed_qty: proc, accepted_qty: acc === "" ? "" : String(acc) }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 font-bold"
-                                />
-                            </label>
-
-                            {/* Row 3: Accepted Qty, Rejected Qty, Operator Name, Remarks */}
-                            <label className="space-y-1">
-                                <span className="font-semibold">Accepted Qty *</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    required
-                                    value={form.accepted_qty}
-                                    onChange={(e) => {
-                                        const acc = e.target.value;
-                                        const rej = form.processed_qty ? Math.max(0, Number(form.processed_qty) - Number(acc || 0)) : "0";
-                                        setForm((f) => ({ ...f, accepted_qty: acc, rejected_qty: String(rej) }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 font-bold text-emerald-700"
-                                />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Rejected Qty</span>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    value={form.rejected_qty}
-                                    onChange={(e) => {
-                                        const rej = e.target.value;
-                                        const acc = form.processed_qty ? Math.max(0, Number(form.processed_qty) - Number(rej || 0)) : "";
-                                        setForm((f) => ({ ...f, rejected_qty: rej, accepted_qty: acc === "" ? "" : String(acc) }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 font-bold text-rose-700"
-                                />
-                            </label>
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold">Operator Name</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setOperatorModalOpen(true)}
-                                        className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                    >
-                                        <Plus className="h-2.5 w-2.5" /> Name
-                                    </button>
-                                </div>
-                                <select
-                                    value={form.operator_name}
-                                    onChange={(e) => setForm((f) => ({ ...f, operator_name: e.target.value }))}
-                                    className="h-9 w-full rounded-md border px-2 bg-white"
-                                >
-                                    <option value="">-- Select Operator --</option>
-                                    {operatorNames.map((n) => (
-                                        <option key={n} value={n}>{n}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Remarks</span>
-                                <input value={form.remarks} onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-
-                            {stage === "cutting" && <label className="space-y-1"><span className="font-semibold">Wastage (KG)</span><input type="number" value={form.wastage_kg} onChange={(e) => setForm((f) => ({ ...f, wastage_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>}
-                            {stage === "chemical_washing" && <label className="space-y-1"><span className="font-semibold">Chemical Consumption</span><input type="number" value={form.chemical_consumption} onChange={(e) => setForm((f) => ({ ...f, chemical_consumption: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>}
-                            {stage === "zinc_coating" && <label className="space-y-1"><span className="font-semibold">Zinc Consumption (KG)</span><input type="number" value={form.zinc_consumption_kg} onChange={(e) => setForm((f) => ({ ...f, zinc_consumption_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>}
-                            {stage === "green_epoxy" && <label className="space-y-1"><span className="font-semibold">Epoxy Consumption (KG)</span><input type="number" value={form.epoxy_consumption_kg} onChange={(e) => setForm((f) => ({ ...f, epoxy_consumption_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>}
-                            {stage === "cement_grouting" && <label className="space-y-1"><span className="font-semibold">Cement Consumption (KG)</span><input type="number" value={form.cement_consumption_kg} onChange={(e) => setForm((f) => ({ ...f, cement_consumption_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" /></label>}
-
-                            {extraFields.map((ef) => (
-                                <label key={ef.k} className="space-y-1">
-                                    <span className="font-semibold">{ef.label}</span>
+                    <form onSubmit={handleSave} className="flex flex-1 flex-col min-h-0 overflow-hidden">
+                        {/* Top Section: Exact Sequence */}
+                        <div className="shrink-0 border-b bg-white px-6 py-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        1. Production Date <span className="text-rose-500">*</span>
+                                    </span>
                                     <input
-                                        type={ef.type || "text"}
-                                        value={form.extra[ef.k] || ""}
-                                        onChange={(e) => setForm((f) => ({ ...f, extra: { ...f.extra, [ef.k]: e.target.value } }))}
-                                        className="h-9 w-full rounded-md border px-2"
+                                        type="date"
+                                        required
+                                        value={form.production_date}
+                                        onChange={(e) => setForm((f) => ({ ...f, production_date: e.target.value }))}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
                                     />
                                 </label>
-                            ))}
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        2. Shift <span className="text-rose-500">*</span>
+                                    </span>
+                                    <select
+                                        required
+                                        value={form.shift_id}
+                                        onChange={(e) => setForm((f) => ({ ...f, shift_id: e.target.value }))}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                    >
+                                        <option value="">-- Select Shift --</option>
+                                        {shifts.filter((s) => s.is_active !== false).map((s) => (
+                                            <option key={s.id} value={s.id}>{s.shift_name} ({s.start_time}-{s.end_time})</option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        3. Shift Incharge Name
+                                    </span>
+                                    <input
+                                        type="text"
+                                        value={form.incharge_name}
+                                        onChange={(e) => setForm((f) => ({ ...f, incharge_name: e.target.value }))}
+                                        placeholder="Enter shift incharge name"
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                    />
+                                </label>
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        4. Process <span className="text-rose-500">*</span>
+                                    </span>
+                                    <select
+                                        required
+                                        value={stage}
+                                        onChange={(e) => {
+                                            setStage(e.target.value);
+                                            setMachineRowState({});
+                                        }}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-medium focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                    >
+                                        <option value="">-- Select Process --</option>
+                                        {STAGES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                                    </select>
+                                </label>
+                            </div>
                         </div>
 
-                        <DialogFooter className="pt-2">
-                            <Button type="button" variant="outline" onClick={() => setEntryModalOpen(false)}>Cancel</Button>
-                            <Button type="submit" disabled={saveMut.isPending} className="bg-slate-900 hover:bg-slate-800 text-white">
-                                <Plus className="mr-1.5 h-4 w-4" /> Save Production Entry
-                            </Button>
+                        {/* Dynamic Machine-Wise Production Table */}
+                        <div className="flex-1 min-h-0 overflow-hidden bg-slate-50/60 px-6 py-4 flex flex-col">
+                            {!stage ? (
+                                <div className="flex flex-1 min-h-[240px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center">
+                                    <p className="text-sm font-semibold text-slate-700">Select a Process to Load Machines</p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        All active machines under the selected process will appear here for bulk shift entry.
+                                    </p>
+                                </div>
+                            ) : stageMachines.length === 0 ? (
+                                <div className="flex flex-1 min-h-[240px] flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50/50 p-8 text-center">
+                                    <p className="text-sm font-semibold text-amber-900">No active machines found for "{stageMeta?.label}"</p>
+                                    <p className="mt-1 text-xs text-amber-700">
+                                        Add or activate machines under this process in Machine Management.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-1 min-h-0 flex-col rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                                    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b bg-slate-100/80 px-4 py-2.5 text-xs">
+                                        <span className="font-bold text-slate-800 uppercase tracking-wide">
+                                            Machine-Wise Production Entry ({stageMachines.length} Machine{stageMachines.length !== 1 ? "s" : ""})
+                                        </span>
+                                        <span className="text-slate-500">
+                                            {isCuttingProcess
+                                                ? "Cutting process selected — Wastage (KG) column enabled."
+                                                : "Rows with Maintenance, Breakdown, No Production, or Qty 0 are skipped on save."}
+                                        </span>
+                                    </div>
+                                    <div className="flex-1 min-h-0 overflow-auto">
+                                        <table className={`w-full border-collapse text-xs ${isCuttingProcess ? "min-w-[1120px]" : "min-w-[980px]"}`}>
+                                            <thead className="sticky top-0 z-10 bg-slate-200 text-slate-800 border-b border-slate-300">
+                                                <tr className="text-left uppercase tracking-wider text-[11px]">
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[200px]">Machine Name</th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[160px]">Status</th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[230px]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span>Size</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setManageSizesOpen(true)}
+                                                                className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                            >
+                                                                <Plus className="h-3 w-3" /> Add Size
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[150px]">Production Qty</th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[210px]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span>Operator Name</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setOperatorModalOpen(true)}
+                                                                className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                            >
+                                                                <Plus className="h-3 w-3" /> Add Name
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className={`px-3 py-3 font-bold ${isCuttingProcess ? "border-r border-slate-300/70" : ""} w-[150px]`}>Rejected Qty</th>
+                                                    {isCuttingProcess && (
+                                                        <th className="px-3 py-3 font-bold w-[140px]">Wastage (KG)</th>
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-200">
+                                                {stageMachines.map((m, idx) => {
+                                                    const row = getRowState(m.id);
+                                                    const isRowDisabled = row.status !== "Working";
+                                                    const prodVal = Number(row.processed_qty || 0);
+                                                    const rejVal = Number(row.rejected_qty || 0);
+                                                    const accVal = Math.max(0, prodVal - rejVal);
+                                                    return (
+                                                        <tr
+                                                            key={m.id}
+                                                            className={`${
+                                                                isRowDisabled
+                                                                    ? "bg-slate-50/90 opacity-85"
+                                                                    : idx % 2 === 0
+                                                                        ? "bg-white hover:bg-blue-50/30"
+                                                                        : "bg-slate-50/40 hover:bg-blue-50/30"
+                                                            } transition-colors align-top`}
+                                                        >
+                                                            <td className="px-3 py-3 border-r border-slate-200/80">
+                                                                <div className="font-bold text-slate-900 text-sm leading-tight">{m.machine_name}</div>
+                                                                {m.machine_code && (
+                                                                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">Code: {m.machine_code}</div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={row.status}
+                                                                    onChange={(e) => {
+                                                                        const nextStatus = e.target.value;
+                                                                        if (nextStatus !== "Working") {
+                                                                            updateRowState(m.id, {
+                                                                                status: nextStatus,
+                                                                                processed_qty: "0",
+                                                                                rejected_qty: "0",
+                                                                                wastage_kg: "0",
+                                                                            });
+                                                                        } else {
+                                                                            updateRowState(m.id, {
+                                                                                status: nextStatus,
+                                                                                processed_qty: row.processed_qty === "0" ? "" : row.processed_qty,
+                                                                            });
+                                                                        }
+                                                                    }}
+                                                                    className={`h-9 w-full rounded-md border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-slate-400 ${STATUS_SELECT_CLASS[row.status] || "bg-white"}`}
+                                                                >
+                                                                    {MACHINE_STATUSES.map((st) => (
+                                                                        <option key={st} value={st}>{st}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                {isCuttingProcess ? (
+                                                                    <select
+                                                                        value={row.raw_material_id}
+                                                                        onChange={(e) => updateRowState(m.id, { raw_material_id: e.target.value })}
+                                                                        disabled={isRowDisabled}
+                                                                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400"
+                                                                    >
+                                                                        <option value="">-- Select Size --</option>
+                                                                        {rawMaterials.filter((r) => r.available_qty_nos > 0).map((r) => (
+                                                                            <option key={r.id} value={r.id}>{r.material_diameter} ({r.batch_number}) — Avail: {r.available_qty_nos}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                ) : (
+                                                                    <select
+                                                                        value={row.stock_key}
+                                                                        onChange={(e) => updateRowState(m.id, { stock_key: e.target.value })}
+                                                                        disabled={isRowDisabled}
+                                                                        className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400"
+                                                                    >
+                                                                        <option value="">-- Select Size --</option>
+                                                                        {pendingOptions.map((s) => (
+                                                                            <option key={s.id} value={`${s.product_size}|||${s.batch_number}`}>{s.product_size} | {s.batch_number} (Pend: {s.pending_qty})</option>
+                                                                        ))}
+                                                                    </select>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isRowDisabled ? "0" : row.processed_qty}
+                                                                    onChange={(e) => updateRowState(m.id, { processed_qty: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-500"
+                                                                />
+                                                                {!isRowDisabled && prodVal > 0 && (
+                                                                    <div className={`mt-1 text-[10px] font-bold tabular-nums ${rejVal > prodVal ? "text-rose-600" : "text-emerald-700"}`}>
+                                                                        {rejVal > prodVal ? "Rejected > Prod!" : `Accepted: ${accVal}`}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={row.operator_name}
+                                                                    onChange={(e) => updateRowState(m.id, { operator_name: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400"
+                                                                >
+                                                                    <option value="">-- Select Operator --</option>
+                                                                    {operatorNames.map((n) => (
+                                                                        <option key={n} value={n}>{n}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className={`px-3 py-2.5 ${isCuttingProcess ? "border-r border-slate-200/80" : ""}`}>
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isRowDisabled ? "0" : row.rejected_qty}
+                                                                    onChange={(e) => updateRowState(m.id, { rejected_qty: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-rose-700 tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
+                                                                />
+                                                            </td>
+                                                            {isCuttingProcess && (
+                                                                <td className="px-3 py-2.5">
+                                                                    <input
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        value={isRowDisabled ? "0" : row.wastage_kg}
+                                                                        onChange={(e) => updateRowState(m.id, { wastage_kg: e.target.value })}
+                                                                        disabled={isRowDisabled}
+                                                                        placeholder="0"
+                                                                        className="h-9 w-full rounded-md border border-amber-300 bg-amber-50/40 px-2.5 text-sm font-semibold text-amber-900 tabular-nums disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400"
+                                                                    />
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <DialogFooter className="shrink-0 border-t bg-slate-50 px-6 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                {stage && stageMachines.length > 0 && (
+                                    <>
+                                        <span className="rounded-md border bg-white px-2.5 py-1 font-semibold text-slate-700">
+                                            Entries to Save: <strong className="text-slate-900">{batchSummary.entriesToSave}</strong> / {batchSummary.machineCount}
+                                        </span>
+                                        <span className="rounded-md border bg-white px-2.5 py-1 font-semibold text-slate-700">
+                                            Total Prod: <strong className="tabular-nums text-slate-900">{batchSummary.totalProd.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
+                                            Accepted: <strong className="tabular-nums">{batchSummary.totalAcc.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-800">
+                                            Rejected: <strong className="tabular-nums">{batchSummary.totalRej.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        {isCuttingProcess && (
+                                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
+                                                Wastage: <strong className="tabular-nums">{batchSummary.totalWastage.toLocaleString("en-IN")} KG</strong>
+                                            </span>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setEntryModalOpen(false)} disabled={isSavingBatch}>
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={isSavingBatch || !stage || stageMachines.length === 0}
+                                    className="bg-slate-900 hover:bg-slate-800 text-white min-w-[180px]"
+                                >
+                                    <Plus className="mr-1.5 h-4 w-4" />
+                                    {isSavingBatch ? "Saving Entries..." : "Save Production Entry"}
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </form>
                 </DialogContent>

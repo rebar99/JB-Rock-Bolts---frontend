@@ -270,6 +270,14 @@ export const Topbar = ({ onMenu, title = "JB Engineering Dashboard", subtitle = 
                     queryClient.invalidateQueries({ queryKey: ["my-pending-po-approvals"] });
                     return;
                 }
+                if (log.type === "GP_NOTIFICATION") {
+                    toast(log.title || "Gate Pass Update", { description: log.message, duration: 10000 });
+                    queryClient.invalidateQueries({ queryKey: ["gp-list"] });
+                    queryClient.invalidateQueries({ queryKey: ["gp-summary"] });
+                    queryClient.invalidateQueries({ queryKey: ["gp-my-pending"] });
+                    queryClient.invalidateQueries({ queryKey: ["gp-detail"] });
+                    return;
+                }
                 setSseBuffer((prev) => [log, ...prev].slice(0, 100));
                 setNewCount((n) => n + 1);
                 // Refresh the online list AND history whenever any user logs in or out

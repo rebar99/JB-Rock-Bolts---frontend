@@ -7,9 +7,11 @@ import {
     Download,
     FileSpreadsheet,
     FileText,
+    GripVertical,
     Lock,
     Printer,
     RefreshCw,
+    RotateCcw,
     Search,
     ShieldCheck,
     SlidersHorizontal,
@@ -89,11 +91,16 @@ function buildSignaturesHtml(signatories = []) {
     const base = apiBase();
     const cols = signatories
         .map((sig) => {
-            const imgSrc = sig.signature_data_uri || (sig.signature_url ? `${base}${sig.signature_url}` : "");
+            const isNameOnly = sig.display_mode === "name_only";
+            const imgSrc = !isNameOnly
+                ? (sig.signature_data_uri || (sig.signature_url ? `${base}${sig.signature_url}` : ""))
+                : "";
             const imgHtml =
-                sig.is_verified && imgSrc
+                !isNameOnly && sig.is_verified && imgSrc
                     ? `<img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(sig.designation)}" class="sig-img" />`
-                    : `<div class="sig-blank">&nbsp;</div>`;
+                    : isNameOnly && sig.employee_name
+                        ? `<div class="sig-blank" style="display:flex;align-items:flex-end;justify-content:center;font-weight:600;font-size:10px;color:#0f172a;padding-bottom:2px;">${escapeHtml(sig.employee_name)}</div>`
+                        : `<div class="sig-blank">&nbsp;</div>`;
             return `
             <div class="sig-box">
                 <div class="sig-img-wrap">${imgHtml}</div>
@@ -105,7 +112,37 @@ function buildSignaturesHtml(signatories = []) {
     return `<div class="sig-row">${cols}</div>`;
 }
 
-function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
+const DAILY_ORDER_STORAGE_KEY = "daily-monitoring-item-order-v1";
+
+function getDailyItemKey(it) {
+    return `${it?.id ?? ""}:${it?.group_name ?? ""}:${it?.item_name ?? ""}`;
+}
+
+function applyDailyOrder(items, orderKeys = []) {
+    if (!Array.isArray(orderKeys) || orderKeys.length === 0) return items;
+    const rank = new Map();
+    orderKeys.forEach((k, i) => {
+        if (!rank.has(k)) rank.set(k, i);
+    });
+    return [...items].sort((a, b) => {
+        const ra = rank.has(getDailyItemKey(a)) ? rank.get(getDailyItemKey(a)) : Number.MAX_SAFE_INTEGER;
+        const rb = rank.has(getDailyItemKey(b)) ? rank.get(getDailyItemKey(b)) : Number.MAX_SAFE_INTEGER;
+        return ra - rb;
+    });
+}
+
+function loadSavedDailyOrder() {
+    if (typeof window === "undefined") return [];
+    try {
+        const raw = window.localStorage.getItem(DAILY_ORDER_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function buildPrintableHtml(report, titleMode = "print", isDailyMode = false, customOrder = []) {
     const groups = report?.groups || [];
     const totals = report?.overall_totals || {};
     const signatories = report?.verification?.signatories || [];
@@ -119,8 +156,8 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
                 flatItems.push({ ...it, group_name: g.group_name });
             });
         });
-        const stockItems = flatItems.filter((it) => it.stock_type !== "non_stock");
-        const nonStockItems = flatItems.filter((it) => it.stock_type === "non_stock");
+        const stockItems = applyDailyOrder(flatItems.filter((it) => it.stock_type !== "non_stock"), customOrder);
+        const nonStockItems = applyDailyOrder(flatItems.filter((it) => it.stock_type === "non_stock"), customOrder);
         let srCounter = 0;
         const renderDailyItemRow = (it) => {
             srCounter += 1;
@@ -235,7 +272,7 @@ function buildPrintableHtml(report, titleMode = "print", isDailyMode = false) {
                     <th class="r" style="width:6%;">Closing Qty</th>
                     <th class="r" style="width:6%;">Min Level</th>
                     <th class="r" style="width:6%;">Max Level</th>
-                    <th class="r" style="width:6%;">Qty to Buy</th>
+                    <th class="r" style="width:6%;">Reorder Qty</th>
                     <th class="r" style="width:7%;">Rate</th>
                     <th class="r" style="width:9%;">Closing Amount</th>
                     <th class="l" style="width:6%;">Location</th>
@@ -619,6 +656,45 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
     const [levelsSearch, setLevelsSearch] = useState("");
     const [draftLevels, setDraftLevels] = useState({});
 
+    // Daily Monitoring Stock custom item ordering state
+    const [dailyItemOrder, setDailyItemOrder] = useState(() => loadSavedDailyOrder());
+    const [draggedDailyKey, setDraggedDailyKey] = useState(null);
+    const [dragOverDailyKey, setDragOverDailyKey] = useState(null);
+
+    const persistDailyOrder = (nextOrder) => {
+        setDailyItemOrder(nextOrder);
+        if (typeof window !== "undefined") {
+            try {
+                window.localStorage.setItem(DAILY_ORDER_STORAGE_KEY, JSON.stringify(nextOrder));
+            } catch {
+                // ignore storage quota errors
+            }
+        }
+    };
+
+    const moveDailyItem = (sectionItems, fromIndex, toIndex) => {
+        if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || toIndex >= sectionItems.length) return;
+        const reorderedSection = [...sectionItems];
+        const [moved] = reorderedSection.splice(fromIndex, 1);
+        reorderedSection.splice(toIndex, 0, moved);
+        const reorderedKeys = reorderedSection.map(getDailyItemKey);
+        const sectionKeySet = new Set(reorderedKeys);
+        const preservedOtherKeys = dailyItemOrder.filter((k) => !sectionKeySet.has(k));
+        persistDailyOrder([...reorderedKeys, ...preservedOtherKeys]);
+    };
+
+    const resetDailyOrder = () => {
+        setDailyItemOrder([]);
+        if (typeof window !== "undefined") {
+            try {
+                window.localStorage.removeItem(DAILY_ORDER_STORAGE_KEY);
+            } catch {
+                // ignore
+            }
+        }
+        toast.success("Item order reset to default.");
+    };
+
     const invalidRange = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
     const queryParams = useMemo(
@@ -810,8 +886,11 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                 stock.push(it);
             }
         });
-        return { stockDailyItems: stock, nonStockDailyItems: nonStock };
-    }, [allDailyItems]);
+        return {
+            stockDailyItems: applyDailyOrder(stock, dailyItemOrder),
+            nonStockDailyItems: applyDailyOrder(nonStock, dailyItemOrder),
+        };
+    }, [allDailyItems, dailyItemOrder]);
 
     const filteredDetailItems = useMemo(() => {
         if (!activeGroup) return [];
@@ -849,7 +928,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
         }
         const fresh = await refetch();
         const latestData = fresh?.data || data;
-        const html = buildPrintableHtml(latestData, "pdf", isDailyMode);
+        const html = buildPrintableHtml(latestData, "pdf", isDailyMode, dailyItemOrder);
         triggerIframePrint(html, "_group_stock_pdf_iframe");
         toast.info("Choose 'Save as PDF' in the print dialog to download the PDF.");
     };
@@ -861,7 +940,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
         }
         const fresh = await refetch();
         const latestData = fresh?.data || data;
-        const html = buildPrintableHtml(latestData, "print", isDailyMode);
+        const html = buildPrintableHtml(latestData, "print", isDailyMode, dailyItemOrder);
         triggerIframePrint(html, "_group_stock_print_iframe");
     };
 
@@ -1374,16 +1453,29 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                         <Boxes className="h-4 w-4 text-slate-300" />
                                         Daily Monitoring Stock — All Selected Items
                                     </div>
-                                    <span className="text-xs text-slate-300">
-                                        {allDailyItems.length} {allDailyItems.length === 1 ? "Item" : "Items"} across {allGroups.length} {allGroups.length === 1 ? "Group" : "Groups"}
-                                    </span>
+                                    <div className="flex items-center gap-3">
+                                        {dailyItemOrder.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={resetDailyOrder}
+                                                className="inline-flex items-center gap-1 rounded border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 transition-colors"
+                                                title="Reset custom item order to default"
+                                            >
+                                                <RotateCcw className="h-3 w-3" />
+                                                Reset Order
+                                            </button>
+                                        )}
+                                        <span className="text-xs text-slate-300">
+                                            {allDailyItems.length} {allDailyItems.length === 1 ? "Item" : "Items"} across {allGroups.length} {allGroups.length === 1 ? "Group" : "Groups"}
+                                        </span>
+                                    </div>
                                 </div>
 
                                 <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
                                     <table data-store-native-sno="true" className="w-full min-w-[2650px] text-sm">
                                         <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-xs font-bold uppercase tracking-wide text-slate-700 shadow-[0_1px_0_0_#e2e8f0]">
                                             <tr>
-                                                <th className="min-w-[80px] whitespace-nowrap px-4 py-3.5 text-center">Sr. No.</th>
+                                                <th className="min-w-[90px] whitespace-nowrap px-3 py-3.5 text-center">Sr. No.</th>
                                                 <th className="min-w-[360px] whitespace-nowrap px-4 py-3.5 text-left">Item Name</th>
                                                 <th className="min-w-[100px] whitespace-nowrap px-4 py-3.5 text-center">U/M</th>
                                                 <th className="min-w-[205px] whitespace-nowrap px-4 py-3.5 text-right">Opening Quantity</th>
@@ -1393,7 +1485,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                 <th className="min-w-[205px] whitespace-nowrap px-4 py-3.5 text-right">Closing Quantity</th>
                                                 <th className="min-w-[135px] whitespace-nowrap px-4 py-3.5 text-right">Min Level</th>
                                                 <th className="min-w-[135px] whitespace-nowrap px-4 py-3.5 text-right">Max Level</th>
-                                                <th className="min-w-[145px] whitespace-nowrap px-4 py-3.5 text-right">Qty to Buy</th>
+                                                <th className="min-w-[145px] whitespace-nowrap px-4 py-3.5 text-right">Reorder Qty</th>
                                                 <th className="min-w-[125px] whitespace-nowrap px-4 py-3.5 text-right">Rate</th>
                                                 <th className="min-w-[260px] whitespace-nowrap px-4 py-3.5 text-right">Closing Stock Amount</th>
                                                 <th className="min-w-[195px] whitespace-nowrap px-4 py-3.5 text-left">Location</th>
@@ -1404,11 +1496,63 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                             {allDailyItems.length > 0 ? (
                                                 (() => {
                                                     let srCounter = 0;
-                                                    const renderDailyRow = (it, idx) => {
+                                                    const renderDailyRow = (it, idx, sectionItems) => {
                                                         srCounter += 1;
+                                                        const itemKey = getDailyItemKey(it);
+                                                        const isDragging = draggedDailyKey === itemKey;
+                                                        const isDragOver = dragOverDailyKey === itemKey && draggedDailyKey && draggedDailyKey !== itemKey;
                                                         return (
-                                                            <tr key={`${it.group_name}-${it.id || idx}`} className="hover:bg-slate-50/90">
-                                                                <td className="px-4 py-3 text-center font-medium text-slate-500">{srCounter}</td>
+                                                            <tr
+                                                                key={itemKey || `${it.group_name}-${it.id || idx}`}
+                                                                draggable
+                                                                onDragStart={(e) => {
+                                                                    setDraggedDailyKey(itemKey);
+                                                                    e.dataTransfer.effectAllowed = "move";
+                                                                    e.dataTransfer.setData("text/plain", itemKey);
+                                                                }}
+                                                                onDragOver={(e) => {
+                                                                    if (!draggedDailyKey || draggedDailyKey === itemKey) return;
+                                                                    const draggedInSection = sectionItems.some((x) => getDailyItemKey(x) === draggedDailyKey);
+                                                                    if (!draggedInSection) return;
+                                                                    e.preventDefault();
+                                                                    e.dataTransfer.dropEffect = "move";
+                                                                    if (dragOverDailyKey !== itemKey) setDragOverDailyKey(itemKey);
+                                                                }}
+                                                                onDragLeave={() => {
+                                                                    if (dragOverDailyKey === itemKey) setDragOverDailyKey(null);
+                                                                }}
+                                                                onDrop={(e) => {
+                                                                    e.preventDefault();
+                                                                    const fromIdx = sectionItems.findIndex((x) => getDailyItemKey(x) === draggedDailyKey);
+                                                                    if (fromIdx !== -1 && fromIdx !== idx) {
+                                                                        moveDailyItem(sectionItems, fromIdx, idx);
+                                                                    }
+                                                                    setDraggedDailyKey(null);
+                                                                    setDragOverDailyKey(null);
+                                                                }}
+                                                                onDragEnd={() => {
+                                                                    setDraggedDailyKey(null);
+                                                                    setDragOverDailyKey(null);
+                                                                }}
+                                                                className={`transition-colors ${
+                                                                    isDragging
+                                                                        ? "opacity-50 bg-slate-100"
+                                                                        : isDragOver
+                                                                          ? "bg-blue-50 outline outline-2 -outline-offset-2 outline-blue-400"
+                                                                          : "hover:bg-slate-50/90"
+                                                                }`}
+                                                            >
+                                                                <td className="px-2 py-3 text-center font-medium text-slate-500">
+                                                                    <div className="inline-flex items-center justify-center gap-1.5">
+                                                                        <span
+                                                                            className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-700"
+                                                                            title="Drag to reorder"
+                                                                        >
+                                                                            <GripVertical className="h-3.5 w-3.5" />
+                                                                        </span>
+                                                                        <span className="min-w-[22px] text-center tabular-nums">{srCounter}</span>
+                                                                    </div>
+                                                                </td>
                                                                 <td className="px-4 py-3 font-semibold text-slate-900">{it.item_name}</td>
                                                                 <td className="px-4 py-3 text-center">
                                                                     <span className="rounded border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
@@ -1448,7 +1592,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                                             Stock Item ({stockDailyItems.length})
                                                                         </td>
                                                                     </tr>
-                                                                    {stockDailyItems.map((it, idx) => renderDailyRow(it, idx))}
+                                                                    {stockDailyItems.map((it, idx) => renderDailyRow(it, idx, stockDailyItems))}
                                                                 </>
                                                             )}
                                                             {nonStockDailyItems.length > 0 && (
@@ -1459,7 +1603,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                                                             Non Stock Item ({nonStockDailyItems.length})
                                                                         </td>
                                                                     </tr>
-                                                                    {nonStockDailyItems.map((it, idx) => renderDailyRow(it, idx))}
+                                                                    {nonStockDailyItems.map((it, idx) => renderDailyRow(it, idx, nonStockDailyItems))}
                                                                 </>
                                                             )}
                                                         </>
@@ -1508,12 +1652,17 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                 <div className="shrink-0 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
                                     <div className="grid gap-6 sm:grid-cols-3">
                                         {signatories.map((sig, sIdx) => {
-                                            const imgSrc = sig.signature_data_uri || (sig.signature_url ? `${apiBase()}${sig.signature_url}` : "");
+                                            const isNameOnly = sig.display_mode === "name_only";
+                                            const imgSrc = !isNameOnly
+                                                ? (sig.signature_data_uri || (sig.signature_url ? `${apiBase()}${sig.signature_url}` : ""))
+                                                : "";
                                             return (
                                                 <div key={sig.id || sIdx} className="flex flex-col items-center text-center">
                                                     <div className="flex h-12 w-40 items-end justify-center border-b border-slate-400 pb-1">
-                                                        {imgSrc ? (
+                                                        {!isNameOnly && imgSrc ? (
                                                             <img src={imgSrc} alt={sig.designation} className="max-h-10 max-w-[140px] object-contain" />
+                                                        ) : isNameOnly && sig.employee_name ? (
+                                                            <span className="text-xs font-semibold text-slate-800">{sig.employee_name}</span>
                                                         ) : null}
                                                     </div>
                                                     <span className="mt-1.5 text-xs font-bold text-slate-900">{sig.designation}</span>
@@ -1940,9 +2089,9 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                 <Dialog open={levelsOpen} onOpenChange={setLevelsOpen}>
                     <DialogContent className="max-w-5xl max-h-[88vh] flex flex-col">
                         <DialogHeader>
-                            <DialogTitle>Set Min Level, Max Level & Qty to Buy — Daily Monitoring Stock</DialogTitle>
+                            <DialogTitle>Set Min Level, Max Level & Reorder Qty — Daily Monitoring Stock</DialogTitle>
                             <DialogDescription>
-                                Fill Min Level, Max Level, and Qty to Buy (next order quantity) for each item.
+                                Fill Min Level, Max Level, and Reorder Qty (next order quantity) for each item.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -1967,7 +2116,7 @@ export default function GroupWiseStockReport({ mode = "group", admin = false }) 
                                         <th className="px-3 py-2.5 text-right w-28">Closing Qty</th>
                                         <th className="px-3 py-2.5 text-center w-32">Min Level</th>
                                         <th className="px-3 py-2.5 text-center w-32">Max Level</th>
-                                        <th className="px-3 py-2.5 text-right w-28">Qty to Buy</th>
+                                        <th className="px-3 py-2.5 text-right w-28">Reorder Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">

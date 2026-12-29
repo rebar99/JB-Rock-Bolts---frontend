@@ -1,10 +1,11 @@
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BarChart3, ChevronDown, ChevronUp, ChevronRight, Boxes, Download, ExternalLink, Eye, FileText, PackageCheck, Search } from "lucide-react";
+import { AlertTriangle, BarChart3, Calendar, ChevronDown, ChevronUp, ChevronRight, Boxes, Download, ExternalLink, Eye, FileText, PackageCheck, Search, TrendingDown, TrendingUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fetchItemMasterList, fetchStoreMaterialReceipts, fetchStoreWorkOrders, resolveFileUrl } from "@/lib/api";
 import GroupWiseStockReport from "./GroupWiseStockReport";
+import GatePassReportPanel from "./GatePassReportPanel";
 import PurchaseOrderSheet from "./PurchaseOrderSheet";
 import StoreWorkOrderSheet from "./StoreWorkOrderSheet";
 import { POQuantitySummary, ReceivedMaterialsSection } from "./StorePurchaseOrders";
@@ -45,7 +46,13 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
     const [tab, setTab] = useState("group-wise-stock");
     const [search, setSearch] = useState("");
     const [poStatusFilter, setPoStatusFilter] = useState("all");
+    const [poDateFrom, setPoDateFrom] = useState("");
+    const [poDateTo, setPoDateTo] = useState("");
+    const [showPoSummary, setShowPoSummary] = useState(true);
     const [woStatusFilter, setWoStatusFilter] = useState("all");
+    const [woDateFrom, setWoDateFrom] = useState("");
+    const [woDateTo, setWoDateTo] = useState("");
+    const [showWoSummary, setShowWoSummary] = useState(true);
     const [viewPoOrder, setViewPoOrder] = useState(null);
     const [viewWoOrder, setViewWoOrder] = useState(null);
     const { data: workOrders = [] } = useQuery({
@@ -233,12 +240,16 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                 itemSummary,
             };
         }).filter((row) => {
+            const rawDate = row.po_date || row.created_at || "";
+            const rowDate = rawDate ? String(rawDate).slice(0, 10) : "";
+            if (poDateFrom && (!rowDate || rowDate < poDateFrom)) return false;
+            if (poDateTo && (!rowDate || rowDate > poDateTo)) return false;
             if (!q) return true;
             return `${row.order_number || ""} ${row.supplier || ""} ${row.company || ""} ${row.itemSummary || ""} ${row.status || ""} ${row.short_closed_reason || ""}`
                 .toLowerCase()
                 .includes(q);
         });
-    }, [orders, allReceipts, search]);
+    }, [orders, allReceipts, search, poDateFrom, poDateTo]);
 
     const poStatusCounts = useMemo(() => ({
         all: poStatusRows.length,
@@ -251,6 +262,40 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
         if (poStatusFilter === "all") return poStatusRows;
         return poStatusRows.filter((r) => r.category === poStatusFilter);
     }, [poStatusRows, poStatusFilter]);
+
+    const poSummary = useMemo(() => {
+        const rows = filteredPoStatusRows;
+        const totalPoQty = rows.reduce((sum, r) => sum + Number(r.poQty || 0), 0);
+        const totalReceivedQty = rows.reduce((sum, r) => sum + Number(r.receivedQty || 0), 0);
+        const totalPendingQty = rows.reduce((sum, r) => sum + Number(r.pendingQty || 0), 0);
+        const totalGrandAmount = rows.reduce((sum, r) => sum + Number(r.grand_total || 0), 0);
+        if (rows.length === 0) {
+            return {
+                highestPo: null,
+                lowestPo: null,
+                totalPoQty,
+                totalReceivedQty,
+                totalPendingQty,
+                totalGrandAmount,
+            };
+        }
+        const highestPo = rows.reduce((best, cur) =>
+            Number(cur.grand_total || 0) > Number(best.grand_total || 0) ? cur : best
+        , rows[0]);
+        const positiveRows = rows.filter((r) => Number(r.grand_total || 0) > 0);
+        const lowSource = positiveRows.length > 0 ? positiveRows : rows;
+        const lowestPo = lowSource.reduce((best, cur) =>
+            Number(cur.grand_total || 0) < Number(best.grand_total || 0) ? cur : best
+        , lowSource[0]);
+        return {
+            highestPo,
+            lowestPo,
+            totalPoQty,
+            totalReceivedQty,
+            totalPendingQty,
+            totalGrandAmount,
+        };
+    }, [filteredPoStatusRows]);
 
     const woStatusRows = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -280,12 +325,16 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                 workSummary,
             };
         }).filter((row) => {
+            const rawDate = row.wo_date || row.created_at || "";
+            const rowDate = rawDate ? String(rawDate).slice(0, 10) : "";
+            if (woDateFrom && (!rowDate || rowDate < woDateFrom)) return false;
+            if (woDateTo && (!rowDate || rowDate > woDateTo)) return false;
             if (!q) return true;
             return `${row.order_number || ""} ${row.vendor_name || ""} ${row.company || ""} ${row.workSummary || ""} ${row.status || ""} ${row.short_closed_reason || ""}`
                 .toLowerCase()
                 .includes(q);
         });
-    }, [workOrders, search]);
+    }, [workOrders, search, woDateFrom, woDateTo]);
 
     const woStatusCounts = useMemo(() => ({
         all: woStatusRows.length,
@@ -298,6 +347,31 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
         if (woStatusFilter === "all") return woStatusRows;
         return woStatusRows.filter((r) => r.category === woStatusFilter);
     }, [woStatusRows, woStatusFilter]);
+
+    const woSummary = useMemo(() => {
+        const rows = filteredWoStatusRows;
+        const totalGrandAmount = rows.reduce((sum, r) => sum + Number(r.total_amount || 0), 0);
+        if (rows.length === 0) {
+            return {
+                highestWo: null,
+                lowestWo: null,
+                totalGrandAmount,
+            };
+        }
+        const highestWo = rows.reduce((best, cur) =>
+            Number(cur.total_amount || 0) > Number(best.total_amount || 0) ? cur : best
+        , rows[0]);
+        const positiveRows = rows.filter((r) => Number(r.total_amount || 0) > 0);
+        const lowSource = positiveRows.length > 0 ? positiveRows : rows;
+        const lowestWo = lowSource.reduce((best, cur) =>
+            Number(cur.total_amount || 0) < Number(best.total_amount || 0) ? cur : best
+        , lowSource[0]);
+        return {
+            highestWo,
+            lowestWo,
+            totalGrandAmount,
+        };
+    }, [filteredWoStatusRows]);
 
     const exportCurrent = () => {
         if (tab === "po-status") {
@@ -317,7 +391,22 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                     r.categoryLabel,
                     r.status,
                     r.short_closed_reason || "",
-                ])
+                ]),
+                [
+                    "",
+                    "TOTAL",
+                    "",
+                    "",
+                    "",
+                    `${filteredPoStatusRows.length} POs`,
+                    poSummary.totalPoQty,
+                    poSummary.totalReceivedQty,
+                    poSummary.totalPendingQty,
+                    poSummary.totalGrandAmount,
+                    "",
+                    "",
+                    "",
+                ],
             ]);
         } else if (tab === "wo-status") {
             csv("wo-status-report.csv", [
@@ -335,7 +424,21 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                     r.categoryLabel,
                     r.status,
                     r.short_closed_reason || "",
-                ])
+                ]),
+                [
+                    "",
+                    "TOTAL",
+                    "",
+                    "",
+                    "",
+                    `${filteredWoStatusRows.length} WOs`,
+                    "",
+                    "",
+                    woSummary.totalGrandAmount,
+                    "",
+                    "",
+                    "",
+                ],
             ]);
         }
     };
@@ -345,6 +448,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
         { id: "daily-wise-report", label: "Daily Monitoring Stock" },
         { id: "po-status", label: "View PO Status" },
         { id: "wo-status", label: "View WO Status" },
+        { id: "gate-pass-status", label: "View Gate Pass Status" },
     ];
 
     return (
@@ -356,7 +460,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                         <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Store Reports</h1>
                         <p className="mt-2 text-sm text-muted-foreground">Stock, valuation, material consumption and purchase analysis.</p>
                     </div>
-                    {tab !== "group-wise-stock" && tab !== "daily-wise-report" && (
+                    {tab !== "group-wise-stock" && tab !== "daily-wise-report" && tab !== "gate-pass-status" && (
                         <Button onClick={exportCurrent}>
                             <Download className="mr-2 h-4 w-4" />
                             Export Current Report
@@ -401,30 +505,162 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
 
                     {tab === "po-status" && (
                         <div className="p-4 sm:p-5 space-y-4">
-                            {/* Summary Filter Buttons */}
-                            <div className="flex flex-wrap items-center gap-2">
-                                {[
-                                    { id: "all", label: "All POs", count: poStatusCounts.all, activeCls: "border-slate-900 bg-slate-900 text-white", idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" },
-                                    { id: "completed", label: "Complete PO", count: poStatusCounts.completed, activeCls: "border-emerald-600 bg-emerald-600 text-white", idleCls: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
-                                    { id: "pending", label: "Pending PO", count: poStatusCounts.pending, activeCls: "border-blue-600 bg-blue-600 text-white", idleCls: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" },
-                                    { id: "short_closed", label: "Short Closed PO", count: poStatusCounts.short_closed, activeCls: "border-amber-600 bg-amber-600 text-white", idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" },
-                                ].map((f) => {
-                                    const active = poStatusFilter === f.id;
-                                    return (
+                            {/* Summary Filter Buttons + Date Range Filter */}
+                            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPoSummary((v) => !v)}
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                            showPoSummary
+                                                ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                                                : "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                                        }`}
+                                    >
+                                        <BarChart3 className="h-3.5 w-3.5" />
+                                        <span>PO Summary</span>
+                                    </button>
+
+                                    {[
+                                        { id: "all", label: "All POs", count: poStatusCounts.all, activeCls: "border-slate-900 bg-slate-900 text-white", idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" },
+                                        { id: "completed", label: "Complete PO", count: poStatusCounts.completed, activeCls: "border-emerald-600 bg-emerald-600 text-white", idleCls: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
+                                        { id: "pending", label: "Pending PO", count: poStatusCounts.pending, activeCls: "border-blue-600 bg-blue-600 text-white", idleCls: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" },
+                                        { id: "short_closed", label: "Short Closed PO", count: poStatusCounts.short_closed, activeCls: "border-amber-600 bg-amber-600 text-white", idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" },
+                                    ].map((f) => {
+                                        const active = poStatusFilter === f.id;
+                                        return (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() => setPoStatusFilter(f.id)}
+                                                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${active ? f.activeCls : f.idleCls}`}
+                                            >
+                                                <span>{f.label}</span>
+                                                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : "bg-white text-slate-800"}`}>
+                                                    {f.count}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                        <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                                        <span>From</span>
+                                        <input
+                                            type="date"
+                                            value={poDateFrom}
+                                            onChange={(e) => setPoDateFrom(e.target.value)}
+                                            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                        <span>To</span>
+                                        <input
+                                            type="date"
+                                            value={poDateTo}
+                                            onChange={(e) => setPoDateTo(e.target.value)}
+                                            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    {(poDateFrom || poDateTo) && (
                                         <button
-                                            key={f.id}
                                             type="button"
-                                            onClick={() => setPoStatusFilter(f.id)}
-                                            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${active ? f.activeCls : f.idleCls}`}
+                                            onClick={() => {
+                                                setPoDateFrom("");
+                                                setPoDateTo("");
+                                            }}
+                                            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                                            title="Clear date filter"
                                         >
-                                            <span>{f.label}</span>
-                                            <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : "bg-white text-slate-800"}`}>
-                                                {f.count}
-                                            </span>
+                                            <X className="h-3.5 w-3.5" />
+                                            Clear
                                         </button>
-                                    );
-                                })}
+                                    )}
+                                </div>
                             </div>
+
+                            {/* PO Summary: Highest & Lowest Amount PO */}
+                            {showPoSummary && (
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        disabled={!poSummary.highestPo}
+                                        onClick={() => poSummary.highestPo && setViewPoOrder(poSummary.highestPo)}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left transition hover:bg-emerald-50 disabled:opacity-60"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white">
+                                                <TrendingUp className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                                                    Highest Amount PO
+                                                </p>
+                                                {poSummary.highestPo ? (
+                                                    <p className="truncate text-sm font-semibold text-slate-900">
+                                                        {poSummary.highestPo.order_number}
+                                                        <span className="ml-1.5 text-xs font-normal text-slate-600">
+                                                            · {poSummary.highestPo.supplier || "—"}
+                                                        </span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-sm text-slate-500">No PO found</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-lg font-extrabold tabular-nums text-emerald-900">
+                                                {poSummary.highestPo ? money(poSummary.highestPo.grand_total) : "—"}
+                                            </p>
+                                            {poSummary.highestPo && (poSummary.highestPo.po_date || poSummary.highestPo.created_at) && (
+                                                <p className="text-[11px] text-emerald-700">
+                                                    {new Date(poSummary.highestPo.po_date || poSummary.highestPo.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!poSummary.lowestPo}
+                                        onClick={() => poSummary.lowestPo && setViewPoOrder(poSummary.lowestPo)}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-left transition hover:bg-amber-50 disabled:opacity-60"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-500 text-white">
+                                                <TrendingDown className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                                                    Lowest Amount PO
+                                                </p>
+                                                {poSummary.lowestPo ? (
+                                                    <p className="truncate text-sm font-semibold text-slate-900">
+                                                        {poSummary.lowestPo.order_number}
+                                                        <span className="ml-1.5 text-xs font-normal text-slate-600">
+                                                            · {poSummary.lowestPo.supplier || "—"}
+                                                        </span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-sm text-slate-500">No PO found</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-lg font-extrabold tabular-nums text-amber-900">
+                                                {poSummary.lowestPo ? money(poSummary.lowestPo.grand_total) : "—"}
+                                            </p>
+                                            {poSummary.lowestPo && (poSummary.lowestPo.po_date || poSummary.lowestPo.created_at) && (
+                                                <p className="text-[11px] text-amber-700">
+                                                    {new Date(poSummary.lowestPo.po_date || poSummary.lowestPo.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </button>
+                                </div>
+                            )}
 
                             {/* PO Status Table */}
                             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-18rem)] rounded-lg border border-slate-200">
@@ -557,6 +793,28 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                                             </tr>
                                         )}
                                     </tbody>
+                                    {filteredPoStatusRows.length > 0 && (
+                                        <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-bold text-slate-900 shadow-[0_-1px_0_0_#cbd5e1]">
+                                            <tr className="border-t-2 border-slate-300">
+                                                <td colSpan={5} className="px-4 py-3 text-right text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                                                    Total ({filteredPoStatusRows.length} {filteredPoStatusRows.length === 1 ? "PO" : "POs"})
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-slate-900">
+                                                    {qty(poSummary.totalPoQty)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-emerald-700">
+                                                    {qty(poSummary.totalReceivedQty)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-amber-700">
+                                                    {qty(poSummary.totalPendingQty)}
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-[#8B0000]">
+                                                    {money(poSummary.totalGrandAmount)}
+                                                </td>
+                                                <td colSpan={2}></td>
+                                            </tr>
+                                        </tfoot>
+                                    )}
                                 </table>
                             </div>
                         </div>
@@ -564,29 +822,160 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
 
                     {tab === "wo-status" && (
                         <div className="p-4 sm:p-5 space-y-4">
-                            <div className="flex flex-wrap items-center gap-2">
-                                {[
-                                    { id: "all", label: "All WOs", count: woStatusCounts.all, activeCls: "border-slate-900 bg-slate-900 text-white", idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" },
-                                    { id: "completed", label: "Complete WO", count: woStatusCounts.completed, activeCls: "border-emerald-600 bg-emerald-600 text-white", idleCls: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
-                                    { id: "processing", label: "Processing WO", count: woStatusCounts.processing, activeCls: "border-blue-600 bg-blue-600 text-white", idleCls: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" },
-                                    { id: "short_closed", label: "Short Closed WO", count: woStatusCounts.short_closed, activeCls: "border-amber-600 bg-amber-600 text-white", idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" },
-                                ].map((f) => {
-                                    const active = woStatusFilter === f.id;
-                                    return (
+                            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowWoSummary((v) => !v)}
+                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                                            showWoSummary
+                                                ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                                                : "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                                        }`}
+                                    >
+                                        <BarChart3 className="h-3.5 w-3.5" />
+                                        <span>WO Summary</span>
+                                    </button>
+
+                                    {[
+                                        { id: "all", label: "All WOs", count: woStatusCounts.all, activeCls: "border-slate-900 bg-slate-900 text-white", idleCls: "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100" },
+                                        { id: "completed", label: "Complete WO", count: woStatusCounts.completed, activeCls: "border-emerald-600 bg-emerald-600 text-white", idleCls: "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" },
+                                        { id: "processing", label: "Processing WO", count: woStatusCounts.processing, activeCls: "border-blue-600 bg-blue-600 text-white", idleCls: "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100" },
+                                        { id: "short_closed", label: "Short Closed WO", count: woStatusCounts.short_closed, activeCls: "border-amber-600 bg-amber-600 text-white", idleCls: "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100" },
+                                    ].map((f) => {
+                                        const active = woStatusFilter === f.id;
+                                        return (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() => setWoStatusFilter(f.id)}
+                                                className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${active ? f.activeCls : f.idleCls}`}
+                                            >
+                                                <span>{f.label}</span>
+                                                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : "bg-white text-slate-800"}`}>
+                                                    {f.count}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                        <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                                        <span>From</span>
+                                        <input
+                                            type="date"
+                                            value={woDateFrom}
+                                            onChange={(e) => setWoDateFrom(e.target.value)}
+                                            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                                        <span>To</span>
+                                        <input
+                                            type="date"
+                                            value={woDateTo}
+                                            onChange={(e) => setWoDateTo(e.target.value)}
+                                            className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    {(woDateFrom || woDateTo) && (
                                         <button
-                                            key={f.id}
                                             type="button"
-                                            onClick={() => setWoStatusFilter(f.id)}
-                                            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${active ? f.activeCls : f.idleCls}`}
+                                            onClick={() => {
+                                                setWoDateFrom("");
+                                                setWoDateTo("");
+                                            }}
+                                            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                                            title="Clear date filter"
                                         >
-                                            <span>{f.label}</span>
-                                            <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold ${active ? "bg-white/20 text-white" : "bg-white text-slate-800"}`}>
-                                                {f.count}
-                                            </span>
+                                            <X className="h-3.5 w-3.5" />
+                                            Clear
                                         </button>
-                                    );
-                                })}
+                                    )}
+                                </div>
                             </div>
+
+                            {showWoSummary && (
+                                <div className="grid gap-3 md:grid-cols-2">
+                                    <button
+                                        type="button"
+                                        disabled={!woSummary.highestWo}
+                                        onClick={() => woSummary.highestWo && setViewWoOrder(woSummary.highestWo)}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left transition hover:bg-emerald-50 disabled:opacity-60"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-emerald-600 text-white">
+                                                <TrendingUp className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                                                    Highest Amount WO
+                                                </p>
+                                                {woSummary.highestWo ? (
+                                                    <p className="truncate text-sm font-semibold text-slate-900">
+                                                        {woSummary.highestWo.order_number}
+                                                        <span className="ml-1.5 text-xs font-normal text-slate-600">
+                                                            · {woSummary.highestWo.vendor_name || "—"}
+                                                        </span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-sm text-slate-500">No WO found</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-lg font-extrabold tabular-nums text-emerald-900">
+                                                {woSummary.highestWo ? money(woSummary.highestWo.total_amount) : "—"}
+                                            </p>
+                                            {woSummary.highestWo && (woSummary.highestWo.wo_date || woSummary.highestWo.created_at) && (
+                                                <p className="text-[11px] text-emerald-700">
+                                                    {new Date(woSummary.highestWo.wo_date || woSummary.highestWo.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!woSummary.lowestWo}
+                                        onClick={() => woSummary.lowestWo && setViewWoOrder(woSummary.lowestWo)}
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-left transition hover:bg-amber-50 disabled:opacity-60"
+                                    >
+                                        <div className="flex items-center gap-3 min-w-0">
+                                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-500 text-white">
+                                                <TrendingDown className="h-5 w-5" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                                                    Lowest Amount WO
+                                                </p>
+                                                {woSummary.lowestWo ? (
+                                                    <p className="truncate text-sm font-semibold text-slate-900">
+                                                        {woSummary.lowestWo.order_number}
+                                                        <span className="ml-1.5 text-xs font-normal text-slate-600">
+                                                            · {woSummary.lowestWo.vendor_name || "—"}
+                                                        </span>
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-sm text-slate-500">No WO found</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="text-lg font-extrabold tabular-nums text-amber-900">
+                                                {woSummary.lowestWo ? money(woSummary.lowestWo.total_amount) : "—"}
+                                            </p>
+                                            {woSummary.lowestWo && (woSummary.lowestWo.wo_date || woSummary.lowestWo.created_at) && (
+                                                <p className="text-[11px] text-amber-700">
+                                                    {new Date(woSummary.lowestWo.wo_date || woSummary.lowestWo.created_at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </button>
+                                </div>
+                            )}
 
                             <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-18rem)] rounded-lg border border-slate-200">
                                 <table className="w-full min-w-[1000px] text-sm">
@@ -701,10 +1090,24 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                                             </tr>
                                         )}
                                     </tbody>
+                                    {filteredWoStatusRows.length > 0 && (
+                                        <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-bold text-slate-900 shadow-[0_-1px_0_0_#cbd5e1]">
+                                            <tr className="border-t-2 border-slate-300">
+                                                <td colSpan={7} className="px-4 py-3 text-right text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                                                    Total ({filteredWoStatusRows.length} {filteredWoStatusRows.length === 1 ? "WO" : "WOs"})
+                                                </td>
+                                                <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-[#8B0000]">
+                                                    {money(woSummary.totalGrandAmount)}
+                                                </td>
+                                                <td colSpan={2}></td>
+                                            </tr>
+                                        </tfoot>
+                                    )}
                                 </table>
                             </div>
                         </div>
                     )}
+                    {tab === "gate-pass-status" && <GatePassReportPanel />}
                 </section>
             </div>
 

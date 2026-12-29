@@ -102,6 +102,7 @@ export default function CouplerStockManagement() {
     const [ledgerTab, setLedgerTab] = useState("all"); // all | stock | dispatches
     const [editingTx, setEditingTx] = useState(null);
     const [deleteTxTarget, setDeleteTxTarget] = useState(null);
+    const [multiOpeningTarget, setMultiOpeningTarget] = useState(null); // { product_size_id, coupler_size, txType } | null
 
     // Forms
     const [openForm, setOpenForm] = useState({ tx_date: todayISO(), product_size_id: "", quantity: "", unit: "Nos", remarks: "" });
@@ -554,11 +555,17 @@ export default function CouplerStockManagement() {
                                                 variant="outline"
                                                 onClick={() => {
                                                     const txType = activeTab === "semi" ? "SF_OPENING" : "FF_OPENING";
-                                                    const existing = transactions.find(
+                                                    const matching = transactions.filter(
                                                         (t) => Number(t.product_size_id) === Number(r.product_size_id) && t.tx_type === txType
                                                     );
-                                                    if (existing) {
-                                                        openEditModal(existing);
+                                                    if (matching.length === 1) {
+                                                        openEditModal(matching[0]);
+                                                    } else if (matching.length > 1) {
+                                                        setMultiOpeningTarget({
+                                                            product_size_id: r.product_size_id,
+                                                            coupler_size: r.coupler_size,
+                                                            txType,
+                                                        });
                                                     } else {
                                                         setOpenForm({
                                                             tx_date: todayISO(),
@@ -940,6 +947,78 @@ export default function CouplerStockManagement() {
                 </DialogContent>
             </Dialog>
 
+            {/* Multiple Opening Stock Entries Modal */}
+            <Dialog open={!!multiOpeningTarget} onOpenChange={(o) => !o && setMultiOpeningTarget(null)}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Opening Stock Entries — {multiOpeningTarget?.coupler_size}
+                        </DialogTitle>
+                    </DialogHeader>
+                    {multiOpeningTarget && (() => {
+                        const entries = transactions.filter(
+                            (t) =>
+                                Number(t.product_size_id) === Number(multiOpeningTarget.product_size_id) &&
+                                t.tx_type === multiOpeningTarget.txType
+                        );
+                        const total = entries.reduce((sum, t) => sum + Number(t.quantity || 0), 0);
+                        return (
+                            <div className="space-y-3 text-xs">
+                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                                    Is item me <strong>{entries.length} Opening Stock entries</strong> alag-alag dates par hain. Total Opening Stock: <strong>{total.toLocaleString("en-IN")} Nos</strong>. Neeche se jo entry galat hai use Edit ya Delete karein.
+                                </div>
+                                <div className="max-h-64 overflow-auto rounded-lg border">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-slate-100 text-slate-700 border-b">
+                                            <tr>
+                                                <th className="p-2 text-center">Date</th>
+                                                <th className="p-2 text-center">Quantity</th>
+                                                <th className="p-2 text-left">Remarks</th>
+                                                <th className="p-2 text-center">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y">
+                                            {entries.map((entry) => (
+                                                <tr key={entry.id} className="hover:bg-slate-50">
+                                                    <td className="p-2 text-center whitespace-nowrap">{entry.tx_date}</td>
+                                                    <td className="p-2 text-center font-bold tabular-nums">{Number(entry.quantity || 0).toLocaleString("en-IN")} Nos</td>
+                                                    <td className="p-2 text-left">{cleanRemarks(entry.remarks) || "—"}</td>
+                                                    <td className="p-2 text-center">
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-7 px-2 text-[11px]"
+                                                                onClick={() => openEditModal(entry)}
+                                                            >
+                                                                <Pencil className="h-3 w-3 mr-1" /> Edit
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-7 px-2 text-[11px] text-rose-600 border-rose-200 hover:bg-rose-50"
+                                                                onClick={() => setDeleteTxTarget(entry)}
+                                                            >
+                                                                <Trash2 className="h-3 w-3" />
+                                                            </Button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <DialogFooter>
+                                    <Button type="button" variant="outline" onClick={() => setMultiOpeningTarget(null)}>Close</Button>
+                                </DialogFooter>
+                            </div>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
+
             {/* Edit Transaction Modal */}
             <Dialog open={!!editingTx} onOpenChange={(o) => !o && setEditingTx(null)}>
                 <DialogContent className="max-w-md">
@@ -1142,12 +1221,15 @@ export default function CouplerStockManagement() {
                                                     <th className="p-2 text-center">Rejected / Returned</th>
                                                     <th className="p-2 text-center">Semi Fin. Closing</th>
                                                     <th className="p-2 text-center">Remarks</th>
+                                                    <th className="p-2 text-center">Action</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y">
                                                 {loadingLedger ? (
-                                                    <tr><td colSpan={9} className="p-6 text-center text-slate-400">Loading semi finished activity...</td></tr>
-                                                ) : activeRows.length ? activeRows.map((r) => (
+                                                    <tr><td colSpan={10} className="p-6 text-center text-slate-400">Loading semi finished activity...</td></tr>
+                                                ) : activeRows.length ? activeRows.map((r) => {
+                                                    const tx = txById.get(r.id);
+                                                    return (
                                                     <tr key={r.id} className="hover:bg-slate-50">
                                                         <td className="p-2 text-center whitespace-nowrap">{r.tx_date}</td>
                                                         <td className="p-2 text-center font-bold">{r.coupler_size}</td>
@@ -1162,9 +1244,32 @@ export default function CouplerStockManagement() {
                                                         <td className="p-2 text-center text-rose-700 font-semibold tabular-nums">{r.rejected_returned}</td>
                                                         <td className="p-2 text-center font-bold text-emerald-700 tabular-nums">{r.sf_closing_balance}</td>
                                                         <td className="p-2 text-center">{cleanRemarks(r.remarks) || "—"}</td>
+                                                        <td className="p-2 text-center whitespace-nowrap">
+                                                            {tx ? (
+                                                                <div className="inline-flex items-center gap-1">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => openEditModal(tx)}
+                                                                        className="rounded border px-1.5 py-1 text-slate-600 hover:bg-slate-100"
+                                                                        title="Edit Transaction"
+                                                                    >
+                                                                        <Pencil className="h-3 w-3" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setDeleteTxTarget(tx)}
+                                                                        className="rounded border border-rose-200 px-1.5 py-1 text-rose-600 hover:bg-rose-50"
+                                                                        title="Delete Transaction"
+                                                                    >
+                                                                        <Trash2 className="h-3 w-3" />
+                                                                    </button>
+                                                                </div>
+                                                            ) : "—"}
+                                                        </td>
                                                     </tr>
-                                                )) : (
-                                                    <tr><td colSpan={9} className="p-6 text-center text-slate-400">No semi finished activity found.</td></tr>
+                                                    );
+                                                }) : (
+                                                    <tr><td colSpan={10} className="p-6 text-center text-slate-400">No semi finished activity found.</td></tr>
                                                 )}
                                             </tbody>
                                         </table>

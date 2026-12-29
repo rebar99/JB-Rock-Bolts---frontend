@@ -117,12 +117,15 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
         if (!itemDescription || !String(itemDescription).trim()) return null;
         const norm = (str) => String(str || "").toLowerCase().replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ").trim();
         const target = norm(itemDescription);
+        const targetClean = norm(getItemOnlyName(itemDescription, itemMasterList));
         if (!target) return null;
 
+        // First pass: exact normalized match
         for (const order of candidateOrders) {
             const lines = order.items || order.line_items || [];
             for (const line of lines) {
-                if (norm(line.item_description) === target) {
+                const rawDesc = line.item_description || line.item_name || "";
+                if (norm(rawDesc) === target) {
                     const rate = Number(line.unit_rate);
                     if (!isNaN(rate) && rate > 0) {
                         return rate;
@@ -130,6 +133,24 @@ export default function PurchaseOrderForm({ orders = [], admin = false, onBack, 
                 }
             }
         }
+
+        // Second pass: match ignoring group-name prefix (e.g. "Packing Materials DCP COVER SHEET 6 MTR" == "DCP COVER SHEET 6 MTR")
+        if (targetClean) {
+            for (const order of candidateOrders) {
+                const lines = order.items || order.line_items || [];
+                for (const line of lines) {
+                    const rawDesc = line.item_description || line.item_name || "";
+                    const lineClean = norm(getItemOnlyName(rawDesc, itemMasterList));
+                    if (lineClean === targetClean || norm(rawDesc).endsWith(" " + targetClean)) {
+                        const rate = Number(line.unit_rate);
+                        if (!isNaN(rate) && rate > 0) {
+                            return rate;
+                        }
+                    }
+                }
+            }
+        }
+
         return null;
     };
 

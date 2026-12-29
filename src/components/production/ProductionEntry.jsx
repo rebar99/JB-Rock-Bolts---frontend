@@ -4,6 +4,7 @@ import {
     approveProdEntry,
     correctProdEntry,
     createProdEntry,
+    createProdSize,
     deleteProdRawMaterialIssue,
     fetchProdEntries,
     fetchProdMachines,
@@ -63,21 +64,37 @@ const STAGE_PREV_KEY = {
 };
 
 const ENTRY_COL_WIDTHS = {
-    entry_number: 130,
-    production_date: 110,
-    shift_name: 105,
-    stage: 155,
+    production_date: 115,
+    shift_name: 115,
+    stage: 165,
     machine_name: 130,
-    coupler_size: 95,
-    processed_qty: 105,
-    accepted_qty: 100,
-    pending_qty: 125,
-    rejected_qty: 95,
-    operator_name: 140,
-    incharge_name: 135,
-    remarks: 150,
-    actions: 140,
+    coupler_size: 90,
+    processed_qty: 145,
+    rejected_qty: 120,
+    wastage_kg: 125,
+    operator_name: 145,
+    incharge_name: 145,
+    actions: 145,
 };
+
+const MACHINE_STATUSES = ["Working", "Maintenance", "Breakdown", "No Production"];
+
+const STATUS_SELECT_CLASS = {
+    Working: "border-emerald-300 bg-emerald-50/70 text-emerald-900 font-semibold",
+    Maintenance: "border-amber-300 bg-amber-50/70 text-amber-900 font-semibold",
+    Breakdown: "border-rose-300 bg-rose-50/70 text-rose-900 font-semibold",
+    "No Production": "border-slate-300 bg-slate-100 text-slate-700 font-semibold",
+};
+
+const defaultMachineRow = () => ({
+    status: "Working",
+    product_size_id: "",
+    processed_qty: "",
+    operator_name: "",
+    rejected_qty: "0",
+    rejection_reason: "",
+    wastage_kg: "0",
+});
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -100,6 +117,10 @@ export default function ProductionEntry() {
     const [issueOpen, setIssueOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [manageSizesOpen, setManageSizesOpen] = useState(false);
+    const [addSizeModalOpen, setAddSizeModalOpen] = useState(false);
+    const [newSizeForm, setNewSizeForm] = useState({ coupler_size: "", required_rod_diameter: "", cutting_length: "" });
+    const [machineRowState, setMachineRowState] = useState({});
+    const [isSavingBatch, setIsSavingBatch] = useState(false);
     const [entryModalOpen, setEntryModalOpen] = useState(false);
     const [operatorModalOpen, setOperatorModalOpen] = useState(false);
     const [newOperatorName, setNewOperatorName] = useState("");
@@ -191,26 +212,20 @@ export default function ProductionEntry() {
     };
 
     const entryAccessors = useMemo(() => ({
-        entry_number: (e) => e.entry_number,
         production_date: (e) => e.production_date,
         shift_name: (e) => e.shift_name,
         stage: (e) => STAGE_LABEL[e.stage] || e.stage,
         machine_name: (e) => e.machine_name,
         coupler_size: (e) => e.coupler_size,
         processed_qty: (e) => e.processed_qty ?? 0,
-        accepted_qty: (e) => e.accepted_qty ?? 0,
-        pending_qty: (e) => {
-            const prevStage = STAGE_PREV_KEY[e.stage];
-            return prevStage ? (pendingMap.get(`${prevStage}:${e.product_size_id}`) ?? 0) : 0;
-        },
         rejected_qty: (e) => e.rejected_qty ?? 0,
+        wastage_kg: (e) => (e.stage === "cutting" ? (e.wastage_kg ?? 0) : "—"),
         operator_name: (e) => e.operator_name || "—",
         incharge_name: (e) => e.incharge_name || "—",
-        remarks: (e) => e.remarks || "—",
-    }), [pendingMap]);
+    }), []);
 
     const { filters: colFilters, setFilter: setColFilter, clearAllFilters: clearColFilters } = useColumnFilters();
-    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:prod-entries-v1", ENTRY_COL_WIDTHS);
+    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:prod-entries-v4", ENTRY_COL_WIDTHS);
 
     const searchedEntries = useMemo(() => {
         const s = searchText.trim().toLowerCase();
@@ -239,6 +254,21 @@ export default function ProductionEntry() {
 
     const { sortedRows: sortedEntries, sortConfig, setSort } = useSortableRows(colFilteredEntries);
 
+    const historySummary = useMemo(() => {
+        return sortedEntries.reduce(
+            (acc, e) => {
+                acc.totalProd += Number(e.processed_qty || 0);
+                acc.totalAcc += Number(e.accepted_qty || 0);
+                acc.totalRej += Number(e.rejected_qty || 0);
+                if (e.stage === "cutting") {
+                    acc.totalWastage += Number(e.wastage_kg || 0);
+                }
+                return acc;
+            },
+            { totalProd: 0, totalAcc: 0, totalRej: 0, totalWastage: 0 }
+        );
+    }, [sortedEntries]);
+
     const processCategories = useMemo(
         () => settings.machine_categories || ["Rod Cutting Machine", "Drilling Machine", "CNC Machine", "Punching Machine"],
         [settings.machine_categories]
@@ -254,8 +284,37 @@ export default function ProductionEntry() {
         onError: (e) => toast.error(e.message || "Failed to update operator names."),
     });
 
+    const createSizeMut = useMutation({
+        mutationFn: (body) => createProdSize(body),
+        onSuccess: (res) => {
+            toast.success(`Size '${res.coupler_size}' added.`);
+            qc.invalidateQueries({ queryKey: ["prod-sizes"] });
+            setNewSizeForm({ coupler_size: "", required_rod_diameter: "", cutting_length: "" });
+            setAddSizeModalOpen(false);
+        },
+        onError: (e) => toast.error(e.message || "Failed to add size."),
+    });
+
+    const isCuttingProcess = useMemo(() => {
+        const c = (processCategory || "").toLowerCase();
+        return Boolean(processCategory) && (c.includes("cutting") || stage === "cutting");
+    }, [processCategory, stage]);
+
+    const getRowState = (machineId) => machineRowState[String(machineId)] || defaultMachineRow();
+
+    const updateRowState = (machineId, patch) => {
+        const key = String(machineId);
+        setMachineRowState((prev) => ({
+            ...prev,
+            [key]: {
+                ...(prev[key] || defaultMachineRow()),
+                ...patch,
+            },
+        }));
+    };
+
     const stageMachines = useMemo(() => {
-        if (!isMachineStage || !processCategory) return [];
+        if (!processCategory) return [];
         const targetType = processCategory;
         return machines
             .filter((m) => m.machine_type === targetType)
@@ -263,7 +322,45 @@ export default function ProductionEntry() {
                 (a.machine_code || "").localeCompare(b.machine_code || "", undefined, { numeric: true, sensitivity: "base" }) ||
                 (a.machine_name || "").localeCompare(b.machine_name || "", undefined, { numeric: true, sensitivity: "base" })
             );
-    }, [machines, currentStageMeta, isMachineStage, processCategory]);
+    }, [machines, processCategory]);
+
+    const sizePendingMap = useMemo(() => {
+        const map = new Map();
+        if (!currentStageMeta?.prevStage) return map;
+        stageStock
+            .filter((r) => r.stage === currentStageMeta.prevStage)
+            .forEach((r) => map.set(String(r.product_size_id), Number(r.pending_qty || 0)));
+        return map;
+    }, [stageStock, currentStageMeta]);
+
+    const batchSummary = useMemo(() => {
+        let entriesToSave = 0;
+        let totalProd = 0;
+        let totalRej = 0;
+        let totalAcc = 0;
+        let totalWastage = 0;
+        for (const m of stageMachines) {
+            const row = machineRowState[String(m.id)] || defaultMachineRow();
+            const prod = Number(row.processed_qty || 0);
+            const rej = Number(row.rejected_qty || 0);
+            const wast = isCuttingProcess ? Number(row.wastage_kg || 0) : 0;
+            if (row.status === "Working" && prod > 0) {
+                entriesToSave += 1;
+                totalProd += prod;
+                totalRej += Math.max(0, rej);
+                totalAcc += Math.max(0, prod - Math.max(0, rej));
+                totalWastage += Math.max(0, wast);
+            }
+        }
+        return {
+            machineCount: stageMachines.length,
+            entriesToSave,
+            totalProd,
+            totalRej,
+            totalAcc,
+            totalWastage,
+        };
+    }, [stageMachines, machineRowState, isCuttingProcess]);
 
     const availableSizes = useMemo(() => {
         if (!currentStageMeta?.prevStage) return sizes;
@@ -397,29 +494,140 @@ export default function ProductionEntry() {
         onError: (e) => toast.error(e.message),
     });
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        createMut.mutate({
-            stage,
-            production_date: form.production_date,
-            shift_id: Number(form.shift_id),
-            machine_id: Number(form.machine_id),
-            plan_id: null,
-            production_type: "stock",
-            product_size_id: Number(form.product_size_id),
-            batch_id: form.batch_id ? Number(form.batch_id) : null,
-            batch_number: (form.batch_number || "").trim() || null,
-            rods_issued_nos: 0,
-            rod_weight_kg: 0,
-            wastage_kg: 0,
-            processed_qty: Number(form.processed_qty),
-            accepted_qty: Number(form.accepted_qty),
-            rejected_qty: Number(form.rejected_qty || 0),
-            rejection_reason: form.rejection_reason || null,
-            operator_name: form.operator_name || null,
-            incharge_name: form.incharge_name || null,
-            remarks: form.remarks || null,
-        });
+        if (!form.production_date) {
+            toast.error("Please select Production Date.");
+            return;
+        }
+        if (!form.shift_id) {
+            toast.error("Please select Shift.");
+            return;
+        }
+        if (!processCategory) {
+            toast.error("Please select Process.");
+            return;
+        }
+        if (stageMachines.length === 0) {
+            toast.error("No active machines found for the selected process.");
+            return;
+        }
+
+        const payloads = [];
+        for (const m of stageMachines) {
+            const row = getRowState(m.id);
+            const status = row.status || "Working";
+            const prodQty = status !== "Working" ? 0 : Number(row.processed_qty || 0);
+            const rejQty = Number(row.rejected_qty || 0);
+            const wastageKg = isCuttingProcess ? Number(row.wastage_kg || 0) : 0;
+
+            if (prodQty <= 0) {
+                continue;
+            }
+            if (!row.product_size_id) {
+                toast.error(`Please select Size for ${m.machine_name}.`);
+                return;
+            }
+            if (rejQty < 0) {
+                toast.error(`Rejected Qty cannot be negative for ${m.machine_name}.`);
+                return;
+            }
+            if (rejQty > prodQty) {
+                toast.error(`Rejected Qty cannot exceed Production Qty for ${m.machine_name}.`);
+                return;
+            }
+            if (rejQty > 0 && !(row.rejection_reason || "").trim()) {
+                toast.error(`Please select Rejection Reason for ${m.machine_name}.`);
+                return;
+            }
+            if (isCuttingProcess && wastageKg < 0) {
+                toast.error(`Wastage cannot be negative for ${m.machine_name}.`);
+                return;
+            }
+            const acceptedQty = Math.max(0, prodQty - rejQty);
+            const statusNote = status !== "Working" ? `Status: ${status}` : null;
+
+            payloads.push({
+                machine: m,
+                body: {
+                    stage,
+                    production_date: form.production_date,
+                    shift_id: Number(form.shift_id),
+                    machine_id: Number(m.id),
+                    plan_id: null,
+                    production_type: "stock",
+                    product_size_id: Number(row.product_size_id),
+                    batch_id: null,
+                    batch_number: null,
+                    rods_issued_nos: 0,
+                    rod_weight_kg: 0,
+                    wastage_kg: isCuttingProcess ? wastageKg : 0,
+                    processed_qty: prodQty,
+                    accepted_qty: acceptedQty,
+                    rejected_qty: rejQty,
+                    rejection_reason: rejQty > 0 ? row.rejection_reason : null,
+                    operator_name: (row.operator_name || "").trim() || null,
+                    incharge_name: (form.incharge_name || "").trim() || null,
+                    remarks: statusNote,
+                },
+            });
+        }
+
+        if (payloads.length === 0) {
+            toast.warning("Enter Production Qty (> 0) for at least one machine to save.");
+            return;
+        }
+
+        setIsSavingBatch(true);
+        const savedNumbers = [];
+        const savedMachineIds = [];
+        const errors = [];
+
+        try {
+            for (const item of payloads) {
+                try {
+                    const res = await createProdEntry(item.body);
+                    savedNumbers.push(res.entry_number);
+                    savedMachineIds.push(String(item.machine.id));
+                } catch (err) {
+                    errors.push(`${item.machine.machine_name}: ${err?.message || "Failed to save"}`);
+                }
+            }
+
+            if (savedNumbers.length > 0) {
+                qc.invalidateQueries({ queryKey: ["prod-entries"] });
+                qc.invalidateQueries({ queryKey: ["prod-stage-stock"] });
+                qc.invalidateQueries({ queryKey: ["prod-raw-materials"] });
+                qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
+                qc.invalidateQueries({ queryKey: ["coupler-stock-overview"] });
+                qc.invalidateQueries({ queryKey: ["coupler-stock-ledger"] });
+            }
+
+            if (errors.length === 0) {
+                toast.success(
+                    savedNumbers.length === 1
+                        ? `Entry ${savedNumbers[0]} saved & stock transferred.`
+                        : `${savedNumbers.length} machine entries saved (${savedNumbers.join(", ")}).`
+                );
+                setMachineRowState({});
+                setEntryModalOpen(false);
+            } else {
+                // Reset already-saved rows so retry does not duplicate them
+                if (savedMachineIds.length > 0) {
+                    setMachineRowState((prev) => {
+                        const next = { ...prev };
+                        savedMachineIds.forEach((id) => {
+                            next[id] = defaultMachineRow();
+                        });
+                        return next;
+                    });
+                    toast.success(`Saved ${savedNumbers.length} entry(ies): ${savedNumbers.join(", ")}`);
+                }
+                toast.error(errors.join(" | "));
+            }
+        } finally {
+            setIsSavingBatch(false);
+        }
     };
 
     return (
@@ -436,7 +644,13 @@ export default function ProductionEntry() {
                     type="button"
                     onClick={() => {
                         setProcessCategory("");
-                        setForm((f) => ({ ...f, machine_id: "", product_size_id: "" }));
+                        setMachineRowState({});
+                        setForm((f) => ({
+                            ...f,
+                            machine_id: "",
+                            product_size_id: "",
+                            production_date: f.production_date || todayISO(),
+                        }));
                         setEntryModalOpen(true);
                     }}
                     className="bg-slate-900 hover:bg-slate-800 text-white"
@@ -529,7 +743,7 @@ export default function ProductionEntry() {
                             type="text"
                             value={searchText}
                             onChange={(e) => setSearchText(e.target.value)}
-                            placeholder="Entry, operator..."
+                            placeholder="Machine, size, operator..."
                             className="h-9 w-full rounded-md border pl-7 pr-2 bg-white"
                         />
                     </div>
@@ -558,10 +772,27 @@ export default function ProductionEntry() {
 
             {/* All-Process Production History Table */}
             <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex items-center justify-between gap-2">
-                    <span className="font-bold text-sm text-slate-900">
-                        Production Entries History ({sortedEntries.length})
-                    </span>
+                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">
+                            Production Entries History ({sortedEntries.length})
+                        </span>
+                        {sortedEntries.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                                <span className="rounded-md border bg-white px-2.5 py-0.5 font-semibold text-slate-700">
+                                    Production Qty: <strong className="tabular-nums text-slate-900">{historySummary.totalProd.toLocaleString("en-IN")}</strong>
+                                </span>
+                                <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-800">
+                                    Rejected Qty: <strong className="tabular-nums">{historySummary.totalRej.toLocaleString("en-IN")}</strong>
+                                </span>
+                                {historySummary.totalWastage > 0 && (
+                                    <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
+                                        Wastage: <strong className="tabular-nums">{historySummary.totalWastage.toLocaleString("en-IN")} KG</strong>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
                     {Object.keys(colFilters).length > 0 && (
                         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={clearColFilters}>
                             Clear Column Filters
@@ -570,22 +801,19 @@ export default function ProductionEntry() {
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full table-fixed text-xs" style={{ minWidth: Object.values(colWidths).reduce((a, b) => a + b, 0) }}>
-                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider">
+                        <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider text-[11px]">
                             <tr>
-                                <FilterableHeader label="Entry No" columnKey="entry_number" accessor={entryAccessors.entry_number} sortConfig={sortConfig} setSort={setSort} width={colWidths.entry_number} onResizeStart={startColResize("entry_number")} rows={searchedEntries} filterValue={colFilters.entry_number} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Date" columnKey="production_date" type="date" accessor={entryAccessors.production_date} sortConfig={sortConfig} setSort={setSort} width={colWidths.production_date} onResizeStart={startColResize("production_date")} rows={searchedEntries} filterValue={colFilters.production_date} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Shift" columnKey="shift_name" accessor={entryAccessors.shift_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.shift_name} onResizeStart={startColResize("shift_name")} rows={searchedEntries} filterValue={colFilters.shift_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Process" columnKey="stage" accessor={entryAccessors.stage} sortConfig={sortConfig} setSort={setSort} width={colWidths.stage} onResizeStart={startColResize("stage")} rows={searchedEntries} filterValue={colFilters.stage} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Machine" columnKey="machine_name" accessor={entryAccessors.machine_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.machine_name} onResizeStart={startColResize("machine_name")} rows={searchedEntries} filterValue={colFilters.machine_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Size" columnKey="coupler_size" accessor={entryAccessors.coupler_size} sortConfig={sortConfig} setSort={setSort} width={colWidths.coupler_size} onResizeStart={startColResize("coupler_size")} rows={searchedEntries} filterValue={colFilters.coupler_size} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Total Qty" columnKey="processed_qty" type="number" accessor={entryAccessors.processed_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.processed_qty} onResizeStart={startColResize("processed_qty")} rows={searchedEntries} filterValue={colFilters.processed_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Accepted" columnKey="accepted_qty" type="number" accessor={entryAccessors.accepted_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.accepted_qty} onResizeStart={startColResize("accepted_qty")} rows={searchedEntries} filterValue={colFilters.accepted_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Pending Qty" columnKey="pending_qty" type="number" accessor={entryAccessors.pending_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.pending_qty} onResizeStart={startColResize("pending_qty")} rows={searchedEntries} filterValue={colFilters.pending_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Rejected" columnKey="rejected_qty" type="number" accessor={entryAccessors.rejected_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.rejected_qty} onResizeStart={startColResize("rejected_qty")} rows={searchedEntries} filterValue={colFilters.rejected_qty} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Incharge" columnKey="incharge_name" accessor={entryAccessors.incharge_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.incharge_name} onResizeStart={startColResize("incharge_name")} rows={searchedEntries} filterValue={colFilters.incharge_name} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <FilterableHeader label="Remarks" columnKey="remarks" accessor={entryAccessors.remarks} sortConfig={sortConfig} setSort={setSort} width={colWidths.remarks} onResizeStart={startColResize("remarks")} rows={searchedEntries} filterValue={colFilters.remarks} onApplyFilter={setColFilter} className="px-3 py-2.5" />
-                                <th style={{ width: colWidths.actions }} className="relative px-3 py-2.5 text-center select-none">
+                                <FilterableHeader label="Date" columnKey="production_date" type="date" accessor={entryAccessors.production_date} sortConfig={sortConfig} setSort={setSort} width={colWidths.production_date} onResizeStart={startColResize("production_date")} rows={searchedEntries} filterValue={colFilters.production_date} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Shift" columnKey="shift_name" accessor={entryAccessors.shift_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.shift_name} onResizeStart={startColResize("shift_name")} rows={searchedEntries} filterValue={colFilters.shift_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Process" columnKey="stage" accessor={entryAccessors.stage} sortConfig={sortConfig} setSort={setSort} width={colWidths.stage} onResizeStart={startColResize("stage")} rows={searchedEntries} filterValue={colFilters.stage} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Machine" columnKey="machine_name" accessor={entryAccessors.machine_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.machine_name} onResizeStart={startColResize("machine_name")} rows={searchedEntries} filterValue={colFilters.machine_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Size" columnKey="coupler_size" accessor={entryAccessors.coupler_size} sortConfig={sortConfig} setSort={setSort} width={colWidths.coupler_size} onResizeStart={startColResize("coupler_size")} rows={searchedEntries} filterValue={colFilters.coupler_size} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Production Qty" columnKey="processed_qty" type="number" accessor={entryAccessors.processed_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.processed_qty} onResizeStart={startColResize("processed_qty")} rows={searchedEntries} filterValue={colFilters.processed_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Rejected Qty" columnKey="rejected_qty" type="number" accessor={entryAccessors.rejected_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.rejected_qty} onResizeStart={startColResize("rejected_qty")} rows={searchedEntries} filterValue={colFilters.rejected_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Wastage (KG)" columnKey="wastage_kg" type="number" accessor={entryAccessors.wastage_kg} sortConfig={sortConfig} setSort={setSort} width={colWidths.wastage_kg} onResizeStart={startColResize("wastage_kg")} rows={searchedEntries} filterValue={colFilters.wastage_kg} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Incharge" columnKey="incharge_name" accessor={entryAccessors.incharge_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.incharge_name} onResizeStart={startColResize("incharge_name")} rows={searchedEntries} filterValue={colFilters.incharge_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <th style={{ width: colWidths.actions }} className="relative px-2.5 py-2.5 text-center select-none whitespace-nowrap">
                                     Status / Actions
                                     <span onMouseDown={startColResize("actions")} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40" />
                                 </th>
@@ -593,23 +821,28 @@ export default function ProductionEntry() {
                         </thead>
                         <tbody className="divide-y">
                             {loadingEntries ? (
-                                <tr><td colSpan={14} className="p-8 text-center text-slate-400">Loading production entries...</td></tr>
+                                <tr><td colSpan={11} className="p-8 text-center text-slate-400">Loading production entries...</td></tr>
                             ) : sortedEntries.length ? sortedEntries.map((e) => (
                                 <tr key={e.id} className="hover:bg-slate-50">
-                                    <td className="px-3 py-2.5 text-center font-bold">{e.entry_number}</td>
-                                    <td className="px-3 py-2.5 text-center whitespace-nowrap">{e.production_date}</td>
-                                    <td className="px-3 py-2.5 text-center whitespace-nowrap">{e.shift_name}</td>
-                                    <td className="px-3 py-2.5 text-center">{STAGE_LABEL[e.stage] || e.stage}</td>
-                                    <td className="px-3 py-2.5 text-center">{e.machine_name}</td>
-                                    <td className="px-3 py-2.5 text-center font-semibold">{e.coupler_size}</td>
-                                    <td className="px-3 py-2.5 text-center font-semibold tabular-nums">{e.processed_qty}</td>
-                                    <td className="px-3 py-2.5 text-center text-emerald-700 font-bold tabular-nums">{e.accepted_qty}</td>
-                                    <td className="px-3 py-2.5 text-center text-amber-700 font-bold tabular-nums">{getPendingQty(e)}</td>
-                                    <td className="px-3 py-2.5 text-center text-rose-700 font-bold tabular-nums">{e.rejected_qty}</td>
-                                    <td className="px-3 py-2.5 text-center">{e.operator_name || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center">{e.incharge_name || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center truncate" title={e.remarks || ""}>{e.remarks || "—"}</td>
-                                    <td className="px-3 py-2.5 text-center">
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-medium text-slate-800">{e.production_date}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">{e.shift_name}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap">{STAGE_LABEL[e.stage] || e.stage}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-medium">{e.machine_name}</td>
+                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-semibold">{e.coupler_size}</td>
+                                    <td className="px-2.5 py-2.5 text-center font-semibold tabular-nums whitespace-nowrap">{e.processed_qty}</td>
+                                    <td className="px-2.5 py-2.5 text-center text-rose-700 font-bold tabular-nums whitespace-nowrap">{e.rejected_qty}</td>
+                                    <td className="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap">
+                                        {e.stage === "cutting" ? (
+                                            <span className={Number(e.wastage_kg || 0) > 0 ? "font-bold text-amber-800" : "text-slate-500"}>
+                                                {e.wastage_kg ?? 0}
+                                            </span>
+                                        ) : (
+                                            <span className="text-slate-400">—</span>
+                                        )}
+                                    </td>
+                                    <td className="px-2.5 py-2.5 text-center truncate" title={e.operator_name || ""}>{e.operator_name || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center truncate" title={e.incharge_name || ""}>{e.incharge_name || "—"}</td>
+                                    <td className="px-2.5 py-2.5 text-center">
                                         <div className="flex items-center justify-center gap-1">
                                             {e.is_locked ? (
                                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
@@ -645,31 +878,27 @@ export default function ProductionEntry() {
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan={14} className="p-8 text-center text-slate-400">No production entries found.</td></tr>
+                                <tr><td colSpan={11} className="p-8 text-center text-slate-400">No production entries found.</td></tr>
                             )}
                         </tbody>
                     </table>
                 </div>
             </div>
 
-            {/* Production Entry Form Modal */}
+            {/* Production Entry Form Modal - Wide ERP Machine-Wise Layout */}
             <Dialog open={entryModalOpen} onOpenChange={setEntryModalOpen}>
-                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
-                    <DialogHeader className="border-b pb-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                <DialogContent className="w-[96vw] max-w-[1520px] max-h-[92vh] flex flex-col overflow-hidden p-0 gap-0">
+                    <DialogHeader className="shrink-0 border-b bg-slate-50 px-6 py-4 pr-12">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <DialogTitle className="text-lg font-bold text-slate-900">
-                                    {processCategory ? `${currentStageMeta.label} Entry` : "Production Entry"}
+                                    {processCategory ? `${processCategory} — Production Entry` : "Production Entry"}
                                 </DialogTitle>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    Accepted pieces automatically transfer to the next production stage.
+                                    Enter common shift details above, then record machine-wise production below. Accepted quantity transfers automatically to the next stage.
                                 </p>
                             </div>
-                            {prevPendingQty !== null ? (
-                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
-                                    Available Pending Qty ({selectedSize?.coupler_size}): {prevPendingQty.toLocaleString("en-IN")} Nos
-                                </div>
-                            ) : currentStageMeta?.prevStage ? (
+                            {currentStageMeta?.prevStage && (
                                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900">
                                     {currentStageMeta.key === "punching" ? "Semi Finished Pending for Punching" : "Available Pending Qty"}:{" "}
                                     {prevStageTotalPending.toLocaleString("en-IN")} Nos
@@ -679,209 +908,390 @@ export default function ProductionEntry() {
                                         </span>
                                     )}
                                 </div>
-                            ) : null}
+                            )}
                         </div>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                            <label className="space-y-1">
-                                <span className="font-semibold">Production Date *</span>
-                                <input type="date" required value={form.production_date} onChange={(e) => setForm((f) => ({ ...f, production_date: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Shift *</span>
-                                <select
-                                    required
-                                    value={form.shift_id}
-                                    onChange={(e) => {
-                                        const sh = shifts.find((s) => String(s.id) === e.target.value);
-                                        setForm((f) => ({
-                                            ...f,
-                                            shift_id: e.target.value,
-                                            incharge_name: sh?.incharge_name || f.incharge_name,
-                                        }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 bg-white"
-                                >
-                                    <option value="">-- Select Shift --</option>
-                                    {shifts.filter((s) => s.is_active !== false).map((s) => (
-                                        <option key={s.id} value={s.id}>
-                                            {s.shift_name} ({s.start_time}-{s.end_time})
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Process *</span>
-                                <select
-                                    required
-                                    value={processCategory}
-                                    onChange={(e) => {
-                                        const cat = e.target.value;
-                                        setProcessCategory(cat);
-                                        const matchedStage = findStageByProcess(cat);
-                                        if (matchedStage) {
-                                            setStage(matchedStage.key);
-                                        }
-                                        setForm((f) => ({ ...f, machine_id: "", product_size_id: "" }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 bg-white"
-                                >
-                                    <option value="">-- Select Process --</option>
-                                    {processCategories.map((c) => <option key={c} value={c}>{c}</option>)}
-                                </select>
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Machine *</span>
-                                <select required value={form.machine_id} onChange={(e) => setForm((f) => ({ ...f, machine_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Select Machine --</option>
-                                    {stageMachines.map((m) => <option key={m.id} value={m.id}>{m.machine_name} ({m.machine_code})</option>)}
-                                </select>
-                            </label>
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold">Product Size *</span>
-                                    {canManageSizes && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setManageSizesOpen(true)}
-                                            className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                                        >
-                                            <Plus className="h-2.5 w-2.5" /> Manage
-                                        </button>
-                                    )}
-                                </div>
-                                <select required value={form.product_size_id} onChange={(e) => setForm((f) => ({ ...f, product_size_id: e.target.value }))} className="h-9 w-full rounded-md border px-2 bg-white">
-                                    <option value="">-- Select Size --</option>
-                                    {availableSizes.map((s) => <option key={s.id} value={s.id}>{s.coupler_size} ({s.product_name})</option>)}
-                                </select>
-                            </div>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Shift Incharge Name</span>
-                                <input
-                                    type="text"
-                                    value={form.incharge_name}
-                                    onChange={(e) => setForm((f) => ({ ...f, incharge_name: e.target.value }))}
-                                    placeholder="Enter shift incharge name"
-                                    className="h-9 w-full rounded-md border px-2"
-                                />
-                            </label>
-
-                            {stage === "cutting" && (
-                                <label className="space-y-1">
-                                    <span className="font-semibold">Lot No.</span>
+                    <form onSubmit={handleSubmit} className="flex flex-1 flex-col min-h-0 overflow-hidden">
+                        {/* Top Section: Common Details in exact required sequence */}
+                        <div className="shrink-0 border-b bg-white px-6 py-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        1. Production Date <span className="text-rose-500">*</span>
+                                    </span>
                                     <input
-                                        type="text"
-                                        value={form.batch_number}
-                                        onChange={(e) => setForm((f) => ({ ...f, batch_number: e.target.value }))}
-                                        placeholder="Enter Lot No."
-                                        className="h-9 w-full rounded-md border px-2"
+                                        type="date"
+                                        required
+                                        value={form.production_date}
+                                        onChange={(e) => setForm((f) => ({ ...f, production_date: e.target.value }))}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
                                     />
                                 </label>
-                            )}
 
-                            <label className="space-y-1">
-                                <span className="font-semibold">Total Production Qty *</span>
-                                <input
-                                    type="number"
-                                    step="any"
-                                    min="1"
-                                    required
-                                    value={form.processed_qty}
-                                    onChange={(e) => {
-                                        const tot = e.target.value;
-                                        const rej = Number(form.rejected_qty || 0);
-                                        const acc = Math.max(0, Number(tot || 0) - rej);
-                                        setForm((f) => ({ ...f, processed_qty: tot, accepted_qty: tot ? String(acc) : "" }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 font-bold"
-                                />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Accepted Qty *</span>
-                                <input
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    required
-                                    value={form.accepted_qty}
-                                    onChange={(e) => setForm((f) => ({ ...f, accepted_qty: e.target.value }))}
-                                    className="h-9 w-full rounded-md border px-2 text-emerald-700 font-bold"
-                                />
-                            </label>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Rejected Qty</span>
-                                <input
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    value={form.rejected_qty}
-                                    onChange={(e) => {
-                                        const rej = e.target.value;
-                                        const tot = Number(form.processed_qty || 0);
-                                        const acc = form.processed_qty ? Math.max(0, tot - Number(rej || 0)) : "";
-                                        setForm((f) => ({ ...f, rejected_qty: rej, accepted_qty: acc === "" ? "" : String(acc) }));
-                                    }}
-                                    className="h-9 w-full rounded-md border px-2 text-rose-700 font-bold"
-                                />
-                            </label>
-                            {Number(form.rejected_qty || 0) > 0 && (
-                                <label className="space-y-1">
-                                    <span className="font-semibold text-rose-700">Rejection Reason *</span>
-                                    <select required value={form.rejection_reason} onChange={(e) => setForm((f) => ({ ...f, rejection_reason: e.target.value }))} className="h-9 w-full rounded-md border border-rose-300 px-2 bg-white">
-                                        <option value="">-- Select Reason --</option>
-                                        {(settings.rejection_reasons || []).map((r) => <option key={r} value={r}>{r}</option>)}
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        2. Shift <span className="text-rose-500">*</span>
+                                    </span>
+                                    <select
+                                        required
+                                        value={form.shift_id}
+                                        onChange={(e) => {
+                                            setForm((f) => ({
+                                                ...f,
+                                                shift_id: e.target.value,
+                                            }));
+                                        }}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                    >
+                                        <option value="">-- Select Shift --</option>
+                                        {shifts.filter((s) => s.is_active !== false).map((s) => (
+                                            <option key={s.id} value={s.id}>
+                                                {s.shift_name} ({s.start_time}-{s.end_time})
+                                            </option>
+                                        ))}
                                     </select>
                                 </label>
-                            )}
 
-                            <div className="space-y-1">
-                                <div className="flex items-center justify-between">
-                                    <span className="font-semibold">Operator Name</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setOperatorModalOpen(true)}
-                                        className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        3. Shift Incharge Name
+                                    </span>
+                                    <input
+                                        type="text"
+                                        value={form.incharge_name}
+                                        onChange={(e) => setForm((f) => ({ ...f, incharge_name: e.target.value }))}
+                                        placeholder="Enter shift incharge name"
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                    />
+                                </label>
+
+                                <label className="space-y-1.5">
+                                    <span className="font-semibold text-slate-700 block">
+                                        4. Process <span className="text-rose-500">*</span>
+                                    </span>
+                                    <select
+                                        required
+                                        value={processCategory}
+                                        onChange={(e) => {
+                                            const cat = e.target.value;
+                                            setProcessCategory(cat);
+                                            const matchedStage = findStageByProcess(cat);
+                                            if (matchedStage) {
+                                                setStage(matchedStage.key);
+                                            }
+                                            setMachineRowState({});
+                                        }}
+                                        className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-medium focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
                                     >
-                                        <Plus className="h-2.5 w-2.5" /> Name
-                                    </button>
-                                </div>
-                                <select
-                                    value={form.operator_name}
-                                    onChange={(e) => setForm((f) => ({ ...f, operator_name: e.target.value }))}
-                                    className="h-9 w-full rounded-md border px-2 bg-white"
-                                >
-                                    <option value="">-- Select Operator --</option>
-                                    {operatorNames.map((n) => (
-                                        <option key={n} value={n}>{n}</option>
-                                    ))}
-                                </select>
+                                        <option value="">-- Select Process --</option>
+                                        {processCategories.map((c) => (
+                                            <option key={c} value={c}>{c}</option>
+                                        ))}
+                                    </select>
+                                </label>
                             </div>
-                            <label className="space-y-1">
-                                <span className="font-semibold">Remarks</span>
-                                <input value={form.remarks} onChange={(e) => setForm((f) => ({ ...f, remarks: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                            </label>
                         </div>
 
-                        {selectedSize && (
-                            <div className="rounded-lg bg-slate-50 border p-3 text-xs text-slate-700 flex flex-wrap gap-4">
-                                <span><strong>Rod Dia:</strong> {selectedSize.required_rod_diameter || "—"}</span>
-                                <span><strong>Cutting Length:</strong> {selectedSize.cutting_length || "—"}</span>
-                                {stage === "drilling" && <span><strong>Drilling Specs:</strong> {selectedSize.drilling_specs || "—"}</span>}
-                                {stage === "cnc" && <span><strong>CNC Specs:</strong> {selectedSize.cnc_specs || "—"}</span>}
-                                {stage === "punching" && <span><strong>Punching Specs:</strong> {selectedSize.punching_specs || "—"}</span>}
-                            </div>
-                        )}
+                        {/* Dynamic Machine-Wise Production Table */}
+                        <div className="flex-1 min-h-0 overflow-hidden bg-slate-50/60 px-6 py-4 flex flex-col">
+                            {!processCategory ? (
+                                <div className="flex flex-1 min-h-[240px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center">
+                                    <p className="text-sm font-semibold text-slate-700">Select a Process to Load Machines</p>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        All active machines under the selected process will appear here for bulk shift entry.
+                                    </p>
+                                </div>
+                            ) : stageMachines.length === 0 ? (
+                                <div className="flex flex-1 min-h-[240px] flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50/50 p-8 text-center">
+                                    <p className="text-sm font-semibold text-amber-900">No active machines found for "{processCategory}"</p>
+                                    <p className="mt-1 text-xs text-amber-700">
+                                        Add or activate machines under this process in Machine Management.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-1 min-h-0 flex-col rounded-xl border border-slate-300 bg-white shadow-sm overflow-hidden">
+                                    <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b bg-slate-100/80 px-4 py-2.5 text-xs">
+                                        <span className="font-bold text-slate-800 uppercase tracking-wide">
+                                            Machine-Wise Production Entry ({stageMachines.length} Machine{stageMachines.length !== 1 ? "s" : ""})
+                                        </span>
+                                        <span className="text-slate-500">
+                                            {isCuttingProcess
+                                                ? "Cutting process selected — Wastage (KG) column enabled."
+                                                : "Rows with Maintenance, Breakdown, No Production, or Qty 0 are skipped on save."}
+                                        </span>
+                                    </div>
+                                    <div className="flex-1 min-h-0 overflow-auto">
+                                        <table className={`w-full border-collapse text-xs ${isCuttingProcess ? "min-w-[1120px]" : "min-w-[980px]"}`}>
+                                            <thead className="sticky top-0 z-10 bg-slate-200 text-slate-800 border-b border-slate-300">
+                                                <tr className="text-left uppercase tracking-wider text-[11px]">
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[200px]">
+                                                        Machine Name
+                                                    </th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[160px]">
+                                                        Status
+                                                    </th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[210px]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span>Size</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setNewSizeForm({ coupler_size: "", required_rod_diameter: "", cutting_length: "" });
+                                                                    setAddSizeModalOpen(true);
+                                                                }}
+                                                                className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                            >
+                                                                <Plus className="h-3 w-3" /> Add Size
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[150px]">
+                                                        Production Qty
+                                                    </th>
+                                                    <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[210px]">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span>Operator Name</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setOperatorModalOpen(true)}
+                                                                className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                            >
+                                                                <Plus className="h-3 w-3" /> Add Name
+                                                            </button>
+                                                        </div>
+                                                    </th>
+                                                    <th className={`px-3 py-3 font-bold ${isCuttingProcess ? "border-r border-slate-300/70" : ""} w-[170px]`}>
+                                                        Rejected Qty
+                                                    </th>
+                                                    {isCuttingProcess && (
+                                                        <th className="px-3 py-3 font-bold w-[140px]">
+                                                            Wastage (KG)
+                                                        </th>
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-200">
+                                                {stageMachines.map((m, idx) => {
+                                                    const row = getRowState(m.id);
+                                                    const isRowDisabled = row.status !== "Working";
+                                                    const prodVal = Number(row.processed_qty || 0);
+                                                    const rejVal = Number(row.rejected_qty || 0);
+                                                    const accVal = Math.max(0, prodVal - rejVal);
+                                                    const rowPending = currentStageMeta?.prevStage && row.product_size_id
+                                                        ? sizePendingMap.get(String(row.product_size_id)) ?? 0
+                                                        : null;
+                                                    return (
+                                                        <tr
+                                                            key={m.id}
+                                                            className={`${
+                                                                isRowDisabled
+                                                                    ? "bg-slate-50/90 opacity-85"
+                                                                    : idx % 2 === 0
+                                                                        ? "bg-white hover:bg-blue-50/30"
+                                                                        : "bg-slate-50/40 hover:bg-blue-50/30"
+                                                            } transition-colors align-top`}
+                                                        >
+                                                            {/* Machine Name */}
+                                                            <td className="px-3 py-3 border-r border-slate-200/80">
+                                                                <div className="font-bold text-slate-900 text-sm leading-tight">
+                                                                    {m.machine_name}
+                                                                </div>
+                                                                {m.machine_code && (
+                                                                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                                                                        Code: {m.machine_code}
+                                                                    </div>
+                                                                )}
+                                                            </td>
 
-                        <DialogFooter className="border-t pt-4">
-                            <Button type="button" variant="outline" onClick={() => setEntryModalOpen(false)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={createMut.isPending}>
-                                <Plus className="mr-1.5 h-4 w-4" />
-                                {createMut.isPending ? "Saving..." : "Save Production Entry"}
-                            </Button>
+                                                            {/* Status */}
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={row.status}
+                                                                    onChange={(e) => {
+                                                                        const nextStatus = e.target.value;
+                                                                        if (nextStatus !== "Working") {
+                                                                            updateRowState(m.id, {
+                                                                                status: nextStatus,
+                                                                                processed_qty: "0",
+                                                                                rejected_qty: "0",
+                                                                                rejection_reason: "",
+                                                                                wastage_kg: "0",
+                                                                            });
+                                                                        } else {
+                                                                            updateRowState(m.id, {
+                                                                                status: nextStatus,
+                                                                                processed_qty: row.processed_qty === "0" ? "" : row.processed_qty,
+                                                                            });
+                                                                        }
+                                                                    }}
+                                                                    className={`h-9 w-full rounded-md border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-slate-400 ${STATUS_SELECT_CLASS[row.status] || "bg-white"}`}
+                                                                >
+                                                                    {MACHINE_STATUSES.map((st) => (
+                                                                        <option key={st} value={st}>{st}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+
+                                                            {/* Size */}
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={row.product_size_id}
+                                                                    onChange={(e) => updateRowState(m.id, { product_size_id: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                >
+                                                                    <option value="">-- Select Size --</option>
+                                                                    {availableSizes.map((s) => {
+                                                                        const pQty = currentStageMeta?.prevStage ? sizePendingMap.get(String(s.id)) : null;
+                                                                        return (
+                                                                            <option key={s.id} value={s.id}>
+                                                                                {s.coupler_size}{pQty !== null ? ` (Pend: ${pQty})` : ""}
+                                                                            </option>
+                                                                        );
+                                                                    })}
+                                                                </select>
+                                                                {rowPending !== null && (
+                                                                    <div className="mt-1 text-[10px] font-semibold text-amber-700">
+                                                                        Pending: {rowPending.toLocaleString("en-IN")} Nos
+                                                                    </div>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Production Qty */}
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isRowDisabled ? "0" : row.processed_qty}
+                                                                    onChange={(e) => updateRowState(m.id, { processed_qty: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-500 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                />
+                                                                {!isRowDisabled && prodVal > 0 && (
+                                                                    <div className={`mt-1 text-[10px] font-bold tabular-nums ${rejVal > prodVal ? "text-rose-600" : "text-emerald-700"}`}>
+                                                                        {rejVal > prodVal ? "Rejected > Prod!" : `Accepted: ${accVal}`}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Operator Name */}
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={row.operator_name}
+                                                                    onChange={(e) => updateRowState(m.id, { operator_name: e.target.value })}
+                                                                    disabled={isRowDisabled}
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                >
+                                                                    <option value="">-- Select Operator --</option>
+                                                                    {operatorNames.map((n) => (
+                                                                        <option key={n} value={n}>{n}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+
+                                                            {/* Rejected Qty */}
+                                                            <td className={`px-3 py-2.5 ${isCuttingProcess ? "border-r border-slate-200/80" : ""}`}>
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isRowDisabled ? "0" : row.rejected_qty}
+                                                                    onChange={(e) => {
+                                                                        const nextRej = e.target.value;
+                                                                        updateRowState(m.id, {
+                                                                            rejected_qty: nextRej,
+                                                                            ...(Number(nextRej || 0) <= 0 ? { rejection_reason: "" } : {}),
+                                                                        });
+                                                                    }}
+                                                                    disabled={isRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-rose-700 tabular-nums disabled:bg-slate-100 disabled:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                                                                />
+                                                                {!isRowDisabled && rejVal > 0 && (
+                                                                    <select
+                                                                        value={row.rejection_reason}
+                                                                        onChange={(e) => updateRowState(m.id, { rejection_reason: e.target.value })}
+                                                                        className="mt-1.5 h-8 w-full rounded border border-rose-300 bg-rose-50 px-1.5 text-[11px] text-rose-900 focus:outline-none"
+                                                                    >
+                                                                        <option value="">Rejection Reason *</option>
+                                                                        {(settings.rejection_reasons || []).map((r) => (
+                                                                            <option key={r} value={r}>{r}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                )}
+                                                            </td>
+
+                                                            {/* Wastage - ONLY for Cutting Machine */}
+                                                            {isCuttingProcess && (
+                                                                <td className="px-3 py-2.5">
+                                                                    <input
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        value={isRowDisabled ? "0" : row.wastage_kg}
+                                                                        onChange={(e) => updateRowState(m.id, { wastage_kg: e.target.value })}
+                                                                        disabled={isRowDisabled}
+                                                                        placeholder="0"
+                                                                        className="h-9 w-full rounded-md border border-amber-300 bg-amber-50/40 px-2.5 text-sm font-semibold text-amber-900 tabular-nums disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                                                    />
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Bottom Footer: Summary + Actions */}
+                        <DialogFooter className="shrink-0 border-t bg-slate-50 px-6 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                                {processCategory && stageMachines.length > 0 && (
+                                    <>
+                                        <span className="rounded-md border bg-white px-2.5 py-1 font-semibold text-slate-700">
+                                            Entries to Save: <strong className="text-slate-900">{batchSummary.entriesToSave}</strong> / {batchSummary.machineCount}
+                                        </span>
+                                        <span className="rounded-md border bg-white px-2.5 py-1 font-semibold text-slate-700">
+                                            Total Prod: <strong className="tabular-nums text-slate-900">{batchSummary.totalProd.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
+                                            Accepted: <strong className="tabular-nums">{batchSummary.totalAcc.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-800">
+                                            Rejected: <strong className="tabular-nums">{batchSummary.totalRej.toLocaleString("en-IN")}</strong>
+                                        </span>
+                                        {isCuttingProcess && (
+                                            <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
+                                                Wastage: <strong className="tabular-nums">{batchSummary.totalWastage.toLocaleString("en-IN")} KG</strong>
+                                            </span>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                            <div className="flex items-center justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setEntryModalOpen(false)}
+                                    disabled={isSavingBatch}
+                                >
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={isSavingBatch || !processCategory || stageMachines.length === 0}
+                                    className="bg-slate-900 hover:bg-slate-800 text-white min-w-[180px]"
+                                >
+                                    <Plus className="mr-1.5 h-4 w-4" />
+                                    {isSavingBatch ? "Saving Entries..." : "Save Production Entry"}
+                                </Button>
+                            </div>
                         </DialogFooter>
                     </form>
                 </DialogContent>
@@ -1086,6 +1496,94 @@ export default function ProductionEntry() {
                             {editingIssueId ? "Save Changes" : "Issue Material"}
                         </Button>
                     </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Quick Add Size Dialog */}
+            <Dialog open={addSizeModalOpen} onOpenChange={setAddSizeModalOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Add New Coupler Size</DialogTitle>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            const couplerSize = newSizeForm.coupler_size.trim();
+                            if (!couplerSize) {
+                                toast.error("Please enter a size name.");
+                                return;
+                            }
+                            createSizeMut.mutate({
+                                unit: "coupler",
+                                product_name: "Rebar Coupler",
+                                product_category: "Standard Coupler",
+                                coupler_size: couplerSize,
+                                required_rod_diameter: newSizeForm.required_rod_diameter.trim(),
+                                cutting_length: newSizeForm.cutting_length.trim(),
+                                is_active: true,
+                            });
+                        }}
+                        className="space-y-3 text-xs"
+                    >
+                        <label className="block space-y-1">
+                            <span className="font-semibold text-slate-700">Size Name *</span>
+                            <input
+                                type="text"
+                                required
+                                autoFocus
+                                value={newSizeForm.coupler_size}
+                                onChange={(e) => setNewSizeForm((f) => ({ ...f, coupler_size: e.target.value }))}
+                                placeholder="e.g. 25mm, 32mm, M20"
+                                className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                            />
+                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="block space-y-1">
+                                <span className="font-semibold text-slate-700">Rod Diameter (optional)</span>
+                                <input
+                                    type="text"
+                                    value={newSizeForm.required_rod_diameter}
+                                    onChange={(e) => setNewSizeForm((f) => ({ ...f, required_rod_diameter: e.target.value }))}
+                                    placeholder="e.g. 40mm"
+                                    className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm"
+                                />
+                            </label>
+                            <label className="block space-y-1">
+                                <span className="font-semibold text-slate-700">Cutting Length (optional)</span>
+                                <input
+                                    type="text"
+                                    value={newSizeForm.cutting_length}
+                                    onChange={(e) => setNewSizeForm((f) => ({ ...f, cutting_length: e.target.value }))}
+                                    placeholder="e.g. 75mm"
+                                    className="h-9 w-full rounded-md border border-slate-300 px-3 text-sm"
+                                />
+                            </label>
+                        </div>
+                        <DialogFooter className="pt-2 flex items-center justify-between sm:justify-between">
+                            {canManageSizes ? (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAddSizeModalOpen(false);
+                                        setManageSizesOpen(true);
+                                    }}
+                                    className="text-xs font-medium text-indigo-600 hover:underline"
+                                >
+                                    Manage all sizes
+                                </button>
+                            ) : (
+                                <span />
+                            )}
+                            <div className="flex gap-2">
+                                <Button type="button" variant="outline" onClick={() => setAddSizeModalOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={createSizeMut.isPending}>
+                                    {createSizeMut.isPending ? "Adding..." : "Add Size"}
+                                </Button>
+                            </div>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
 

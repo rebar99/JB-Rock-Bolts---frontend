@@ -684,6 +684,9 @@ export const uploadWOSlabSignature = async (levelId, role, file) => {
 };
 export const fetchStoreMaterialReceipts = () => get("/api/store-purchase/materials-received");
 export const fetchDailyWiseReportConfig = () => get("/api/store-purchase/reports/daily-wise-config");
+export const fetchInventoryVerifyStatus = () => get("/api/store-purchase/inventory-verify/status");
+export const updateInventoryVerifyConfig = (payload) => put("/api/store-purchase/inventory-verify/config", payload);
+export const submitInventoryVerification = (payload = {}) => post("/api/store-purchase/inventory-verify/verify", payload);
 export const updateDailyWiseReportConfig = (data) => put("/api/store-purchase/reports/daily-wise-config", data);
 export const uploadDailyWiseSignature = async (designation, file) => {
     const token = getToken();
@@ -1436,4 +1439,38 @@ export const exportDCPReportExcel = async (reportType, params = {}) => {
     a.click();
     URL.revokeObjectURL(a.href);
 };
+
+// ---------------------------------------------------------------------------
+// Gate Pass Management API (Store Purchase / Work Orders Workspace)
+// ---------------------------------------------------------------------------
+export const fetchGatePassSummary = () => get("/api/gate-passes/summary");
+export const fetchGatePasses = (params = {}) => get("/api/gate-passes", params);
+export const fetchGatePassDetail = (id) => get(`/api/gate-passes/${id}`);
+export const createGatePass = (body) => post("/api/gate-passes", body);
+export const updateGatePass = (id, body) => put(`/api/gate-passes/${id}`, body);
+export const receiveGatePassReturn = (id, body) => post(`/api/gate-passes/${id}/returns`, body);
+export const closeGatePassDispatch = (id, body) => post(`/api/gate-passes/${id}/dispatch-close`, body);
+export const approveGatePass = (id, body) => post(`/api/gate-passes/${id}/approve`, body);
+export const fetchMyPendingGatePassApprovals = () => get("/api/gate-passes/my-pending-approvals");
+export const fetchGatePassUsers = () => get("/api/gate-passes/users");
+export const fetchGatePassConfig = () => get("/api/gate-passes/config");
+export const updateGatePassConfig = (body) => put("/api/gate-passes/config", body);
+export const fetchGatePassReport = (reportType, params = {}) => get(`/api/gate-passes/reports/${reportType}`, params);
+export const exportGatePassReportExcel = async (reportType, params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.append(k, String(v));
+    });
+    const url = `${BASE}/api/gate-passes/reports/${reportType}/export-excel${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const token = getToken();
+    const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Failed to export Gate Pass Excel report");
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `gate_pass_${reportType}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
+
 

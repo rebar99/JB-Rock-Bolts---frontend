@@ -40,15 +40,33 @@ export function getItemOnlyName(description, itemMasters = []) {
 
     const masterObjects = candidateList.filter(m => m && typeof m === "object" && m.name);
 
+    const measurementRegex = /^[\d\s.*xX×/\-+,()°]+(\s*(mm|cm|m|inch|in|kg|g|l|ltr|nos|set|pc|pcs|mtr|ft|deg|rpm|bar|kw|hp|ml|lt))?$/i;
+
+    // Strip leading item master group name when the remaining text is a full item name
+    // (e.g. "Packing Materials DCP COVER SHEET 6 MTR" -> "DCP COVER SHEET 6 MTR").
+    // Measurement-only suffixes (e.g. "16mm") keep the group name for clarity.
+    const sortedMasters = [...masterObjects].sort((a, b) => String(b.name).length - String(a.name).length);
+    const rawLower = raw.toLowerCase();
+    for (const master of sortedMasters) {
+        const gName = String(master.name).trim();
+        if (!gName) continue;
+        const gLower = gName.toLowerCase();
+        if (rawLower.startsWith(gLower + " ")) {
+            const rest = raw.slice(gName.length).replace(/^[\s\-/:]+/, "").trim();
+            if (rest && !measurementRegex.test(rest)) {
+                return rest;
+            }
+        }
+    }
+
     // If description looks like a measurement-only string (e.g. "6.3 mm", "16mm", "140*6.3 mm"),
     // find which item master group has this exact size and prepend the group name.
     // This fixes old POs where only the size was saved without the group name.
-    const looksLikeMeasurement = /^[\d\s.*xX×/\-+,()°]+(\s*(mm|cm|m|inch|in|kg|g|l|ltr|nos|set|pc|pcs|mtr|ft|deg|rpm|bar|kw|hp|ml|lt))?$/i.test(raw);
-    if (looksLikeMeasurement) {
+    if (measurementRegex.test(raw)) {
         for (const item of masterObjects) {
             if (Array.isArray(item.sizes) && item.sizes.length > 0) {
                 const sizeMatch = item.sizes.find(s =>
-                    (s.size || "").trim().toLowerCase() === raw.toLowerCase()
+                    (s.size || "").trim().toLowerCase() === rawLower
                 );
                 if (sizeMatch) {
                     return `${item.name} ${raw}`;

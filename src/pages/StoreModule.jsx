@@ -17,6 +17,7 @@ import StoreReports from "@/components/store/StoreReports";
 import StorePOApprovals from "@/components/store/StorePOApprovals";
 import StoreWorkOrders from "@/components/store/StoreWorkOrders";
 import StoreWOApprovals from "@/components/store/StoreWOApprovals";
+import StoreGatePass from "@/components/store/StoreGatePass";
 import StoreTableEnhancer from "@/components/store/StoreTableEnhancer";
 import { Topbar } from "@/components/layout/Topbar";
 import SystemBackup from "./SystemBackup";
@@ -47,6 +48,7 @@ export default function StoreModule({ slug, inventory = [], invLoading = false, 
     const storeTopbar = <Topbar title="Store Purchase Dashboard" subtitle="Purchase & Inventory Management System" searchPlaceholder="Search items, suppliers, purchase orders..." />;
     if (slug === "purchase") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StorePurchaseOrders orders={orders} ordersError={ordersError} admin={admin} /><StoreTableEnhancer /></div></div>;
     if (slug === "work-orders") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StoreWorkOrders admin={admin} /><StoreTableEnhancer /></div></div>;
+    if (slug === "gate-pass") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StoreGatePass admin={admin} /></div></div>;
     if (slug === "wo-approvals") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StoreWOApprovals /></div></div>;
     if (slug === "materials-received") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StoreMaterialsReceived orders={orders} admin={admin} onBack={() => navigate("/store-purchase")} /><StoreTableEnhancer /></div></div>;
     if (slug === "approvals") return <div className="min-h-screen bg-background lg:flex"><StoreSidebar /><div className="min-w-0 flex-1">{storeTopbar}<StorePOApprovals /></div></div>;
