@@ -687,6 +687,31 @@ export const fetchDailyWiseReportConfig = () => get("/api/store-purchase/reports
 export const fetchInventoryVerifyStatus = () => get("/api/store-purchase/inventory-verify/status");
 export const updateInventoryVerifyConfig = (payload) => put("/api/store-purchase/inventory-verify/config", payload);
 export const submitInventoryVerification = (payload = {}) => post("/api/store-purchase/inventory-verify/verify", payload);
+export const fetchItemPurchasePriceAnalysis = (params = {}) => get("/api/store-purchase/reports/item-price-analysis", params);
+export const exportItemPurchasePriceAnalysisExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams(
+        Object.fromEntries(
+            Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== "all")
+        )
+    );
+    const res = await fetch(`${BASE}/api/store-purchase/reports/item-price-analysis/export/excel?${qp.toString()}`, {
+        headers: getHRHeaders(token),
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Excel export failed");
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `item-purchase-price-analysis-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+};
 export const updateDailyWiseReportConfig = (data) => put("/api/store-purchase/reports/daily-wise-config", data);
 export const uploadDailyWiseSignature = async (designation, file) => {
     const token = getToken();
@@ -1276,6 +1301,7 @@ export const fetchProdEntries = (params = {}) => get("/api/production/entries", 
 export const createProdEntry = (body) => post("/api/production/entries", body);
 export const approveProdEntry = (id) => post(`/api/production/entries/${id}/approve`, {});
 export const correctProdEntry = (id, body) => put(`/api/production/entries/${id}/correct`, body);
+export const deleteProdEntry = (id) => del(`/api/production/entries/${id}`);
 
 export const fetchProdQualityInspections = () => get("/api/production/quality-inspections");
 export const createProdQualityInspection = (body) => post("/api/production/quality-inspections", body);

@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { fetchItemMasterList, fetchStoreMaterialReceipts, fetchStoreWorkOrders, resolveFileUrl } from "@/lib/api";
 import GroupWiseStockReport from "./GroupWiseStockReport";
 import GatePassReportPanel from "./GatePassReportPanel";
+import ItemPurchasePriceAnalysis from "./ItemPurchasePriceAnalysis";
 import PurchaseOrderSheet from "./PurchaseOrderSheet";
 import StoreWorkOrderSheet from "./StoreWorkOrderSheet";
 import { POQuantitySummary, ReceivedMaterialsSection } from "./StorePurchaseOrders";
@@ -449,6 +450,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
         { id: "po-status", label: "View PO Status" },
         { id: "wo-status", label: "View WO Status" },
         { id: "gate-pass-status", label: "View Gate Pass Status" },
+        { id: "item-price-analysis", label: "Item Purchase Price Analysis" },
     ];
 
     return (
@@ -460,7 +462,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                         <h1 className="text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">Store Reports</h1>
                         <p className="mt-2 text-sm text-muted-foreground">Stock, valuation, material consumption and purchase analysis.</p>
                     </div>
-                    {tab !== "group-wise-stock" && tab !== "daily-wise-report" && tab !== "gate-pass-status" && (
+                    {tab !== "group-wise-stock" && tab !== "daily-wise-report" && tab !== "gate-pass-status" && tab !== "item-price-analysis" && (
                         <Button onClick={exportCurrent}>
                             <Download className="mr-2 h-4 w-4" />
                             Export Current Report
@@ -487,7 +489,7 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                             ))}
                         </div>
 
-                        {tab !== "group-wise-stock" && tab !== "daily-wise-report" && (
+                        {tab !== "group-wise-stock" && tab !== "daily-wise-report" && tab !== "item-price-analysis" && (
                             <div className="relative w-full lg:w-80">
                                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                                 <input
@@ -1108,6 +1110,12 @@ export default function StoreReports({ inventory = [], orders = [], admin = fals
                         </div>
                     )}
                     {tab === "gate-pass-status" && <GatePassReportPanel />}
+                    {tab === "item-price-analysis" && (
+                        <ItemPurchasePriceAnalysis
+                            orders={orders}
+                            onOpenPo={(po) => setViewPoOrder(po)}
+                        />
+                    )}
                 </section>
             </div>
 

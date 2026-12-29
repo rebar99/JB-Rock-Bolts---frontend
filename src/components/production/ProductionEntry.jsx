@@ -5,6 +5,7 @@ import {
     correctProdEntry,
     createProdEntry,
     createProdSize,
+    deleteProdEntry,
     deleteProdRawMaterialIssue,
     fetchProdEntries,
     fetchProdMachines,
@@ -113,7 +114,20 @@ export default function ProductionEntry() {
     const { user, applicationRole } = useAuth();
     const [stage, setStage] = useState("cutting");
     const [correctModal, setCorrectModal] = useState(null);
-    const [corrForm, setCorrForm] = useState({ processed_qty: "", accepted_qty: "", rejected_qty: "0", wastage_kg: "0", reason: "" });
+    const [corrForm, setCorrForm] = useState({
+        production_date: "",
+        shift_id: "",
+        incharge_name: "",
+        status: "Working",
+        product_size_id: "",
+        processed_qty: "",
+        accepted_qty: "",
+        rejected_qty: "0",
+        rejection_reason: "",
+        operator_name: "",
+        wastage_kg: "0",
+        reason: "",
+    });
     const [issueOpen, setIssueOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [manageSizesOpen, setManageSizesOpen] = useState(false);
@@ -494,6 +508,19 @@ export default function ProductionEntry() {
         onError: (e) => toast.error(e.message),
     });
 
+    const deleteEntryMut = useMutation({
+        mutationFn: deleteProdEntry,
+        onSuccess: (res) => {
+            toast.success(res?.message || "Production entry deleted & stock updated.");
+            qc.invalidateQueries({ queryKey: ["prod-entries"] });
+            qc.invalidateQueries({ queryKey: ["prod-stage-stock"] });
+            qc.invalidateQueries({ queryKey: ["prod-raw-materials"] });
+            qc.invalidateQueries({ queryKey: ["prod-dashboard"] });
+            qc.invalidateQueries({ queryKey: ["prod-coupler-stock"] });
+        },
+        onError: (e) => toast.error(e.message || "Failed to delete entry."),
+    });
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!form.production_date) {
@@ -814,7 +841,7 @@ export default function ProductionEntry() {
                                 <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Incharge" columnKey="incharge_name" accessor={entryAccessors.incharge_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.incharge_name} onResizeStart={startColResize("incharge_name")} rows={searchedEntries} filterValue={colFilters.incharge_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <th style={{ width: colWidths.actions }} className="relative px-2.5 py-2.5 text-center select-none whitespace-nowrap">
-                                    Status / Actions
+                                    Actions
                                     <span onMouseDown={startColResize("actions")} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-primary/40" />
                                 </th>
                             </tr>
@@ -844,35 +871,50 @@ export default function ProductionEntry() {
                                     <td className="px-2.5 py-2.5 text-center truncate" title={e.incharge_name || ""}>{e.incharge_name || "—"}</td>
                                     <td className="px-2.5 py-2.5 text-center">
                                         <div className="flex items-center justify-center gap-1">
-                                            {e.is_locked ? (
-                                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                                                    <Lock className="h-3 w-3" /> Locked
-                                                </span>
-                                            ) : perms.can_approve_entries ? (
-                                                <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => approveMut.mutate(e.id)}>
-                                                    <CheckCircle2 className="mr-1 h-3 w-3" /> Approve
-                                                </Button>
+                                            {perms.can_correct_entries ? (
+                                                <>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-6 px-1.5"
+                                                        title="Edit Entry"
+                                                        onClick={() => {
+                                                            setCorrectModal(e);
+                                                            setCorrForm({
+                                                                production_date: e.production_date ? String(e.production_date).slice(0, 10) : "",
+                                                                shift_id: e.shift_id ? String(e.shift_id) : "",
+                                                                incharge_name: e.incharge_name || "",
+                                                                status: Number(e.processed_qty || 0) > 0 ? "Working" : "No Production",
+                                                                product_size_id: e.product_size_id ? String(e.product_size_id) : "",
+                                                                processed_qty: String(e.processed_qty ?? 0),
+                                                                accepted_qty: String(e.accepted_qty ?? 0),
+                                                                rejected_qty: String(e.rejected_qty ?? 0),
+                                                                rejection_reason: e.rejection_reason || "",
+                                                                operator_name: e.operator_name || "",
+                                                                wastage_kg: String(e.wastage_kg || 0),
+                                                                reason: "",
+                                                            });
+                                                        }}
+                                                    >
+                                                        <Edit3 className="h-3 w-3" />
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
+                                                        variant="ghost"
+                                                        className="h-6 px-1.5 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                                                        title="Delete Entry"
+                                                        disabled={deleteEntryMut.isPending}
+                                                        onClick={() => {
+                                                            if (window.confirm(`Delete this production entry (${STAGE_LABEL[e.stage] || e.stage} · ${e.coupler_size} · ${e.processed_qty} Qty)? Stock will be recalculated.`)) {
+                                                                deleteEntryMut.mutate(e.id);
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Trash2 className="h-3 w-3" />
+                                                    </Button>
+                                                </>
                                             ) : (
-                                                <span className="text-[11px] text-slate-500">Saved</span>
-                                            )}
-                                            {perms.can_correct_entries && (
-                                                <Button
-                                                    size="sm"
-                                                    variant="ghost"
-                                                    className="h-6 px-1.5"
-                                                    onClick={() => {
-                                                        setCorrectModal(e);
-                                                        setCorrForm({
-                                                            processed_qty: String(e.processed_qty),
-                                                            accepted_qty: String(e.accepted_qty),
-                                                            rejected_qty: String(e.rejected_qty),
-                                                            wastage_kg: String(e.wastage_kg || 0),
-                                                            reason: "",
-                                                        });
-                                                    }}
-                                                >
-                                                    <Edit3 className="h-3 w-3" />
-                                                </Button>
+                                                <span className="text-[11px] text-slate-400">—</span>
                                             )}
                                         </div>
                                     </td>
@@ -1297,50 +1339,323 @@ export default function ProductionEntry() {
                 </DialogContent>
             </Dialog>
 
-            {/* Authorized Correction Dialog */}
+            {/* Authorized Correction Dialog — Same Wide Machine-Wise Pattern */}
             <Dialog open={!!correctModal} onOpenChange={(o) => !o && setCorrectModal(null)}>
-                <DialogContent className="max-w-md">
-                    <DialogHeader><DialogTitle>Authorized Entry Correction ({correctModal?.entry_number})</DialogTitle></DialogHeader>
-                    <div className="grid grid-cols-2 gap-3 text-xs">
-                        <label className="space-y-1">
-                            <span className="font-semibold">Processed Qty</span>
-                            <input type="number" value={corrForm.processed_qty} onChange={(e) => setCorrForm((c) => ({ ...c, processed_qty: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                        </label>
-                        <label className="space-y-1">
-                            <span className="font-semibold">Accepted Qty</span>
-                            <input type="number" value={corrForm.accepted_qty} onChange={(e) => setCorrForm((c) => ({ ...c, accepted_qty: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                        </label>
-                        <label className="space-y-1">
-                            <span className="font-semibold">Rejected Qty</span>
-                            <input type="number" value={corrForm.rejected_qty} onChange={(e) => setCorrForm((c) => ({ ...c, rejected_qty: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                        </label>
-                        <label className="space-y-1">
-                            <span className="font-semibold">Wastage (KG)</span>
-                            <input type="number" value={corrForm.wastage_kg} onChange={(e) => setCorrForm((c) => ({ ...c, wastage_kg: e.target.value }))} className="h-9 w-full rounded-md border px-2" />
-                        </label>
-                        <label className="col-span-2 space-y-1">
-                            <span className="font-semibold text-rose-700">Correction Reason (Audit Log) *</span>
-                            <input value={corrForm.reason} onChange={(e) => setCorrForm((c) => ({ ...c, reason: e.target.value }))} placeholder="Mandatory audit reason" className="h-9 w-full rounded-md border px-2" />
-                        </label>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setCorrectModal(null)}>Cancel</Button>
-                        <Button
-                            disabled={correctMut.isPending}
-                            onClick={() => correctMut.mutate({
-                                id: correctModal.id,
-                                body: {
-                                    processed_qty: Number(corrForm.processed_qty),
-                                    accepted_qty: Number(corrForm.accepted_qty),
-                                    rejected_qty: Number(corrForm.rejected_qty || 0),
-                                    wastage_kg: Number(corrForm.wastage_kg || 0),
-                                    reason: corrForm.reason,
-                                },
-                            })}
-                        >
-                            Apply & Recalculate Stock
-                        </Button>
-                    </DialogFooter>
+                <DialogContent className="w-[96vw] max-w-[1520px] max-h-[92vh] flex flex-col overflow-hidden p-0 gap-0">
+                    {(() => {
+                        const isEditCutting = (correctModal?.stage || "").toLowerCase() === "cutting";
+                        const isEditRowDisabled = corrForm.status !== "Working";
+                        const editProdVal = Number(corrForm.processed_qty || 0);
+                        const editRejVal = Number(corrForm.rejected_qty || 0);
+                        const editAccVal = Math.max(0, editProdVal - editRejVal);
+                        return (
+                            <>
+                                <DialogHeader className="shrink-0 border-b bg-slate-50 px-6 py-4 pr-12">
+                                    <div>
+                                        <DialogTitle className="text-lg font-bold text-slate-900">
+                                            Edit Production Entry — {STAGE_LABEL[correctModal?.stage] || correctModal?.stage || ""}
+                                            {correctModal?.entry_number ? ` (${correctModal.entry_number})` : ""}
+                                        </DialogTitle>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Update shift details and machine-wise production below. Stock will be automatically recalculated on save.
+                                        </p>
+                                    </div>
+                                </DialogHeader>
+
+                                <div className="flex flex-1 flex-col min-h-0 overflow-hidden">
+                                    {/* Top Section: Common Details */}
+                                    <div className="shrink-0 border-b bg-white px-6 py-4">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                                            <label className="space-y-1.5">
+                                                <span className="font-semibold text-slate-700 block">
+                                                    1. Production Date <span className="text-rose-500">*</span>
+                                                </span>
+                                                <input
+                                                    type="date"
+                                                    value={corrForm.production_date}
+                                                    onChange={(e) => setCorrForm((c) => ({ ...c, production_date: e.target.value }))}
+                                                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                />
+                                            </label>
+                                            <label className="space-y-1.5">
+                                                <span className="font-semibold text-slate-700 block">
+                                                    2. Shift <span className="text-rose-500">*</span>
+                                                </span>
+                                                <select
+                                                    value={corrForm.shift_id}
+                                                    onChange={(e) => setCorrForm((c) => ({ ...c, shift_id: e.target.value }))}
+                                                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                >
+                                                    <option value="">-- Select Shift --</option>
+                                                    {shifts.filter((s) => s.is_active !== false || String(s.id) === String(corrForm.shift_id)).map((s) => (
+                                                        <option key={s.id} value={s.id}>
+                                                            {s.shift_name} ({s.start_time}-{s.end_time})
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            <label className="space-y-1.5">
+                                                <span className="font-semibold text-slate-700 block">
+                                                    3. Shift Incharge Name
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    value={corrForm.incharge_name}
+                                                    onChange={(e) => setCorrForm((c) => ({ ...c, incharge_name: e.target.value }))}
+                                                    placeholder="Enter shift incharge name"
+                                                    className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                />
+                                            </label>
+                                            <label className="space-y-1.5">
+                                                <span className="font-semibold text-slate-700 block">
+                                                    4. Process
+                                                </span>
+                                                <input
+                                                    type="text"
+                                                    readOnly
+                                                    value={STAGE_LABEL[correctModal?.stage] || correctModal?.stage || ""}
+                                                    className="h-10 w-full rounded-md border border-slate-200 bg-slate-100 px-3 text-sm font-semibold text-slate-700 cursor-not-allowed"
+                                                />
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    {/* Machine-Wise Edit Table */}
+                                    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-slate-50/40 px-6 py-4 gap-3">
+                                        <div className="flex flex-col rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
+                                            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b bg-slate-100/80 px-4 py-2.5 text-xs">
+                                                <span className="font-bold text-slate-800 uppercase tracking-wide">
+                                                    Machine-Wise Production Entry (1 Machine)
+                                                </span>
+                                                <span className="text-slate-500">
+                                                    {isEditCutting
+                                                        ? "Cutting process selected — Wastage (KG) column enabled."
+                                                        : "Update machine production details below."}
+                                                </span>
+                                            </div>
+                                            <div className="overflow-x-auto">
+                                                <table className={`w-full border-collapse text-xs ${isEditCutting ? "min-w-[1120px]" : "min-w-[980px]"}`}>
+                                                    <thead className="bg-slate-200 text-slate-800 border-b border-slate-300">
+                                                        <tr className="text-left uppercase tracking-wider text-[11px]">
+                                                            <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[200px]">Machine Name</th>
+                                                            <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[160px]">Status</th>
+                                                            <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[210px]">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span>Size</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setNewSizeForm({ coupler_size: "", required_rod_diameter: "", cutting_length: "" });
+                                                                            setAddSizeModalOpen(true);
+                                                                        }}
+                                                                        className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                                    >
+                                                                        <Plus className="h-3 w-3" /> Add Size
+                                                                    </button>
+                                                                </div>
+                                                            </th>
+                                                            <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[150px]">Production Qty</th>
+                                                            <th className="px-3 py-3 font-bold border-r border-slate-300/70 w-[210px]">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span>Operator Name</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setOperatorModalOpen(true)}
+                                                                        className="inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-bold normal-case tracking-normal text-indigo-700 hover:bg-indigo-50"
+                                                                    >
+                                                                        <Plus className="h-3 w-3" /> Add Name
+                                                                    </button>
+                                                                </div>
+                                                            </th>
+                                                            <th className={`px-3 py-3 font-bold ${isEditCutting ? "border-r border-slate-300/70" : ""} w-[170px]`}>Rejected Qty</th>
+                                                            {isEditCutting && (
+                                                                <th className="px-3 py-3 font-bold w-[140px]">Wastage (KG)</th>
+                                                            )}
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-200">
+                                                        <tr className={`${isEditRowDisabled ? "bg-slate-50/90 opacity-85" : "bg-white"} align-top`}>
+                                                            <td className="px-3 py-3 border-r border-slate-200/80">
+                                                                <div className="font-bold text-slate-900 text-sm leading-tight">
+                                                                    {correctModal?.machine_name || "—"}
+                                                                </div>
+                                                                {correctModal?.machine_code && (
+                                                                    <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                                                                        Code: {correctModal.machine_code}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={corrForm.status}
+                                                                    onChange={(e) => {
+                                                                        const nextStatus = e.target.value;
+                                                                        if (nextStatus !== "Working") {
+                                                                            setCorrForm((c) => ({
+                                                                                ...c,
+                                                                                status: nextStatus,
+                                                                                processed_qty: "0",
+                                                                                accepted_qty: "0",
+                                                                                rejected_qty: "0",
+                                                                                rejection_reason: "",
+                                                                                wastage_kg: "0",
+                                                                            }));
+                                                                        } else {
+                                                                            setCorrForm((c) => ({ ...c, status: nextStatus }));
+                                                                        }
+                                                                    }}
+                                                                    className={`h-9 w-full rounded-md border px-2 text-xs focus:outline-none focus:ring-1 focus:ring-slate-400 ${STATUS_SELECT_CLASS[corrForm.status] || "bg-white"}`}
+                                                                >
+                                                                    {MACHINE_STATUSES.map((st) => (
+                                                                        <option key={st} value={st}>{st}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={corrForm.product_size_id}
+                                                                    onChange={(e) => setCorrForm((c) => ({ ...c, product_size_id: e.target.value }))}
+                                                                    disabled={isEditRowDisabled}
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                >
+                                                                    <option value="">-- Select Size --</option>
+                                                                    {sizes.map((s) => (
+                                                                        <option key={s.id} value={s.id}>{s.coupler_size}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isEditRowDisabled ? "0" : corrForm.processed_qty}
+                                                                    onChange={(e) => {
+                                                                        const p = e.target.value;
+                                                                        const acc = Math.max(0, Number(p || 0) - Number(corrForm.rejected_qty || 0));
+                                                                        setCorrForm((c) => ({ ...c, processed_qty: p, accepted_qty: String(acc) }));
+                                                                    }}
+                                                                    disabled={isEditRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-500 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                />
+                                                                {!isEditRowDisabled && editProdVal > 0 && (
+                                                                    <div className={`mt-1 text-[10px] font-bold tabular-nums ${editRejVal > editProdVal ? "text-rose-600" : "text-emerald-700"}`}>
+                                                                        {editRejVal > editProdVal ? "Rejected > Prod!" : `Accepted: ${editAccVal}`}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-3 py-2.5 border-r border-slate-200/80">
+                                                                <select
+                                                                    value={corrForm.operator_name}
+                                                                    onChange={(e) => setCorrForm((c) => ({ ...c, operator_name: e.target.value }))}
+                                                                    disabled={isEditRowDisabled}
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs disabled:bg-slate-100 disabled:text-slate-400 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
+                                                                >
+                                                                    <option value="">-- Select Operator --</option>
+                                                                    {operatorNames.map((n) => (
+                                                                        <option key={n} value={n}>{n}</option>
+                                                                    ))}
+                                                                </select>
+                                                            </td>
+                                                            <td className={`px-3 py-2.5 ${isEditCutting ? "border-r border-slate-200/80" : ""}`}>
+                                                                <input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    min="0"
+                                                                    value={isEditRowDisabled ? "0" : corrForm.rejected_qty}
+                                                                    onChange={(e) => {
+                                                                        const r = e.target.value;
+                                                                        const acc = Math.max(0, Number(corrForm.processed_qty || 0) - Number(r || 0));
+                                                                        setCorrForm((c) => ({
+                                                                            ...c,
+                                                                            rejected_qty: r,
+                                                                            accepted_qty: String(acc),
+                                                                            ...(Number(r || 0) <= 0 ? { rejection_reason: "" } : {}),
+                                                                        }));
+                                                                    }}
+                                                                    disabled={isEditRowDisabled}
+                                                                    placeholder="0"
+                                                                    className="h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm font-bold text-rose-700 tabular-nums disabled:bg-slate-100 disabled:text-slate-400 focus:border-rose-400 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                                                                />
+                                                                {!isEditRowDisabled && editRejVal > 0 && (
+                                                                    <select
+                                                                        value={corrForm.rejection_reason}
+                                                                        onChange={(e) => setCorrForm((c) => ({ ...c, rejection_reason: e.target.value }))}
+                                                                        className="mt-1.5 h-8 w-full rounded border border-rose-300 bg-rose-50 px-1.5 text-[11px] text-rose-900 focus:outline-none"
+                                                                    >
+                                                                        <option value="">Rejection Reason *</option>
+                                                                        {(settings.rejection_reasons || []).map((r) => (
+                                                                            <option key={r} value={r}>{r}</option>
+                                                                        ))}
+                                                                    </select>
+                                                                )}
+                                                            </td>
+                                                            {isEditCutting && (
+                                                                <td className="px-3 py-2.5">
+                                                                    <input
+                                                                        type="number"
+                                                                        step="any"
+                                                                        min="0"
+                                                                        value={isEditRowDisabled ? "0" : corrForm.wastage_kg}
+                                                                        onChange={(e) => setCorrForm((c) => ({ ...c, wastage_kg: e.target.value }))}
+                                                                        disabled={isEditRowDisabled}
+                                                                        placeholder="0"
+                                                                        className="h-9 w-full rounded-md border border-amber-300 bg-amber-50/40 px-2.5 text-sm font-semibold text-amber-900 tabular-nums disabled:bg-slate-100 disabled:border-slate-200 disabled:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                                                    />
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+
+                                        <label className="block max-w-xl space-y-1 text-xs">
+                                            <span className="font-semibold text-slate-700">Correction Reason (Audit Log)</span>
+                                            <input
+                                                value={corrForm.reason}
+                                                onChange={(e) => setCorrForm((c) => ({ ...c, reason: e.target.value }))}
+                                                placeholder="Optional reason for edit audit log..."
+                                                className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-xs focus:border-slate-500 focus:outline-none"
+                                            />
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <DialogFooter className="shrink-0 border-t bg-slate-50 px-6 py-3.5 flex items-center justify-end gap-2">
+                                    <Button variant="outline" onClick={() => setCorrectModal(null)}>Cancel</Button>
+                                    <Button
+                                        disabled={correctMut.isPending || editRejVal > editProdVal}
+                                        onClick={() => {
+                                            if (editRejVal > editProdVal) {
+                                                toast.error("Rejected Qty cannot exceed Production Qty.");
+                                                return;
+                                            }
+                                            correctMut.mutate({
+                                                id: correctModal.id,
+                                                body: {
+                                                    production_date: corrForm.production_date || undefined,
+                                                    shift_id: corrForm.shift_id ? Number(corrForm.shift_id) : undefined,
+                                                    product_size_id: corrForm.product_size_id ? Number(corrForm.product_size_id) : undefined,
+                                                    incharge_name: corrForm.incharge_name || undefined,
+                                                    operator_name: corrForm.operator_name || undefined,
+                                                    processed_qty: isEditRowDisabled ? 0 : editProdVal,
+                                                    accepted_qty: isEditRowDisabled ? 0 : editAccVal,
+                                                    rejected_qty: isEditRowDisabled ? 0 : editRejVal,
+                                                    rejection_reason: corrForm.rejection_reason || undefined,
+                                                    wastage_kg: isEditCutting && !isEditRowDisabled ? Number(corrForm.wastage_kg || 0) : 0,
+                                                    reason: corrForm.reason?.trim() || "Edited via Production Entry form",
+                                                },
+                                            });
+                                        }}
+                                    >
+                                        {correctMut.isPending ? "Saving..." : "Apply & Recalculate Stock"}
+                                    </Button>
+                                </DialogFooter>
+                            </>
+                        );
+                    })()}
                 </DialogContent>
             </Dialog>
 
