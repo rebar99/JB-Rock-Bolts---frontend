@@ -828,7 +828,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                     {!isEditable && (
                                                         <span className="ml-1 text-[9px] text-muted-foreground">
                                                             {Number(calc?.monthly_basic ?? 0) > 25000
-                                                                ? "(Fixed ₹3,000 — Basic > ₹25k)"
+                                                                ? "(₹3,000 pro-rated — Basic > ₹25k)"
                                                                 : "(12% of Basic)"}
                                                         </span>
                                                     )}
@@ -1217,7 +1217,7 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                                         calc?.pf_applicable === false
                                                             ? "PF (Not Applicable)"
                                                             : Number(calc?.monthly_basic ?? 0) > 25000
-                                                                ? "PF (Provident Fund) — Fixed"
+                                                                ? "PF (Provident Fund) — Pro-rated"
                                                                 : "PF (Provident Fund)",
                                                         `-₹${fmt(currentPf)}`,
                                                     ],

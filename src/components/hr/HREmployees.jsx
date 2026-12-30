@@ -1138,10 +1138,10 @@ export default function HREmployees() {
                         </span>
                         <div>
                             <p className="text-xs font-bold text-amber-950 dark:text-amber-100">
-                                Employee arrangement change ho chuka hai (Unsaved Changes)
+                                Employee order has been changed (Unsaved Changes)
                             </p>
                             <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                                New sequence permanently database mein save karne ke liye <b>Save Arrangement</b> button par click karein.
+                                Click the <b>Save Arrangement</b> button to permanently save the new sequence to the database.
                             </p>
                         </div>
                     </div>
