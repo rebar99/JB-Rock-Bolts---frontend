@@ -614,6 +614,50 @@ export default function CouplerStockManagement() {
                                 <tr><td colSpan={activeTab === "semi" ? 9 : 8} className="p-8 text-center text-slate-400">No coupler sizes found.</td></tr>
                             )}
                         </tbody>
+                        {displayRows.length > 0 && (
+                            <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-bold text-slate-900">
+                                <tr>
+                                    <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wider text-xs text-slate-700">
+                                        Total ({displayRows.length} Items)
+                                    </td>
+                                    {activeTab === "semi" ? (
+                                        <>
+                                            <td className="px-3 py-3 text-center tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.sf_opening || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-blue-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.cnc_production || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-amber-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.punching_issue || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-rose-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.rejected_returned || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-emerald-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.sf_available || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <td className="px-3 py-3 text-center tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.ff_opening || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-indigo-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.punching_completed || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-amber-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.dispatched || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center text-emerald-700 tabular-nums">
+                                                {displayRows.reduce((s, r) => s + Number(r.ff_available || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                        </>
+                                    )}
+                                    <td className="px-3 py-3" />
+                                </tr>
+                            </tfoot>
+                        )}
                     </table>
                 </StickyScrollArea>
             </div>

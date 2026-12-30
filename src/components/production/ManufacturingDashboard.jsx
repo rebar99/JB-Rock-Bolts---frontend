@@ -241,6 +241,10 @@ export default function ManufacturingDashboard() {
         Number(cc.rejected_qty || 0) +
         Number(mp.rejected_qty || 0) +
         Number(dcp.rejected_qty || 0);
+    const totalDispatched =
+        Number(cStockKpis.total_dispatched || 0) +
+        Number(mp.total_dispatched || 0) +
+        Number(dcp.total_dispatched || 0);
     const totalSemiFinished =
         couplerSemiFinished +
         Number(mp.pending_production || 0) +
@@ -261,6 +265,7 @@ export default function ManufacturingDashboard() {
             semiFinished: couplerSemiFinished,
             finished: couplerFinalFinished,
             rejected: Number(cc.rejected_qty || 0),
+            dispatched: Number(cStockKpis.total_dispatched || 0),
             activeMachines: Number(cc.active_machines || 0),
             breakdownMachines: Number(cc.breakdown_machines || 0),
         },
@@ -274,6 +279,7 @@ export default function ManufacturingDashboard() {
             semiFinished: Number(mp.pending_production || 0),
             finished: Number(mp.ready_for_dispatch || 0),
             rejected: Number(mp.rejected_qty || 0),
+            dispatched: Number(mp.total_dispatched || 0),
             activeMachines: Number(mp.active_machines || 0),
             breakdownMachines: Number(mp.breakdown_machines || 0),
         },
@@ -287,6 +293,7 @@ export default function ManufacturingDashboard() {
             semiFinished: Number(dcp.pending_production || 0),
             finished: Number(dcp.finished_goods || 0),
             rejected: Number(dcp.rejected_qty || 0),
+            dispatched: Number(dcp.total_dispatched || 0),
             activeMachines: Number(dcp.active_machines || 0),
             breakdownMachines: Number(dcp.breakdown_machines || 0),
         },
@@ -760,6 +767,7 @@ export default function ManufacturingDashboard() {
                                 <th className="px-3 py-2.5 text-right">Semi Finished</th>
                                 <th className="px-3 py-2.5 text-right">Finished / Ready</th>
                                 <th className="px-3 py-2.5 text-right">Rejected</th>
+                                <th className="px-3 py-2.5 text-right">Dispatch</th>
                                 <th className="px-3 py-2.5 text-right">Active Machines</th>
                                 <th className="px-4 py-2.5 text-right">Breakdown</th>
                             </tr>
@@ -780,6 +788,7 @@ export default function ManufacturingDashboard() {
                                     <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-blue-700">{fmt(row.semiFinished)}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-emerald-700">{fmt(row.finished)}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums font-medium text-rose-700">{fmt(row.rejected)}</td>
+                                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-amber-700">{fmt(row.dispatched)}</td>
                                     <td className="px-3 py-2.5 text-right tabular-nums">{fmt(row.activeMachines)}</td>
                                     <td className="px-4 py-2.5 text-right tabular-nums text-rose-700">{fmt(row.breakdownMachines)}</td>
                                 </tr>
@@ -795,6 +804,7 @@ export default function ManufacturingDashboard() {
                                 <td className="px-3 py-2.5 text-right tabular-nums text-blue-700">{fmt(totalSemiFinished)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-emerald-700">{fmt(totalFinishedReady)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-rose-700">{fmt(totalRejected)}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-amber-700">{fmt(totalDispatched)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums">{fmt(totalActiveMachines)}</td>
                                 <td className="px-4 py-2.5 text-right tabular-nums text-rose-700">{fmt(totalBreakdownMachines)}</td>
                             </tr>

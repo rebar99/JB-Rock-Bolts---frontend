@@ -892,6 +892,30 @@ export default function StockManagement({ unit = "coupler" }) {
                                         <tr><td colSpan={8} className="p-8 text-center text-slate-400">No semi finished WIP stock found.</td></tr>
                                     )}
                                 </tbody>
+                                {semiDisplayRows.length > 0 && (
+                                    <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-bold text-slate-900">
+                                        <tr>
+                                            <td colSpan={3} className="px-3 py-3 text-right uppercase tracking-wider text-xs text-slate-700">
+                                                Total ({semiDisplayRows.length} Rows)
+                                            </td>
+                                            <td className="px-3 py-3 text-center tabular-nums">
+                                                {semiDisplayRows.reduce((s, r) => s + Number(r.received_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-blue-700">
+                                                {semiDisplayRows.reduce((s, r) => s + Number(r.processed_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-indigo-700">
+                                                {semiDisplayRows.reduce((s, r) => s + Number(r.accepted_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-rose-700">
+                                                {semiDisplayRows.reduce((s, r) => s + Number(r.rejected_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                            <td className="px-3 py-3 text-center tabular-nums text-emerald-700">
+                                                {semiDisplayRows.reduce((s, r) => s + Number(r.pending_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                            </td>
+                                        </tr>
+                                    </tfoot>
+                                )}
                             </table>
                         </StickyScrollArea>
                     </div>
@@ -1018,6 +1042,31 @@ export default function StockManagement({ unit = "coupler" }) {
                                 <tr><td colSpan={unit === "micropile" ? 8 : 9} className="p-8 text-center text-slate-400">{meta.emptyText}</td></tr>
                             )}
                         </tbody>
+                        {displayRows.length > 0 && (
+                            <tfoot className="bg-slate-100 border-t-2 border-slate-300 font-bold text-slate-900">
+                                <tr>
+                                    <td colSpan={unit === "micropile" ? 2 : 3} className="px-3 py-3 text-right uppercase tracking-wider text-xs text-slate-700">
+                                        Total ({displayRows.length} Items)
+                                    </td>
+                                    <td className="px-3 py-3 text-center tabular-nums">
+                                        {displayRows.reduce((s, r) => s + Number(r.opening_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                    </td>
+                                    <td className="px-3 py-3 text-center tabular-nums text-blue-700">
+                                        {displayRows.reduce((s, r) => s + Number(r.newly_packed_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                    </td>
+                                    <td className="px-3 py-3 text-center tabular-nums">
+                                        {displayRows.reduce((s, r) => s + Number(r.total_packed_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                    </td>
+                                    <td className="px-3 py-3 text-center tabular-nums text-amber-700">
+                                        {displayRows.reduce((s, r) => s + Number(r.dispatched_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                    </td>
+                                    <td className="px-3 py-3 text-center tabular-nums text-emerald-700">
+                                        {displayRows.reduce((s, r) => s + Number(r.balance_qty || 0), 0).toLocaleString("en-IN")} Nos
+                                    </td>
+                                    <td className="px-3 py-3" />
+                                </tr>
+                            </tfoot>
+                        )}
                     </table>
                 </StickyScrollArea>
             </div>
