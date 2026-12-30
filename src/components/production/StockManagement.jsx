@@ -26,6 +26,7 @@ import {
     updateProdOpeningFG,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Eye, FilterX, PackageCheck, Pencil, Plus, RefreshCw, Search, Truck } from "lucide-react";
 import { toast } from "sonner";
@@ -841,8 +842,8 @@ export default function StockManagement({ unit = "coupler" }) {
                         ))}
                     </div>
 
-                    <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                        <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="rounded-xl border bg-white shadow-sm">
+                        <div className="rounded-t-xl border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                             <span className="text-base font-bold text-slate-900">Semi Finished Stock (Stage-Wise WIP)</span>
                             {semiActiveFilterCount > 0 && (
                                 <Button
@@ -856,7 +857,7 @@ export default function StockManagement({ unit = "coupler" }) {
                                 </Button>
                             )}
                         </div>
-                        <div className="overflow-x-auto">
+                        <StickyScrollArea>
                             <table className="w-full text-sm border-collapse">
                                 <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
                                     <tr>
@@ -892,7 +893,7 @@ export default function StockManagement({ unit = "coupler" }) {
                                     )}
                                 </tbody>
                             </table>
-                        </div>
+                        </StickyScrollArea>
                     </div>
                 </>
             ) : (
@@ -918,8 +919,8 @@ export default function StockManagement({ unit = "coupler" }) {
                     </div>
 
             {/* Item-Wise Packed, Dispatched & Balance Table */}
-            <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border bg-white shadow-sm">
+                <div className="rounded-t-xl border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                         <PackageCheck className="h-4 w-4 text-emerald-600" />
                         <h3 className="text-base font-bold text-slate-900">Item-Wise Packed, Dispatched &amp; Balance Stock</h3>
@@ -936,7 +937,7 @@ export default function StockManagement({ unit = "coupler" }) {
                         </Button>
                     )}
                 </div>
-                <div className="overflow-x-auto">
+                <StickyScrollArea>
                     <table className="w-full text-sm border-collapse">
                         <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
                             <tr>
@@ -1018,7 +1019,7 @@ export default function StockManagement({ unit = "coupler" }) {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </StickyScrollArea>
             </div>
                 </>
             )}

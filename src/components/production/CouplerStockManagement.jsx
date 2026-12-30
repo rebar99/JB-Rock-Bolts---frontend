@@ -18,6 +18,7 @@ import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { useColumnFilters } from "@/hooks/useColumnFilters";
 import { useSortableRows } from "@/hooks/useSortableRows";
 import { FilterableHeader } from "@/components/FilterableHeader";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowRightLeft, BookOpen, Eye, FileSpreadsheet, FilterX, Pencil, Plus, Printer, RefreshCw, Search, Trash2, Truck } from "lucide-react";
@@ -447,8 +448,8 @@ export default function CouplerStockManagement() {
             </div>
 
             {/* Item-Wise Stock Summary Table */}
-            <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border bg-white shadow-sm">
+                <div className="rounded-t-xl border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-base text-slate-900">
                         {activeTab === "semi" ? "Semi Finished Stock (CNC Manufactured — Available for Punching)" : "Final Finished Stock (Punching Completed — Ready for Dispatch)"}
                     </span>
@@ -464,7 +465,7 @@ export default function CouplerStockManagement() {
                         </Button>
                     )}
                 </div>
-                <div className="overflow-x-auto">
+                <StickyScrollArea>
                     <table className="w-full text-sm border-collapse">
                         <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 text-xs font-bold uppercase tracking-wider">
                             {activeTab === "semi" ? (
@@ -614,7 +615,7 @@ export default function CouplerStockManagement() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </StickyScrollArea>
             </div>
 
             {/* Opening Stock Modal (Semi Finished or Final Finished) */}

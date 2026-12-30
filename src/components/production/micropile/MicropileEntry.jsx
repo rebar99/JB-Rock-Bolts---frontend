@@ -27,6 +27,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { toast } from "sonner";
 import { ArrowRightLeft, History, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FilterableHeader } from "@/components/FilterableHeader";
+import { StickyScrollArea } from "@/components/StickyScrollArea";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { useColumnFilters } from "@/hooks/useColumnFilters";
 import { useSortableRows } from "@/hooks/useSortableRows";
@@ -805,8 +806,8 @@ export default function MicropileEntry() {
             </div>
 
             {/* All-Process Production History Table */}
-            <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-                <div className="border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border bg-white shadow-sm">
+                <div className="rounded-t-xl border-b bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-sm text-slate-900">
                             Production Entries History ({sortedEntries.length})
@@ -833,7 +834,7 @@ export default function MicropileEntry() {
                         </Button>
                     )}
                 </div>
-                <div className="overflow-x-auto">
+                <StickyScrollArea>
                     <table className="w-full table-fixed text-xs" style={{ minWidth: Object.values(colWidths).reduce((a, b) => a + b, 0) }}>
                         <thead className="bg-slate-200/80 text-slate-800 border-b border-slate-300 uppercase tracking-wider text-[11px]">
                             <tr>
@@ -885,7 +886,7 @@ export default function MicropileEntry() {
                             )}
                         </tbody>
                     </table>
-                </div>
+                </StickyScrollArea>
             </div>
 
             {/* Production Entry Form Modal - Wide ERP Machine-Wise Layout */}
