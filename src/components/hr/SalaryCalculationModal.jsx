@@ -1213,8 +1213,20 @@ export default function SalaryCalculationModal({ open, onClose, employee, month,
                                         <table style={{ width: "100%", borderCollapse: "collapse" }}>
                                             <tbody>
                                                 {[
-                                                    [Number(calc?.monthly_basic ?? 0) > 25000 ? "PF (Provident Fund) — Fixed" : "PF (Provident Fund)", `-₹${fmt(currentPf)}`],
-                                                    ["ESI (0.75% of Gross)", `-₹${fmt(currentEsi)}`],
+                                                    [
+                                                        calc?.pf_applicable === false
+                                                            ? "PF (Not Applicable)"
+                                                            : Number(calc?.monthly_basic ?? 0) > 25000
+                                                                ? "PF (Provident Fund) — Fixed"
+                                                                : "PF (Provident Fund)",
+                                                        `-₹${fmt(currentPf)}`,
+                                                    ],
+                                                    [
+                                                        calc?.esi_applicable === false
+                                                            ? "ESI (Not Applicable)"
+                                                            : "ESI (0.75% of Gross)",
+                                                        `-₹${fmt(currentEsi)}`,
+                                                    ],
                                                     ["TDS", `-₹${fmt(currentTds)}`],
                                                     ["Adv. Deduction", `-₹${fmt(currentAdv)}`],
                                                     ...(Number(otherDeductions) > 0 ? [["Other Deductions", `-₹${fmt(currentOther)}`]] : []),

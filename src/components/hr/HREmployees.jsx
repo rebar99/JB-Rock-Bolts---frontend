@@ -1469,17 +1469,15 @@ export default function HREmployees() {
                                                 >
                                                     <Eye className="h-3.5 w-3.5" />
                                                 </Button>
-                                                {!isAllEmployees && (
-                                                    <Button
-                                                        size="icon"
-                                                        variant="ghost"
-                                                        onClick={() => handleOpenEdit(emp)}
-                                                        className="h-7 w-7 text-muted-foreground hover:text-[#183260] hover:bg-blue-50"
-                                                        title="Edit Details"
-                                                    >
-                                                        <Edit className="h-3.5 w-3.5" />
-                                                    </Button>
-                                                )}
+                                                <Button
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    onClick={() => handleOpenEdit(emp)}
+                                                    className="h-7 w-7 text-muted-foreground hover:text-[#183260] hover:bg-blue-50"
+                                                    title="Edit Details"
+                                                >
+                                                    <Edit className="h-3.5 w-3.5" />
+                                                </Button>
                                                 <Button
                                                     size="icon"
                                                     variant="ghost"

@@ -1192,6 +1192,67 @@ export const uploadHRSalaryProof = async (salId, file) => {
     return res.json();
 };
 
+// ── PF & ESI Management Module ───────────────────────────────────────────────
+export const fetchPFESIEmployees = () => get("/api/hr/pf-esi/employees");
+
+export const fetchPFDetails = (params = {}) => get("/api/hr/pf-details", params);
+export const fetchPFDetail = (id) => get(`/api/hr/pf-details/${id}`);
+export const createPFDetail = (body) => post("/api/hr/pf-details", body);
+export const updatePFDetail = (id, body) => put(`/api/hr/pf-details/${id}`, body);
+export const deletePFDetail = (id) => del(`/api/hr/pf-details/${id}`);
+export const exportPFDetailsExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qp.set(k, String(v));
+    });
+    const res = await fetch(`${BASE}/api/hr/pf-details/export?${qp.toString()}`, {
+        headers: getHRHeaders(token),
+    });
+    if (!res.ok) throw new Error("Failed to export PF Details Excel");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "PF_Details_Summary.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+};
+
+export const fetchESIDetails = (params = {}) => get("/api/hr/esi-details", params);
+export const fetchESIDetail = (id) => get(`/api/hr/esi-details/${id}`);
+export const createESIDetail = (body) => post("/api/hr/esi-details", body);
+export const updateESIDetail = (id, body) => put(`/api/hr/esi-details/${id}`, body);
+export const deleteESIDetail = (id) => del(`/api/hr/esi-details/${id}`);
+export const exportESIDetailsExcel = async (params = {}) => {
+    const token = getToken();
+    const qp = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qp.set(k, String(v));
+    });
+    const res = await fetch(`${BASE}/api/hr/esi-details/export?${qp.toString()}`, {
+        headers: getHRHeaders(token),
+    });
+    if (!res.ok) throw new Error("Failed to export ESI Details Excel");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "ESI_Details_Summary.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+};
+
+// ── Employee Birthday Display Management (Super Admin) ───────────────────────
+export const fetchHRTodayBirthdays = () => get("/api/hr/birthdays/today");
+export const fetchHRBirthdaySettings = () => get("/api/hr/birthdays/settings");
+export const updateHRBirthdaySettings = (employee_ids) =>
+    put("/api/hr/birthdays/settings", { employee_ids });
+
 
 // ---------------------------------------------------------------------------
 // Data Verification System – Marketing Reports

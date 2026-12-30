@@ -9,6 +9,7 @@ import HRAttendanceReportPage from "@/components/hr/HRAttendanceReportPage";
 import HRSalary from "@/components/hr/HRSalary";
 import HRGroupManagement from "@/components/hr/HRGroupManagement";
 import HRLocationManagement from "@/components/hr/HRLocationManagement";
+import { HRPFDetailsPage, HRESIDetailsPage } from "@/components/hr/HRPFESISummaryPage";
 import SystemBackup from "@/pages/SystemBackup";
 import { Topbar } from "@/components/layout/Topbar";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
@@ -59,6 +60,12 @@ export default function HR() {
     } else if (path === "locations") {
         title = `${deptLabel} — Location Management`;
         subtitle = "Admin management for employee Locations";
+    } else if (path === "pf-details") {
+        title = "PF Details Summary";
+        subtitle = "Provident Fund registered employees, UAN & applicability";
+    } else if (path === "esi-details") {
+        title = "ESI Details Summary";
+        subtitle = "Employee State Insurance registered employees, IP numbers & applicability";
     } else if (path === "system-backup") {
         title = "HR Department Backup & Restore";
         subtitle = "Export, merge or restore HR data safely";
@@ -89,6 +96,8 @@ export default function HR() {
                             <Route path="salary" element={isAdmin ? <HRSalary key={activeHRDepartment} /> : <Navigate to="/hr" replace />} />
                             <Route path="groups" element={isAdmin ? <HRGroupManagement key={activeHRDepartment} /> : <Navigate to="/hr" replace />} />
                             <Route path="locations" element={isAdmin ? <HRLocationManagement key={activeHRDepartment} /> : <Navigate to="/hr" replace />} />
+                            <Route path="pf-details" element={<HRPFDetailsPage key={`pf-${activeHRDepartment}`} />} />
+                            <Route path="esi-details" element={<HRESIDetailsPage key={`esi-${activeHRDepartment}`} />} />
                             <Route path="system-backup" element={isAdmin ? <SystemBackup workspace="HR" /> : <Navigate to="/hr" replace />} />
                             <Route path="*" element={<Navigate to="" replace />} />
                         </Routes>

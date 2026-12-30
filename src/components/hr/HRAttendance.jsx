@@ -20,12 +20,22 @@ import {
     Clock,
     CalendarDays,
     BarChart3,
+    ShieldCheck,
+    HeartPulse,
+    ChevronDown,
 } from "lucide-react";
 import { useResizableColumns } from "@/hooks/useResizableColumns";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
 import HRLeaveBalanceModal from "@/components/hr/HRLeaveBalanceModal";
 import HRAttendanceReportModal from "@/components/hr/HRAttendanceReportModal";
+import { PFDetailModal, ESIDetailModal } from "@/components/hr/HRPFESIDetailModals";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
     fetchHRAttendance,
     markHRAttendance,
@@ -230,6 +240,8 @@ export default function HRAttendance() {
     // Leave Management states (Leave Balance modal + PL/CCL Leave Details popup)
     const [leaveBalanceModalOpen, setLeaveBalanceModalOpen] = useState(false);
     const [attendanceReportModalOpen, setAttendanceReportModalOpen] = useState(false);
+    const [pfModalOpen, setPfModalOpen] = useState(false);
+    const [esiModalOpen, setEsiModalOpen] = useState(false);
     const [leaveConfirmModal, setLeaveConfirmModal] = useState(null); // { type: "PL" | "CCL", employee, day, dateStr }
     const [leaveDuration, setLeaveDuration] = useState(1.0);
     const [savingLeave, setSavingLeave] = useState(false);
@@ -795,6 +807,36 @@ export default function HRAttendance() {
                     >
                         Mark Weekly Off
                     </Button>
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs border-indigo-300 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 font-semibold"
+                            >
+                                <ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
+                                PF &amp; ESI Details
+                                <ChevronDown className="ml-1.5 h-3.5 w-3.5" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem
+                                onClick={() => setPfModalOpen(true)}
+                                className="cursor-pointer gap-2 text-xs font-medium"
+                            >
+                                <ShieldCheck className="h-4 w-4 text-indigo-600" />
+                                PF Details
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                onClick={() => setEsiModalOpen(true)}
+                                className="cursor-pointer gap-2 text-xs font-medium"
+                            >
+                                <HeartPulse className="h-4 w-4 text-rose-600" />
+                                ESI Details
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
 
                     <Button
                         variant="outline"
@@ -2259,6 +2301,10 @@ export default function HRAttendance() {
                     </DialogContent>
                 </Dialog>
             )}
+
+            {/* PF & ESI Details Form Modals */}
+            <PFDetailModal open={pfModalOpen} onOpenChange={setPfModalOpen} />
+            <ESIDetailModal open={esiModalOpen} onOpenChange={setEsiModalOpen} />
         </div>
     );
 }

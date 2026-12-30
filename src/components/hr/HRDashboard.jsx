@@ -15,8 +15,12 @@ import {
     Lock,
     History,
     Search,
+    ShieldCheck,
+    HeartPulse,
+    Cake,
 } from "lucide-react";
-import { fetchHRDashboard } from "@/lib/api";
+import HRBirthdaySettingsModal from "@/components/hr/HRBirthdaySettingsModal";
+import { fetchHRDashboard, resolveFileUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,22 +37,45 @@ const MONTH_NAMES = [
     "July", "August", "September", "October", "November", "December"
 ];
 
-const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-blue-700", iconBg = "bg-blue-100", onClick }) => (
+const StatCard = ({ icon: Icon, label, value, detail, accent = "bg-blue-50 text-blue-700", iconBg = "bg-blue-100", onClick, compact = false }) => (
     <div
         onClick={onClick}
         className={cn(
-            "rounded-xl border border-border/70 bg-card p-5 shadow-sm transition-all hover:shadow-md",
+            "rounded-xl border border-border/70 bg-card shadow-sm transition-all hover:shadow-md",
+            compact ? "p-3.5" : "p-5",
             onClick && "cursor-pointer hover:border-primary/50"
         )}
     >
-        <div className="flex items-start justify-between gap-3">
-            <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-                <p className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">{value}</p>
-                {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
+        <div className={cn("flex items-start justify-between", compact ? "gap-2" : "gap-3")}>
+            <div className="min-w-0">
+                <p className={cn(
+                    "font-semibold uppercase tracking-wider text-muted-foreground leading-tight",
+                    compact ? "text-[10px]" : "text-xs"
+                )}>
+                    {label}
+                </p>
+                <p className={cn(
+                    "font-bold tracking-tight text-foreground",
+                    compact ? "mt-1.5 text-xl sm:text-2xl" : "mt-2 text-2xl sm:text-3xl"
+                )}>
+                    {value}
+                </p>
+                {detail && (
+                    <p className={cn(
+                        "text-muted-foreground leading-snug",
+                        compact ? "mt-0.5 text-[10px]" : "mt-1 text-xs"
+                    )}>
+                        {detail}
+                    </p>
+                )}
             </div>
-            <div className={`grid h-12 w-12 place-items-center rounded-xl ${iconBg} ${accent}`}>
-                <Icon className="h-6 w-6" />
+            <div className={cn(
+                "grid shrink-0 place-items-center rounded-xl",
+                compact ? "h-9 w-9" : "h-12 w-12",
+                iconBg,
+                accent
+            )}>
+                <Icon className={compact ? "h-4 w-4" : "h-6 w-6"} />
             </div>
         </div>
     </div>
@@ -65,6 +92,8 @@ export default function HRDashboard() {
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [detailType, setDetailType] = useState(null); // null | "present" | "leave"
     const [detailSearch, setDetailSearch] = useState("");
+    const [birthdayModalOpen, setBirthdayModalOpen] = useState(false);
+    const isSuperAdmin = Boolean(user?.is_super_admin);
 
     const daysInSelectedMonth = new Date(selectedYear, selectedMonth, 0).getDate();
     const effectiveDay = selectedDay === 0 ? 0 : Math.min(selectedDay, daysInSelectedMonth);
@@ -120,8 +149,129 @@ export default function HRDashboard() {
                         <CalendarDays className="mr-1.5 h-4 w-4" />
                         Attendance Register
                     </Button>
+                    {isSuperAdmin && (
+                        <Button
+                            onClick={() => setBirthdayModalOpen(true)}
+                            variant="outline"
+                            className="border-pink-300/50 bg-pink-500/20 text-pink-100 hover:bg-pink-500/35 text-xs font-semibold"
+                        >
+                            <Cake className="mr-1.5 h-4 w-4" />
+                            Birthday Display
+                        </Button>
+                    )}
                 </div>
             </div>
+
+            {/* Today's Birthday Highlight Card — ONLY rendered when at least 1 selected employee has a birthday today */}
+            {Array.isArray(stats?.today_birthdays) && stats.today_birthdays.length > 0 && (
+                <section className="relative overflow-hidden rounded-2xl border border-rose-200/80 bg-gradient-to-br from-[#fff9f5] via-[#fff5f7] to-[#fdf4e7] dark:from-rose-950/35 dark:via-slate-900 dark:to-amber-950/25 px-5 py-4 sm:px-6 sm:py-5 shadow-sm">
+                    {/* Subtle classic ambient glow & confetti accents */}
+                    <div className="pointer-events-none absolute -left-10 -top-10 h-32 w-32 rounded-full bg-rose-200/35 blur-2xl" />
+                    <div className="pointer-events-none absolute -right-10 -bottom-10 h-32 w-32 rounded-full bg-amber-200/40 blur-2xl" />
+                    <span className="pointer-events-none select-none absolute top-3 right-5 flex items-center gap-1.5 text-lg opacity-85" aria-hidden="true">
+                        <span>🎈</span>
+                        <span>✨</span>
+                        <span>🎉</span>
+                    </span>
+                    <span className="pointer-events-none select-none hidden sm:block absolute bottom-2 right-12 h-1.5 w-1.5 rounded-full bg-rose-300/70" />
+                    <span className="pointer-events-none select-none hidden sm:block absolute top-10 right-24 h-1.5 w-1.5 rounded-full bg-amber-300/80" />
+                    <span className="pointer-events-none select-none hidden sm:block absolute bottom-4 left-1/3 h-1 w-1 rounded-full bg-pink-300/80" />
+
+                    <div
+                        className={cn(
+                            "relative flex flex-col gap-4",
+                            stats.today_birthdays.length === 1 && "md:flex-row md:items-center md:justify-between md:gap-6 md:pr-24"
+                        )}
+                    >
+                        {/* Left celebration greeting */}
+                        <div className="flex items-center gap-3.5 shrink-0">
+                            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-rose-400 via-pink-500 to-amber-400 p-[1.5px] shadow-sm">
+                                <div className="grid h-full w-full place-items-center rounded-[14px] bg-white/95 dark:bg-slate-900 text-2xl">
+                                    🎂
+                                </div>
+                            </div>
+                            <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-white/80 dark:bg-rose-950/50 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-rose-600 dark:text-rose-300">
+                                        Today&apos;s Celebration
+                                    </span>
+                                </div>
+                                <h2 className="text-lg sm:text-xl font-serif font-bold tracking-tight text-slate-800 dark:text-rose-100">
+                                    Happy Birthday!
+                                </h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                    {stats.today_birthdays.length === 1
+                                        ? "Wishing a wonderful year filled with joy & success."
+                                        : `Celebrating ${stats.today_birthdays.length} wonderful team members today.`}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Employee celebration card(s) */}
+                        <div
+                            className={cn(
+                                "grid gap-3",
+                                stats.today_birthdays.length === 1
+                                    ? "grid-cols-1 md:min-w-[300px] md:max-w-[380px] flex-1"
+                                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+                            )}
+                        >
+                            {stats.today_birthdays.map((b) => (
+                                <div
+                                    key={b.employee_id}
+                                    className="group relative flex items-center gap-3.5 rounded-xl border border-rose-200/70 bg-white/90 dark:bg-slate-900/80 px-4 py-3 shadow-xs backdrop-blur-sm transition-all hover:border-rose-300 hover:shadow-sm"
+                                >
+                                    <div className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-gradient-to-br from-rose-100 via-pink-50 to-amber-100 dark:from-rose-900/50 dark:to-amber-900/40 ring-2 ring-white dark:ring-slate-800 text-sm font-bold text-rose-700 dark:text-rose-200 shadow-xs">
+                                        <span>
+                                            {(b.name || "?")
+                                                .trim()
+                                                .split(/\s+/)
+                                                .slice(0, 2)
+                                                .map((p) => p[0]?.toUpperCase() || "")
+                                                .join("")}
+                                        </span>
+                                        {b.profile_image_url && (
+                                            <img
+                                                src={resolveFileUrl(b.profile_image_url)}
+                                                alt={b.name}
+                                                className="absolute inset-0 h-full w-full object-cover"
+                                                onError={(e) => {
+                                                    e.currentTarget.style.display = "none";
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <p className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                                                {b.name}
+                                            </p>
+                                            {b.employee_code && (
+                                                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700">
+                                                    {b.employee_code}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
+                                            <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-300">
+                                                <span>🎈</span> {b.birthday_label}
+                                            </span>
+                                            {b.designation && (
+                                                <>
+                                                    <span className="text-slate-300 dark:text-slate-600">•</span>
+                                                    <span className="text-slate-500 dark:text-slate-400 truncate">
+                                                        {b.designation}
+                                                    </span>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            )}
 
             {/* ─── Month & Year Selector Bar (To view previous months) ─── */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-card p-4 rounded-xl border border-border shadow-xs">
@@ -199,9 +349,10 @@ export default function HRDashboard() {
                 </div>
             </div>
 
-            {/* Summary KPI Cards */}
-            <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Summary KPI Cards — 6 cards in one row on desktop */}
+            <section className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
                 <StatCard
+                    compact
                     icon={Users}
                     label="Total Employees"
                     value={isLoading ? "—" : (stats?.total_employees ?? 0)}
@@ -210,6 +361,7 @@ export default function HRDashboard() {
                     accent="text-blue-700"
                 />
                 <StatCard
+                    compact
                     icon={UserCheck}
                     label="Active Employees"
                     value={isLoading ? "—" : (stats?.active_employees ?? 0)}
@@ -218,22 +370,44 @@ export default function HRDashboard() {
                     accent="text-emerald-700"
                 />
                 <StatCard
+                    compact
                     icon={CalendarCheck}
-                    label={isTodaySelected ? "Present Today" : isDaySelected ? `Present on ${selectedDateLabel}` : `Present in ${monthName}`}
+                    label={isTodaySelected ? "Present Today" : isDaySelected ? `Present (${selectedDateLabel})` : `Present (${monthName.slice(0, 3)})`}
                     value={isLoading ? "—" : (isDaySelected ? (stats?.present_today ?? 0) : (stats?.employees_present_in_month ?? 0))}
-                    detail={isTodaySelected ? "Staff present today (Click for details)" : isDaySelected ? `Staff present on ${selectedDateLabel} (Click for details)` : `Staff present in ${monthName} (Click for details)`}
+                    detail="Click for details"
                     iconBg="bg-teal-50"
                     accent="text-teal-700"
                     onClick={() => { setDetailSearch(""); setDetailType("present"); }}
                 />
                 <StatCard
+                    compact
                     icon={CalendarX}
-                    label={isTodaySelected ? "Leave / Absent Today" : isDaySelected ? `Leave / Absent on ${selectedDateLabel}` : `Leave / Absent in ${monthName}`}
+                    label={isTodaySelected ? "Leave / Absent Today" : isDaySelected ? `Leave / Absent (${selectedDateLabel})` : `Leave / Absent (${monthName.slice(0, 3)})`}
                     value={isLoading ? "—" : (isDaySelected ? (stats?.on_leave_today ?? 0) : (stats?.employees_on_leave_in_month ?? 0))}
-                    detail={isTodaySelected ? "Staff on leave or absent today (Click for details)" : isDaySelected ? `Staff on leave or absent on ${selectedDateLabel} (Click for details)` : `Staff on leave or absent in ${monthName} (Click for details)`}
+                    detail="Click for details"
                     iconBg="bg-amber-50"
                     accent="text-amber-700"
                     onClick={() => { setDetailSearch(""); setDetailType("leave"); }}
+                />
+                <StatCard
+                    compact
+                    icon={ShieldCheck}
+                    label="PF Details"
+                    value={isLoading ? "—" : (stats?.pf_count ?? 0)}
+                    detail={`${stats?.pf_applicable_count ?? 0} applicable (Click)`}
+                    iconBg="bg-indigo-50"
+                    accent="text-indigo-700"
+                    onClick={() => navigate("/hr/pf-details")}
+                />
+                <StatCard
+                    compact
+                    icon={HeartPulse}
+                    label="ESI Details"
+                    value={isLoading ? "—" : (stats?.esi_count ?? 0)}
+                    detail={`${stats?.esi_applicable_count ?? 0} applicable (Click)`}
+                    iconBg="bg-rose-50"
+                    accent="text-rose-700"
+                    onClick={() => navigate("/hr/esi-details")}
                 />
             </section>
 
@@ -506,6 +680,11 @@ export default function HRDashboard() {
                     })()}
                 </DialogContent>
             </Dialog>
+
+            {/* Super Admin Birthday Display Management Modal */}
+            {isSuperAdmin && (
+                <HRBirthdaySettingsModal open={birthdayModalOpen} onOpenChange={setBirthdayModalOpen} />
+            )}
         </div>
     );
 }
