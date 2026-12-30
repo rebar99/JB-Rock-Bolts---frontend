@@ -6,6 +6,7 @@ import {
     ChevronDown,
     ChevronRight,
     Cog,
+    Database,
     Factory,
     Layers,
     LayoutDashboard,
@@ -13,6 +14,7 @@ import {
     X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 const SUB_MENUS = [
@@ -44,6 +46,8 @@ function getActiveInfo(pathname) {
 }
 
 function SidebarContent({ pathname, navigate, onClose }) {
+    const { user, applicationRole } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || applicationRole("production") === "admin");
     const { product: activeProduct, sub: activeSub } = getActiveInfo(pathname);
     const [openGroups, setOpenGroups] = useState(
         activeProduct !== "overview" ? { [activeProduct]: true } : {}
@@ -157,6 +161,34 @@ function SidebarContent({ pathname, navigate, onClose }) {
                         </div>
                     );
                 })}
+
+                {isAdmin && (
+                    <>
+                        <div className="px-3 pt-5 pb-2 text-[10px] uppercase tracking-widest text-sidebar-foreground/50">
+                            Admin
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => go("/production/system-backup")}
+                            className={cn(
+                                "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-all",
+                                activeProduct === "coupler" && activeSub === "system-backup"
+                                    ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
+                                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white"
+                            )}
+                        >
+                            <Database
+                                className={cn(
+                                    "h-4 w-4 shrink-0",
+                                    activeProduct === "coupler" && activeSub === "system-backup"
+                                        ? "text-amber-300"
+                                        : "text-sidebar-foreground/70"
+                                )}
+                            />
+                            <span>System Backup</span>
+                        </button>
+                    </>
+                )}
             </nav>
         </div>
     );

@@ -15,6 +15,8 @@ import PackingManagement from "@/components/production/PackingManagement";
 import StockManagement from "@/components/production/StockManagement";
 import ProductionReports from "@/components/production/ProductionReports";
 import ProductionSettings from "@/components/production/ProductionSettings";
+import SystemBackup from "@/pages/SystemBackup";
+import { useAuth } from "@/context/AuthContext";
 import MicropileDashboard from "@/components/production/micropile/MicropileDashboard";
 import MicropileMachines from "@/components/production/micropile/MicropileMachines";
 import MicropileEntry from "@/components/production/micropile/MicropileEntry";
@@ -38,6 +40,7 @@ const COUPLER_TITLES = {
     stock: ["Coupler — Stock Management", "Item-Wise Packed, Dispatched, Balance Ready Stock & Stage WIP"],
     reports: ["Coupler — Production Reports", "14 Manufacturing Reports with Filters, Excel & PDF Export"],
     settings: ["Coupler — Production Settings", "Product Sizes, Categories, Permissions & Audit Logs"],
+    "system-backup": ["Production Dept. Backup & Restore", "Export, merge or restore Production data safely"],
 };
 
 const MICROPILE_TITLES = {
@@ -84,6 +87,8 @@ function getHeaderMeta(pathname) {
 export default function Production() {
     const [mobileOpen, setMobileOpen] = useState(false);
     const location = useLocation();
+    const { user, applicationRole } = useAuth();
+    const isAdmin = Boolean(user?.is_super_admin || applicationRole("production") === "admin");
     const [title, subtitle] = getHeaderMeta(location.pathname);
 
     return (
@@ -117,6 +122,10 @@ export default function Production() {
                             <Route path="stock" element={<StockManagement unit="coupler" />} />
                             <Route path="reports" element={<ProductionReports />} />
                             <Route path="settings" element={<ProductionSettings />} />
+                            <Route
+                                path="system-backup"
+                                element={isAdmin ? <SystemBackup workspace="Production" /> : <Navigate to="/production" replace />}
+                            />
 
                             {/* Micropile (separate production workspace) */}
                             <Route path="micropile" element={<MicropileDashboard />} />

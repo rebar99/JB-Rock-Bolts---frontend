@@ -12,6 +12,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
     const ws = (workspace || "Marketing").toLowerCase();
     const isStore = ws === "store";
     const isHR = ws === "hr";
+    const isProduction = ws === "production";
     const [isExporting, setIsExporting] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
     const [fileToImport, setFileToImport] = useState(null);
@@ -20,13 +21,23 @@ export default function SystemBackup({ workspace = "Marketing" }) {
     const [importMode, setImportMode] = useState("merge");
     const fileInputRef = useRef(null);
 
-    const scopeParam = isHR ? "hr" : isStore ? "store" : "marketing";
+    const scopeParam = isProduction ? "production" : isHR ? "hr" : isStore ? "store" : "marketing";
+    const wsShort = isProduction ? "Production" : isHR ? "HR" : isStore ? "Store" : "Marketing";
+    const wsFull = isProduction ? "Production Dept." : isHR ? "HR Department" : isStore ? "Store Purchase" : "Marketing & Sales";
+    const wsShortUpper = wsShort.toUpperCase();
+    const untouchedText = isProduction
+        ? "Store, Marketing, HR & User data will remain untouched."
+        : isHR
+        ? "Store, Marketing & User data will remain untouched."
+        : isStore
+        ? "Marketing & Sales data will remain untouched."
+        : "Store Purchase data will remain untouched.";
 
     const handleExport = async () => {
         const now = new Date();
         const pad = (n) => String(n).padStart(2, "0");
         const dateStr = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-        const defaultFilename = `${isHR ? "hr_backup" : isStore ? "store_backup" : "marketing_backup"}_${dateStr}.json`;
+        const defaultFilename = `${scopeParam}_backup_${dateStr}.json`;
 
         let fileHandle = null;
         if (typeof window.showSaveFilePicker === "function") {
@@ -91,13 +102,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                 document.body.removeChild(a);
             }
             
-            toast.success(
-                isHR
-                    ? "HR backup exported successfully!"
-                    : isStore
-                    ? "Store backup exported successfully!"
-                    : "Marketing backup exported successfully!"
-            );
+            toast.success(`${wsShort} backup exported successfully!`);
         } catch (error) {
             toast.error(error.message || "Export failed");
         } finally {
@@ -140,14 +145,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
             }
             
             if (importMode === "replace") {
-                toast.success(
-                    isHR
-                        ? "HR database replaced successfully!"
-                        : isStore
-                        ? "Store database replaced successfully!"
-                        : "Database replaced successfully!",
-                    { duration: 5000 }
-                );
+                toast.success(`${wsShort} database replaced successfully!`, { duration: 5000 });
             } else if (data.records_inserted !== undefined) {
                 toast.success(`Merge Complete! ${data.records_inserted} new records imported. ${data.records_skipped} existing records skipped.`, {
                     duration: 5000,
@@ -189,11 +187,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
         <div className="flex-1 space-y-4 p-8 pt-6">
             <div className="flex items-center justify-between space-y-2">
                 <h2 className="text-3xl font-bold tracking-tight">
-                    {isHR
-                        ? "HR Department Backup & Restore"
-                        : isStore
-                        ? "Store Purchase Backup & Restore"
-                        : "Marketing & Sales Backup & Restore"}
+                    {wsFull} Backup &amp; Restore
                 </h2>
             </div>
             
@@ -204,14 +198,12 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                     </div>
                     <div>
                         <h3 className="text-xl font-bold">
-                            {isHR
-                                ? "Export HR Database"
-                                : isStore
-                                ? "Export Store Database"
-                                : "Export Marketing Database"}
+                            Export {wsShort} Database
                         </h3>
                         <p className="text-muted-foreground mt-2 max-w-[320px]">
-                            {isHR
+                            {isProduction
+                                ? "Download a complete JSON backup of Production Dept. data (Coupler, Micropile/Umbrellapipes & DCP Anchor). Includes Settings, Product Sizes, Machines, Shifts, Assignments, Plans, Raw Material Batches & Issues, Stage Stock & Ledgers, Production Entries, Quality Inspections, Rejections, Packing, Dispatches, Downtime, Machine Daily Activities, Audit Logs, and Permissions."
+                                : isHR
                                 ? "Download a complete JSON backup of HR Department data. Includes Employee Categories, Groups, Locations, Employee profiles, Attendance records, Tracked Employees, Attendance Closures, Leave Accounts & Transactions, Salary configurations, Salaries, and Salary Audits."
                                 : isStore
                                 ? "Download a complete JSON backup of Store Purchase data. Includes all Purchase Orders, Work Orders, Approvals, Materials Received, Stock Operations, Vendors, Store Items, and Report Verification settings."
@@ -224,13 +216,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                         onClick={handleExport}
                         disabled={isExporting}
                     >
-                        {isExporting
-                            ? "Exporting..."
-                            : isHR
-                            ? "Export HR Backup"
-                            : isStore
-                            ? "Export Store Backup"
-                            : "Export Marketing Backup"}
+                        {isExporting ? "Exporting..." : `Export ${wsShort} Backup`}
                     </Button>
                 </Card>
                 
@@ -240,18 +226,10 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                     </div>
                     <div>
                         <h3 className="text-xl font-bold">
-                            {isHR
-                                ? "Merge HR Database Backup"
-                                : isStore
-                                ? "Merge Store Database Backup"
-                                : "Merge Marketing Database Backup"}
+                            Merge {wsShort} Database Backup
                         </h3>
                         <p className="text-muted-foreground mt-2 max-w-[320px]">
-                            {isHR
-                                ? "Restore HR Department from a previous JSON backup file. Existing HR data will not be deleted."
-                                : isStore
-                                ? "Restore Store Purchase from a previous JSON backup file. Existing Store data will not be deleted."
-                                : "Restore Marketing & Sales from a previous JSON backup file. Existing data will not be deleted."}
+                            Restore {wsFull} from a previous JSON backup file. Existing {wsShort} data will not be deleted.
                             <br/>
                             <strong className="text-primary">This is a safe merge. Existing records will be preserved.</strong>
                         </p>
@@ -271,13 +249,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                             onClick={() => { setImportMode("merge"); fileInputRef.current?.click(); }}
                             disabled={isImporting}
                         >
-                            {isImporting && importMode === "merge"
-                                ? "Merging..."
-                                : isHR
-                                ? "Merge HR Backup"
-                                : isStore
-                                ? "Merge Store Backup"
-                                : "Merge Marketing Backup"}
+                            {isImporting && importMode === "merge" ? "Merging..." : `Merge ${wsShort} Backup`}
                         </Button>
                         <Button 
                             variant="destructive"
@@ -285,13 +257,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                             onClick={() => { setImportMode("replace"); fileInputRef.current?.click(); }}
                             disabled={isImporting}
                         >
-                            {isImporting && importMode === "replace"
-                                ? "Importing..."
-                                : isHR
-                                ? "Replace HR Data"
-                                : isStore
-                                ? "Replace Store Data"
-                                : "Replace Marketing Data"}
+                            {isImporting && importMode === "replace" ? "Importing..." : `Replace ${wsShort} Data`}
                         </Button>
                     </div>
                 </Card>
@@ -304,20 +270,20 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                         <DialogTitle className={`flex items-center ${importMode === "replace" ? "text-destructive" : "text-primary"}`}>
                             {importMode === "replace" ? <AlertTriangle className="mr-2 h-5 w-5" /> : <ShieldCheck className="mr-2 h-5 w-5" />}
                             {importMode === "replace"
-                                ? (isHR ? "DANGER: REPLACE HR DATA" : isStore ? "DANGER: REPLACE STORE DATA" : "DANGER: REPLACE MARKETING DATA")
-                                : (isHR ? "SAFE HR DATA MERGE" : isStore ? "SAFE STORE DATA MERGE" : "SAFE MARKETING DATA MERGE")}
+                                ? `DANGER: REPLACE ${wsShortUpper} DATA`
+                                : `SAFE ${wsShortUpper} DATA MERGE`}
                         </DialogTitle>
                         <DialogDescription className="pt-4 text-base space-y-4">
                             <p>
-                                You are about to {importMode === "replace" ? "replace" : "merge"} {isHR ? "HR Department" : isStore ? "Store Purchase" : "Marketing"} data with the file: <br/>
+                                You are about to {importMode === "replace" ? "replace" : "merge"} {wsFull} data with the file: <br/>
                                 <strong className="text-foreground">{fileToImport?.name}</strong>
                             </p>
                             <p>
                                 {importMode === "replace" 
                                     ? <span className="text-destructive font-bold">
-                                        WARNING: This will permanently DELETE all existing {isHR ? "HR Department" : isStore ? "Store Purchase" : "Marketing"} data and replace it entirely with the backup file. {isHR ? "Store, Marketing & User data will remain untouched." : isStore ? "Marketing & Sales data will remain untouched." : "Store Purchase data will remain untouched."}
+                                        WARNING: This will permanently DELETE all existing {wsFull} data and replace it entirely with the backup file. {untouchedText}
                                       </span>
-                                    : `This backup will be safely merged with your existing ${isHR ? "HR" : isStore ? "Store" : "Marketing"} data. Existing records will not be deleted. Duplicate records will be skipped and new records will be added.`}
+                                    : `This backup will be safely merged with your existing ${wsShort} data. Existing records will not be deleted. Duplicate records will be skipped and new records will be added.`}
                             </p>
                             <div className="flex items-center space-x-2 mt-4 p-4 border rounded bg-muted/50">
                                 <Checkbox 
@@ -330,7 +296,7 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                                     className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                                 >
                                     {importMode === "replace"
-                                        ? `I understand that ALL CURRENT ${isHR ? "HR" : isStore ? "STORE" : "MARKETING"} DATA WILL BE DELETED.`
+                                        ? `I understand that ALL CURRENT ${wsShortUpper} DATA WILL BE DELETED.`
                                         : "I understand that my existing data will be kept safe and not deleted."}
                                 </label>
                             </div>
@@ -346,8 +312,8 @@ export default function SystemBackup({ workspace = "Marketing" }) {
                             {isImporting
                                 ? (importMode === "replace" ? "Importing..." : "Merging...")
                                 : (importMode === "replace"
-                                    ? (isHR ? "Replace HR Data" : isStore ? "Replace Store Data" : "Replace Marketing Data")
-                                    : (isHR ? "Merge HR Backup" : isStore ? "Merge Store Backup" : "Merge Marketing Backup"))}
+                                    ? `Replace ${wsShort} Data`
+                                    : `Merge ${wsShort} Backup`)}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
