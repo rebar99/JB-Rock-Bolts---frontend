@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import ColumnFilterDropdown from "@/components/ui/ColumnFilterDropdown";
 import {
@@ -29,7 +30,6 @@ import { StickyScrollArea } from "@/components/StickyScrollArea";
 import SalaryCalculationModal from "@/components/hr/SalaryCalculationModal";
 import HRLeaveBalanceModal from "@/components/hr/HRLeaveBalanceModal";
 import HRAttendanceReportModal from "@/components/hr/HRAttendanceReportModal";
-import { PFDetailModal, ESIDetailModal } from "@/components/hr/HRPFESIDetailModals";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -202,6 +202,7 @@ function ResizableHeader({
 }
 
 export default function HRAttendance() {
+    const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const isSuperAdmin = Boolean(user?.is_super_admin);
@@ -240,8 +241,6 @@ export default function HRAttendance() {
     // Leave Management states (Leave Balance modal + PL/CCL Leave Details popup)
     const [leaveBalanceModalOpen, setLeaveBalanceModalOpen] = useState(false);
     const [attendanceReportModalOpen, setAttendanceReportModalOpen] = useState(false);
-    const [pfModalOpen, setPfModalOpen] = useState(false);
-    const [esiModalOpen, setEsiModalOpen] = useState(false);
     const [leaveConfirmModal, setLeaveConfirmModal] = useState(null); // { type: "PL" | "CCL", employee, day, dateStr }
     const [leaveDuration, setLeaveDuration] = useState(1.0);
     const [savingLeave, setSavingLeave] = useState(false);
@@ -822,14 +821,14 @@ export default function HRAttendance() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">
                             <DropdownMenuItem
-                                onClick={() => setPfModalOpen(true)}
+                                onClick={() => navigate("/hr/pf-details", { state: { from: "/hr/attendance" } })}
                                 className="cursor-pointer gap-2 text-xs font-medium"
                             >
                                 <ShieldCheck className="h-4 w-4 text-indigo-600" />
                                 PF Details
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                                onClick={() => setEsiModalOpen(true)}
+                                onClick={() => navigate("/hr/esi-details", { state: { from: "/hr/attendance" } })}
                                 className="cursor-pointer gap-2 text-xs font-medium"
                             >
                                 <HeartPulse className="h-4 w-4 text-rose-600" />
@@ -2301,10 +2300,6 @@ export default function HRAttendance() {
                     </DialogContent>
                 </Dialog>
             )}
-
-            {/* PF & ESI Details Form Modals */}
-            <PFDetailModal open={pfModalOpen} onOpenChange={setPfModalOpen} />
-            <ESIDetailModal open={esiModalOpen} onOpenChange={setEsiModalOpen} />
         </div>
     );
 }

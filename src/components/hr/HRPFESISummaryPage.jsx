@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import {
     ShieldCheck,
@@ -54,6 +54,9 @@ function fmtDate(val) {
 function PFESISummaryBase({ mode }) {
     const isPF = mode === "pf";
     const navigate = useNavigate();
+    const location = useLocation();
+    const backTarget = location.state?.from || "/hr";
+    const backTitle = backTarget === "/hr/attendance" ? "Back to Attendance" : "Back to HR Dashboard";
     const qc = useQueryClient();
     const { user, applicationRole } = useAuth();
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
@@ -133,8 +136,8 @@ function PFESISummaryBase({ mode }) {
                     <Button
                         variant="outline"
                         size="icon"
-                        onClick={() => navigate("/hr")}
-                        title="Back to HR Dashboard"
+                        onClick={() => navigate(backTarget)}
+                        title={backTitle}
                         className="h-9 w-9 shrink-0"
                     >
                         <ArrowLeft className="h-4 w-4" />
@@ -249,7 +252,7 @@ function PFESISummaryBase({ mode }) {
                     <table className="w-full text-sm">
                         <thead className="bg-muted/60 border-b text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                             <tr>
-                                <th className="px-4 py-3 text-left w-12">#</th>
+                                <th className="px-4 py-3 text-left w-14">Sno.</th>
                                 {!isPF && <th className="px-4 py-3 text-left">IP Number</th>}
                                 <th className="px-4 py-3 text-left">UAN Number</th>
                                 <th className="px-4 py-3 text-left">Employee Name</th>

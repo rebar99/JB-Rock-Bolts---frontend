@@ -180,6 +180,7 @@ export function PFDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                     </div>
                 ) : (
                     <form
+                        autoComplete="off"
                         onSubmit={(e) => {
                             e.preventDefault();
                             mutation.mutate();
@@ -193,6 +194,9 @@ export function PFDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                                     UAN Number <span className="text-red-500">*</span>
                                 </Label>
                                 <Input
+                                    name="pf_uan_number_field"
+                                    autoComplete="off"
+                                    inputMode="numeric"
                                     value={form.uan_number}
                                     onChange={(e) => setForm({ ...form, uan_number: e.target.value })}
                                     placeholder="Enter 12-digit UAN Number"
@@ -241,7 +245,13 @@ export function PFDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                                 <Label className="text-xs font-semibold">Aadhaar Card Number</Label>
                                 <div className="relative">
                                     <Input
-                                        type={showAadhaar ? "text" : "password"}
+                                        type="text"
+                                        name="aadhaar_card_number_field"
+                                        autoComplete="off"
+                                        inputMode="numeric"
+                                        data-lpignore="true"
+                                        data-1p-ignore="true"
+                                        style={!showAadhaar ? { WebkitTextSecurity: "disc" } : undefined}
                                         value={form.aadhaar_number}
                                         onChange={(e) => {
                                             const raw = e.target.value;
@@ -484,6 +494,7 @@ export function ESIDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                     </div>
                 ) : (
                     <form
+                        autoComplete="off"
                         onSubmit={(e) => {
                             e.preventDefault();
                             mutation.mutate();
@@ -497,6 +508,8 @@ export function ESIDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                                     IP Number <span className="text-red-500">*</span>
                                 </Label>
                                 <Input
+                                    name="esi_ip_number_field"
+                                    autoComplete="off"
                                     value={form.ip_number}
                                     onChange={(e) => setForm({ ...form, ip_number: e.target.value })}
                                     placeholder="Enter ESI IP Number"
@@ -508,6 +521,9 @@ export function ESIDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                             <div className="space-y-1.5">
                                 <Label className="text-xs font-semibold">UAN Number</Label>
                                 <Input
+                                    name="esi_uan_number_field"
+                                    autoComplete="off"
+                                    inputMode="numeric"
                                     value={form.uan_number}
                                     onChange={(e) => setForm({ ...form, uan_number: e.target.value })}
                                     placeholder="Enter UAN Number (Optional)"
@@ -555,7 +571,13 @@ export function ESIDetailModal({ open, onOpenChange, editId = null, onSaved }) {
                                 <Label className="text-xs font-semibold">Aadhaar Card Number</Label>
                                 <div className="relative">
                                     <Input
-                                        type={showAadhaar ? "text" : "password"}
+                                        type="text"
+                                        name="aadhaar_card_number_field"
+                                        autoComplete="off"
+                                        inputMode="numeric"
+                                        data-lpignore="true"
+                                        data-1p-ignore="true"
+                                        style={!showAadhaar ? { WebkitTextSecurity: "disc" } : undefined}
                                         value={form.aadhaar_number}
                                         onChange={(e) => {
                                             const raw = e.target.value;

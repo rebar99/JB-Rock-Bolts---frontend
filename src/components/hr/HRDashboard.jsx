@@ -20,7 +20,7 @@ import {
     Cake,
 } from "lucide-react";
 import HRBirthdaySettingsModal from "@/components/hr/HRBirthdaySettingsModal";
-import { fetchHRDashboard, resolveFileUrl } from "@/lib/api";
+import { fetchHRDashboard, fetchPFDetails, fetchESIDetails, resolveFileUrl } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,8 +92,16 @@ export default function HRDashboard() {
     const [selectedYear, setSelectedYear] = useState(today.getFullYear());
     const [detailType, setDetailType] = useState(null); // null | "present" | "leave"
     const [detailSearch, setDetailSearch] = useState("");
+    const [statDetailModal, setStatDetailModal] = useState(null); // null | "pf" | "esi"
+    const [statDetailSearch, setStatDetailSearch] = useState("");
     const [birthdayModalOpen, setBirthdayModalOpen] = useState(false);
     const isSuperAdmin = Boolean(user?.is_super_admin);
+
+    const { data: statDetailData, isLoading: statDetailLoading } = useQuery({
+        queryKey: ["hr-dashboard-stat-detail", statDetailModal],
+        queryFn: () => (statDetailModal === "pf" ? fetchPFDetails() : fetchESIDetails()),
+        enabled: Boolean(statDetailModal),
+    });
 
     const daysInSelectedMonth = new Date(selectedYear, selectedMonth, 0).getDate();
     const effectiveDay = selectedDay === 0 ? 0 : Math.min(selectedDay, daysInSelectedMonth);
@@ -397,7 +405,7 @@ export default function HRDashboard() {
                     detail={`${stats?.pf_applicable_count ?? 0} applicable (Click)`}
                     iconBg="bg-indigo-50"
                     accent="text-indigo-700"
-                    onClick={() => navigate("/hr/pf-details")}
+                    onClick={() => { setStatDetailSearch(""); setStatDetailModal("pf"); }}
                 />
                 <StatCard
                     compact
@@ -407,7 +415,7 @@ export default function HRDashboard() {
                     detail={`${stats?.esi_applicable_count ?? 0} applicable (Click)`}
                     iconBg="bg-rose-50"
                     accent="text-rose-700"
-                    onClick={() => navigate("/hr/esi-details")}
+                    onClick={() => { setStatDetailSearch(""); setStatDetailModal("esi"); }}
                 />
             </section>
 
@@ -671,6 +679,135 @@ export default function HRDashboard() {
                                                         )}
                                                     </tr>
                                                 ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        );
+                    })()}
+                </DialogContent>
+            </Dialog>
+
+            {/* PF / ESI Quick Details Dialog — shows who has PF or ESI filled right on the Dashboard */}
+            <Dialog open={Boolean(statDetailModal)} onOpenChange={(open) => !open && setStatDetailModal(null)}>
+                <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center justify-between gap-3 pr-6">
+                            <span className="flex items-center gap-2">
+                                {statDetailModal === "pf" ? (
+                                    <>
+                                        <ShieldCheck className="h-5 w-5 text-indigo-600" />
+                                        PF Details — Registered Employees
+                                    </>
+                                ) : (
+                                    <>
+                                        <HeartPulse className="h-5 w-5 text-rose-600" />
+                                        ESI Details — Registered Employees
+                                    </>
+                                )}
+                            </span>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-xs h-8"
+                                onClick={() => {
+                                    const target = statDetailModal === "pf" ? "/hr/pf-details" : "/hr/esi-details";
+                                    setStatDetailModal(null);
+                                    navigate(target, { state: { from: "/hr" } });
+                                }}
+                            >
+                                Open Full Page
+                            </Button>
+                        </DialogTitle>
+                    </DialogHeader>
+
+                    {(() => {
+                        const isPF = statDetailModal === "pf";
+                        const raw = statDetailData?.items || [];
+                        const q = statDetailSearch.trim().toLowerCase();
+                        const rows = q
+                            ? raw.filter((r) =>
+                                  [r.employee_name, r.employee_code, r.uan_number, r.ip_number]
+                                      .filter(Boolean)
+                                      .some((v) => String(v).toLowerCase().includes(q))
+                              )
+                            : raw;
+
+                        return (
+                            <div className="space-y-3 overflow-hidden flex flex-col">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="relative flex-1 min-w-[220px]">
+                                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                        <Input
+                                            value={statDetailSearch}
+                                            onChange={(e) => setStatDetailSearch(e.target.value)}
+                                            placeholder={isPF ? "Search by Name, Emp Code or UAN..." : "Search by Name, Emp Code, IP or UAN..."}
+                                            className="pl-9 h-9 text-xs"
+                                        />
+                                    </div>
+                                    <span className="text-xs font-semibold text-muted-foreground">
+                                        Showing <b className="text-foreground">{rows.length}</b> of <b className="text-foreground">{raw.length}</b> filled
+                                    </span>
+                                </div>
+
+                                <div className="overflow-auto rounded-lg border border-border max-h-[55vh]">
+                                    <table className="w-full text-xs">
+                                        <thead className="bg-muted/60 sticky top-0 text-[11px] uppercase text-muted-foreground">
+                                            <tr>
+                                                <th className="p-2.5 text-left w-14">Sno.</th>
+                                                {!isPF && <th className="p-2.5 text-left">IP Number</th>}
+                                                <th className="p-2.5 text-left">UAN Number</th>
+                                                <th className="p-2.5 text-left">Employee Name</th>
+                                                <th className="p-2.5 text-left">Emp Code</th>
+                                                <th className="p-2.5 text-left">DOB</th>
+                                                <th className="p-2.5 text-left">Aadhaar (Masked)</th>
+                                                <th className="p-2.5 text-center">{isPF ? "PF Applicable" : "ESI Applicable"}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-border/60">
+                                            {statDetailLoading ? (
+                                                <tr>
+                                                    <td colSpan={isPF ? 7 : 8} className="p-8 text-center text-muted-foreground">
+                                                        Loading {isPF ? "PF" : "ESI"} details...
+                                                    </td>
+                                                </tr>
+                                            ) : rows.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={isPF ? 7 : 8} className="p-8 text-center text-muted-foreground">
+                                                        No {isPF ? "PF" : "ESI"} records filled yet.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                rows.map((r, i) => {
+                                                    const applicable = isPF ? r.pf_applicable : r.esi_applicable;
+                                                    return (
+                                                        <tr key={r.id} className="hover:bg-muted/30">
+                                                            <td className="p-2.5 text-muted-foreground">{i + 1}</td>
+                                                            {!isPF && <td className="p-2.5 font-mono font-semibold">{r.ip_number || "—"}</td>}
+                                                            <td className="p-2.5 font-mono">{r.uan_number || "—"}</td>
+                                                            <td className="p-2.5 font-semibold text-foreground">{r.employee_name || "—"}</td>
+                                                            <td className="p-2.5 text-muted-foreground">{r.employee_code || "—"}</td>
+                                                            <td className="p-2.5 text-muted-foreground">
+                                                                {r.date_of_birth
+                                                                    ? new Date(r.date_of_birth).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                                                                    : "—"}
+                                                            </td>
+                                                            <td className="p-2.5 font-mono text-muted-foreground">{r.aadhaar_masked || "—"}</td>
+                                                            <td className="p-2.5 text-center">
+                                                                <span
+                                                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                                        applicable
+                                                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                                                            : "bg-slate-100 text-slate-600 border-slate-200"
+                                                                    }`}
+                                                                >
+                                                                    {applicable ? "Yes" : "No"}
+                                                                </span>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
                                             )}
                                         </tbody>
                                     </table>
