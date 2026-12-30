@@ -68,10 +68,11 @@ const ENTRY_COL_WIDTHS = {
     production_date: 115,
     shift_name: 115,
     stage: 165,
-    machine_name: 130,
+    machine_name: 160,
     coupler_size: 90,
     processed_qty: 145,
     rejected_qty: 120,
+    accepted_qty: 120,
     wastage_kg: 125,
     operator_name: 145,
     incharge_name: 145,
@@ -229,17 +230,18 @@ export default function ProductionEntry() {
         production_date: (e) => e.production_date,
         shift_name: (e) => e.shift_name,
         stage: (e) => STAGE_LABEL[e.stage] || e.stage,
-        machine_name: (e) => e.machine_name,
+        machine_name: (e) => (e.machine_code ? `${e.machine_name} (${e.machine_code})` : e.machine_name),
         coupler_size: (e) => e.coupler_size,
         processed_qty: (e) => e.processed_qty ?? 0,
         rejected_qty: (e) => e.rejected_qty ?? 0,
+        accepted_qty: (e) => e.accepted_qty ?? 0,
         wastage_kg: (e) => (e.stage === "cutting" ? (e.wastage_kg ?? 0) : "—"),
         operator_name: (e) => e.operator_name || "—",
         incharge_name: (e) => e.incharge_name || "—",
     }), []);
 
     const { filters: colFilters, setFilter: setColFilter, clearAllFilters: clearColFilters } = useColumnFilters();
-    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:prod-entries-v4", ENTRY_COL_WIDTHS);
+    const { widths: colWidths, startResize: startColResize } = useResizableColumns("colw:prod-entries-v5", ENTRY_COL_WIDTHS);
 
     const searchedEntries = useMemo(() => {
         const s = searchText.trim().toLowerCase();
@@ -247,6 +249,7 @@ export default function ProductionEntry() {
         return entries.filter((e) =>
             (e.entry_number || "").toLowerCase().includes(s) ||
             (e.machine_name || "").toLowerCase().includes(s) ||
+            (e.machine_code || "").toLowerCase().includes(s) ||
             (e.coupler_size || "").toLowerCase().includes(s) ||
             (e.operator_name || "").toLowerCase().includes(s) ||
             (e.incharge_name || "").toLowerCase().includes(s) ||
@@ -812,6 +815,9 @@ export default function ProductionEntry() {
                                 <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-0.5 font-semibold text-rose-800">
                                     Rejected Qty: <strong className="tabular-nums">{historySummary.totalRej.toLocaleString("en-IN")}</strong>
                                 </span>
+                                <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                                    Accepted Qty: <strong className="tabular-nums">{historySummary.totalAcc.toLocaleString("en-IN")}</strong>
+                                </span>
                                 {historySummary.totalWastage > 0 && (
                                     <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-800">
                                         Wastage: <strong className="tabular-nums">{historySummary.totalWastage.toLocaleString("en-IN")} KG</strong>
@@ -837,6 +843,7 @@ export default function ProductionEntry() {
                                 <FilterableHeader label="Size" columnKey="coupler_size" accessor={entryAccessors.coupler_size} sortConfig={sortConfig} setSort={setSort} width={colWidths.coupler_size} onResizeStart={startColResize("coupler_size")} rows={searchedEntries} filterValue={colFilters.coupler_size} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Production Qty" columnKey="processed_qty" type="number" accessor={entryAccessors.processed_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.processed_qty} onResizeStart={startColResize("processed_qty")} rows={searchedEntries} filterValue={colFilters.processed_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Rejected Qty" columnKey="rejected_qty" type="number" accessor={entryAccessors.rejected_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.rejected_qty} onResizeStart={startColResize("rejected_qty")} rows={searchedEntries} filterValue={colFilters.rejected_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
+                                <FilterableHeader label="Accepted Qty" columnKey="accepted_qty" type="number" accessor={entryAccessors.accepted_qty} sortConfig={sortConfig} setSort={setSort} width={colWidths.accepted_qty} onResizeStart={startColResize("accepted_qty")} rows={searchedEntries} filterValue={colFilters.accepted_qty} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Wastage (KG)" columnKey="wastage_kg" type="number" accessor={entryAccessors.wastage_kg} sortConfig={sortConfig} setSort={setSort} width={colWidths.wastage_kg} onResizeStart={startColResize("wastage_kg")} rows={searchedEntries} filterValue={colFilters.wastage_kg} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Operator" columnKey="operator_name" accessor={entryAccessors.operator_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.operator_name} onResizeStart={startColResize("operator_name")} rows={searchedEntries} filterValue={colFilters.operator_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
                                 <FilterableHeader label="Incharge" columnKey="incharge_name" accessor={entryAccessors.incharge_name} sortConfig={sortConfig} setSort={setSort} width={colWidths.incharge_name} onResizeStart={startColResize("incharge_name")} rows={searchedEntries} filterValue={colFilters.incharge_name} onApplyFilter={setColFilter} className="px-2.5 py-2.5 whitespace-nowrap" />
@@ -848,16 +855,22 @@ export default function ProductionEntry() {
                         </thead>
                         <tbody className="divide-y">
                             {loadingEntries ? (
-                                <tr><td colSpan={11} className="p-8 text-center text-slate-400">Loading production entries...</td></tr>
+                                <tr><td colSpan={12} className="p-8 text-center text-slate-400">Loading production entries...</td></tr>
                             ) : sortedEntries.length ? sortedEntries.map((e) => (
                                 <tr key={e.id} className="hover:bg-slate-50">
                                     <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-medium text-slate-800">{e.production_date}</td>
                                     <td className="px-2.5 py-2.5 text-center whitespace-nowrap">{e.shift_name}</td>
                                     <td className="px-2.5 py-2.5 text-center whitespace-nowrap">{STAGE_LABEL[e.stage] || e.stage}</td>
-                                    <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-medium">{e.machine_name}</td>
+                                    <td className="px-2.5 py-2.5 text-center">
+                                        <div className="font-medium text-slate-900 whitespace-nowrap">{e.machine_name}</div>
+                                        {e.machine_code && (
+                                            <div className="text-[10px] font-semibold text-slate-500 whitespace-nowrap">{e.machine_code}</div>
+                                        )}
+                                    </td>
                                     <td className="px-2.5 py-2.5 text-center whitespace-nowrap font-semibold">{e.coupler_size}</td>
                                     <td className="px-2.5 py-2.5 text-center font-semibold tabular-nums whitespace-nowrap">{e.processed_qty}</td>
                                     <td className="px-2.5 py-2.5 text-center text-rose-700 font-bold tabular-nums whitespace-nowrap">{e.rejected_qty}</td>
+                                    <td className="px-2.5 py-2.5 text-center text-emerald-700 font-bold tabular-nums whitespace-nowrap">{e.accepted_qty ?? 0}</td>
                                     <td className="px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap">
                                         {e.stage === "cutting" ? (
                                             <span className={Number(e.wastage_kg || 0) > 0 ? "font-bold text-amber-800" : "text-slate-500"}>
@@ -920,7 +933,7 @@ export default function ProductionEntry() {
                                     </td>
                                 </tr>
                             )) : (
-                                <tr><td colSpan={11} className="p-8 text-center text-slate-400">No production entries found.</td></tr>
+                                <tr><td colSpan={12} className="p-8 text-center text-slate-400">No production entries found.</td></tr>
                             )}
                         </tbody>
                     </table>
