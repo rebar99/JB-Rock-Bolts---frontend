@@ -29,7 +29,7 @@ import {
     fetchHREncashmentHistory,
 } from "@/lib/api";
 
-const YEAR_OPTIONS = [2026, 2027, 2028, 2029, 2030];
+const YEAR_OPTIONS = Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i);
 
 const MONTH_OPTIONS = [
     { value: 1, label: "January" },

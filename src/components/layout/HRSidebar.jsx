@@ -24,6 +24,7 @@ import {
     createHRCategory,
     deleteHRCategory,
     fetchHRCategories,
+    fetchHRAttendanceChangeRequests,
     updateHRCategory,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,13 @@ function SidebarContent({ slug, navigate, isAdmin, categories, onOpenManageCateg
     const { user, activeHRDepartment, hrCategoryAccess, selectHRDepartment } = useAuth();
     const isSuperAdmin = Boolean(user?.is_super_admin);
     const hasAllAccess = isSuperAdmin || (Array.isArray(hrCategoryAccess) && hrCategoryAccess.includes("all"));
+
+    const { data: pendingAttResp } = useQuery({
+        queryKey: ["hr-att-change-requests", "pending"],
+        queryFn: () => fetchHRAttendanceChangeRequests("pending"),
+        refetchInterval: 15_000,
+    });
+    const pendingAttCount = pendingAttResp?.can_approve ? Number(pendingAttResp?.pending_count || 0) : 0;
 
     const [openMenus, setOpenMenus] = useState(() => ({
         employees: slug === "employees" || !slug || slug === "dashboard",
@@ -156,6 +164,11 @@ function SidebarContent({ slug, navigate, isAdmin, categories, onOpenManageCateg
                                 <span className="flex items-center gap-3 min-w-0">
                                     <Icon className={cn("h-4 w-4 shrink-0", isSectionActive ? "text-cyan-300" : "text-sidebar-foreground/70")} />
                                     <span className="leading-snug">{label}</span>
+                                    {key === "attendance" && pendingAttCount > 0 && (
+                                        <span className="inline-flex items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+                                            {pendingAttCount}
+                                        </span>
+                                    )}
                                 </span>
                                 {isExpanded ? (
                                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-sidebar-foreground/60" />

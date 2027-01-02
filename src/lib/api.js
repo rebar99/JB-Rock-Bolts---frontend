@@ -1020,6 +1020,15 @@ export const fetchHRAttendanceCloseStatus = (month, year) => get("/api/hr/attend
 export const closeHRAttendance = (body) => post("/api/hr/attendance/close", body);
 export const reopenHRAttendance = (body) => post("/api/hr/attendance/reopen", body);
 
+// Locked Attendance Change Approval Workflow
+export const fetchHRAttendanceChangeApprover = () => get("/api/hr/attendance/change-approver");
+export const fetchHRAttendanceChangeApproverCandidates = () => get("/api/hr/attendance/change-approver/candidates");
+export const setHRAttendanceChangeApprover = (user_id) => put("/api/hr/attendance/change-approver", { user_id });
+export const fetchHRAttendanceChangeRequests = (status) => get("/api/hr/attendance/change-requests", status ? { status } : undefined);
+export const createHRAttendanceChangeRequest = (body) => post("/api/hr/attendance/change-requests", body);
+export const approveHRAttendanceChangeRequest = (id, remarks = "") => post(`/api/hr/attendance/change-requests/${id}/approve`, { remarks });
+export const rejectHRAttendanceChangeRequest = (id, remarks = "") => post(`/api/hr/attendance/change-requests/${id}/reject`, { remarks });
+
 export const fetchHRPerformanceSelection = () => get("/api/hr/attendance/performance/selection");
 export const updateHRPerformanceSelection = (employee_ids) =>
     put("/api/hr/attendance/performance/selection", { employee_ids });

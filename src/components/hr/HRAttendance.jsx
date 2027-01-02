@@ -45,6 +45,13 @@ import {
     fetchHRAttendanceCloseStatus,
     closeHRAttendance,
     reopenHRAttendance,
+    fetchHRAttendanceChangeApprover,
+    fetchHRAttendanceChangeApproverCandidates,
+    setHRAttendanceChangeApprover,
+    fetchHRAttendanceChangeRequests,
+    createHRAttendanceChangeRequest,
+    approveHRAttendanceChangeRequest,
+    rejectHRAttendanceChangeRequest,
     fetchHRDesignations,
     fetchHRLocations,
     fetchHRGroups,
@@ -223,6 +230,129 @@ export default function HRAttendance() {
 
     const [reopenModalOpen, setReopenModalOpen] = useState(false);
     const [reopenNotes, setReopenNotes] = useState("");
+
+    // Locked Attendance Change Approval state
+    const [changeReqModal, setChangeReqModal] = useState(null);
+    const [submittingChangeReq, setSubmittingChangeReq] = useState(false);
+    const [approvalsModalOpen, setApprovalsModalOpen] = useState(false);
+    const [approvalsFilter, setApprovalsFilter] = useState("pending");
+    const [selectedApproverId, setSelectedApproverId] = useState("");
+    const [savingApprover, setSavingApprover] = useState(false);
+    const [actionReqId, setActionReqId] = useState(null);
+
+    const { data: approverInfo } = useQuery({
+        queryKey: ["hr-att-change-approver"],
+        queryFn: fetchHRAttendanceChangeApprover,
+    });
+
+    const { data: approverCandidates = [] } = useQuery({
+        queryKey: ["hr-att-change-approver-candidates"],
+        queryFn: fetchHRAttendanceChangeApproverCandidates,
+        enabled: isSuperAdmin && approvalsModalOpen,
+    });
+
+    const { data: changeRequestsResp, isLoading: changeRequestsLoading } = useQuery({
+        queryKey: ["hr-att-change-requests", approvalsFilter],
+        queryFn: () => fetchHRAttendanceChangeRequests(approvalsFilter === "all" ? undefined : approvalsFilter),
+        refetchInterval: 30000,
+    });
+
+    const pendingChangeReqCount = Number(changeRequestsResp?.pending_count || 0);
+    const canApproveChanges = Boolean(changeRequestsResp?.can_approve || approverInfo?.can_approve || isSuperAdmin);
+    const changeRequestsList = Array.isArray(changeRequestsResp?.requests) ? changeRequestsResp.requests : [];
+
+    const openLockedChangeModal = (emp, dayNum) => {
+        const curStatus = emp.attendance?.[dayNum] || "Unmarked";
+        setChangeReqModal({
+            employee: emp,
+            day: dayNum,
+            currentStatus: curStatus,
+            newStatus: "",
+            leaveDuration: 1.0,
+            reason: "",
+        });
+    };
+
+    const handleSubmitChangeRequest = async () => {
+        if (!changeReqModal) return;
+        if (!changeReqModal.newStatus) {
+            toast.error("Please select the new attendance status.");
+            return;
+        }
+        const reason = (changeReqModal.reason || "").trim();
+        if (!reason) {
+            toast.error("Please enter a reason for changing this locked attendance.");
+            return;
+        }
+        if (!approverInfo?.approver_user_id) {
+            toast.error("No approver configured yet. Ask Super Admin to choose an approver ID.");
+            return;
+        }
+        const attDate = `${selectedYear}-${String(selectedMonth).padStart(2, "0")}-${String(changeReqModal.day).padStart(2, "0")}`;
+        setSubmittingChangeReq(true);
+        try {
+            await createHRAttendanceChangeRequest({
+                employee_id: changeReqModal.employee.employee_id,
+                attendance_date: attDate,
+                new_status: changeReqModal.newStatus,
+                new_leave_duration: ["PL", "L", "CCL"].includes(changeReqModal.newStatus) ? Number(changeReqModal.leaveDuration || 1.0) : null,
+                reason,
+            });
+            toast.success(`Change request sent to ${approverInfo.approver_name} for approval.`);
+            setChangeReqModal(null);
+            queryClient.invalidateQueries({ queryKey: ["hr-att-change-requests"] });
+        } catch (err) {
+            toast.error(err?.message || "Failed to submit change request.");
+        } finally {
+            setSubmittingChangeReq(false);
+        }
+    };
+
+    const handleSaveApprover = async () => {
+        if (!selectedApproverId) {
+            toast.error("Please select an approver user.");
+            return;
+        }
+        setSavingApprover(true);
+        try {
+            const res = await setHRAttendanceChangeApprover(Number(selectedApproverId));
+            toast.success(`Approver updated to ${res.approver_name}.`);
+            queryClient.invalidateQueries({ queryKey: ["hr-att-change-approver"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-att-change-requests"] });
+        } catch (err) {
+            toast.error(err?.message || "Failed to save approver.");
+        } finally {
+            setSavingApprover(false);
+        }
+    };
+
+    const handleApproveRequest = async (id) => {
+        setActionReqId(id);
+        try {
+            await approveHRAttendanceChangeRequest(id);
+            toast.success("Approved! Attendance has been automatically updated.");
+            queryClient.invalidateQueries({ queryKey: ["hr-att-change-requests"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-attendance"] });
+            queryClient.invalidateQueries({ queryKey: ["hr-dashboard"] });
+        } catch (err) {
+            toast.error(err?.message || "Failed to approve request.");
+        } finally {
+            setActionReqId(null);
+        }
+    };
+
+    const handleRejectRequest = async (id) => {
+        setActionReqId(id);
+        try {
+            await rejectHRAttendanceChangeRequest(id);
+            toast.success("Request rejected.");
+            queryClient.invalidateQueries({ queryKey: ["hr-att-change-requests"] });
+        } catch (err) {
+            toast.error(err?.message || "Failed to reject request.");
+        } finally {
+            setActionReqId(null);
+        }
+    };
 
     // Salary Calculation Modal state
     const [salaryModalOpen, setSalaryModalOpen] = useState(false);
@@ -423,7 +553,7 @@ export default function HRAttendance() {
             return;
         }
         if (employee.locked?.[day]) {
-            toast.error("Attendance for this date is automatically locked after 96 hours.");
+            toast.error("Attendance for this date is automatically locked after 48 hours.");
             return;
         }
         const current = employee.attendance?.[day] || "";
@@ -618,7 +748,6 @@ export default function HRAttendance() {
             const woDayIndex = getWeekdayIndex(emp.weekly_off_day);
             for (let d = 1; d <= daysInMonth; d++) {
                 if (emp.locked?.[d]) continue;
-                if (isFutureDate(selectedYear, selectedMonth, d)) continue;
                 if (isBeforeJoiningDate(emp.date_of_joining, selectedYear, selectedMonth, d)) continue;
                 const dt = new Date(selectedYear, selectedMonth - 1, d);
                 if (dt.getDay() === woDayIndex) {
@@ -633,11 +762,11 @@ export default function HRAttendance() {
         });
 
         if (!records.length) {
-            toast.info("No active employee has a Weekly Off day up to today in this month.");
+            toast.info("No active employee has an unlocked Weekly Off day in this month.");
             return;
         }
 
-        if (!window.confirm(`Auto-mark past/today Weekly Off days as WO for all active employees (${records.length} entries) based on each employee's Weekly Off Day?`)) return;
+        if (!window.confirm(`Auto-mark all Weekly Off days of this month as WO for all active employees (${records.length} entries) based on each employee's configured Weekly Off Day?`)) return;
 
         try {
             await bulkMarkHRAttendance({ records });
@@ -782,8 +911,8 @@ export default function HRAttendance() {
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">Attendance Management</h1>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2.5 py-0.5 text-xs font-bold" title="Marked attendance automatically locks 96 hours after marking">
-                            <Clock className="h-3 w-3" /> Auto-locks after 96 hrs
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-2.5 py-0.5 text-xs font-bold" title="Attendance automatically locks 48 hours after it is first marked">
+                            <Clock className="h-3 w-3" /> Auto-locks after 48 hrs
                         </span>
                         {monthTotalOTHours > 0 && (
                             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:text-amber-200 px-2.5 py-0.5 text-xs font-bold" title="Month-wise Total Approved Overtime Hours across employees">
@@ -797,6 +926,25 @@ export default function HRAttendance() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setSelectedApproverId(approverInfo?.approver_user_id ? String(approverInfo.approver_user_id) : "");
+                            setApprovalsModalOpen(true);
+                        }}
+                        className="text-xs border-amber-300 text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 font-semibold relative"
+                        title="Locked Attendance Change Approval Requests"
+                    >
+                        <Lock className="mr-1.5 h-3.5 w-3.5" />
+                        Change Requests
+                        {pendingChangeReqCount > 0 && (
+                            <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white leading-none">
+                                {pendingChangeReqCount}
+                            </span>
+                        )}
+                    </Button>
+
                     <Button
                         variant="outline"
                         size="sm"
@@ -894,7 +1042,7 @@ export default function HRAttendance() {
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
                         className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                     >
-                        {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
+                        {Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i).map((y) => (
                             <option key={y} value={y}>
                                 {y}
                             </option>
@@ -1444,7 +1592,7 @@ export default function HRAttendance() {
                                                                 return;
                                                             }
                                                             if (isCellLocked) {
-                                                                toast.error("Attendance for this date is automatically locked after 96 hours.");
+                                                                openLockedChangeModal(emp, dayNum);
                                                                 return;
                                                             }
                                                             handleCellClick(emp, dayNum);
@@ -1469,7 +1617,7 @@ export default function HRAttendance() {
                                                                 : isFuture
                                                                 ? `Day ${dayNum} (Future Date) - Blocked`
                                                                 : isCellLocked
-                                                                ? `${emp.name} - Day ${dayNum}: Locked (Auto-locked after 96 hours)`
+                                                                ? `${emp.name} - Day ${dayNum}: Locked (Auto-locked after 48 hours)`
                                                                 : `${emp.name} - Day ${dayNum}: ${status ? `${STATUS_CONFIG[status]?.label || status}${isHalfDayLeave ? " (Half Day - 0.5)" : ""}` : "Unmarked"}${emp.ot?.[dayNum] ? ` | OT: ${emp.ot[dayNum].ot_hours} Hours${emp.ot[dayNum].ot_remarks ? ` (${emp.ot[dayNum].ot_remarks})` : ""}` : ""}`
                                                         }
                                                     >
@@ -2297,6 +2445,222 @@ export default function HRAttendance() {
                                 );
                             })()}
                         </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {/* Locked Attendance Change Request Modal */}
+            {changeReqModal && (
+                <Dialog open={true} onOpenChange={(open) => !open && setChangeReqModal(null)}>
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-base">
+                                <Lock className="h-4 w-4 text-amber-600" />
+                                Request Attendance Change
+                            </DialogTitle>
+                            <DialogDescription className="text-xs">
+                                This attendance is locked (48 hrs). Submit a change request for approval. Once approved, attendance will update automatically.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-3 py-1 text-xs">
+                            <div className="rounded-lg bg-muted/60 p-3 space-y-1 border">
+                                <div><span className="text-muted-foreground">Employee:</span> <b>{changeReqModal.employee.name}</b> ({changeReqModal.employee.employee_code})</div>
+                                <div><span className="text-muted-foreground">Date:</span> <b>{String(changeReqModal.day).padStart(2, "0")} {MONTH_NAMES[selectedMonth - 1]} {selectedYear}</b></div>
+                                <div><span className="text-muted-foreground">Current Status:</span> <b>{changeReqModal.currentStatus}</b></div>
+                                <div>
+                                    <span className="text-muted-foreground">Approver:</span>{" "}
+                                    {approverInfo?.approver_name ? (
+                                        <b className="text-emerald-700 dark:text-emerald-400">{approverInfo.approver_name}</b>
+                                    ) : (
+                                        <b className="text-red-600">Not configured (Ask Super Admin)</b>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-semibold mb-1">New Attendance Status *</label>
+                                <select
+                                    value={changeReqModal.newStatus}
+                                    onChange={(e) => setChangeReqModal((prev) => ({ ...prev, newStatus: e.target.value }))}
+                                    className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                                >
+                                    <option value="">— Select Status —</option>
+                                    {Object.entries(STATUS_CONFIG).map(([code, cfg]) => (
+                                        <option key={code} value={code}>
+                                            {code} — {cfg.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {["PL", "L", "CCL"].includes(changeReqModal.newStatus) && (
+                                <div>
+                                    <label className="block font-semibold mb-1">Leave Duration</label>
+                                    <select
+                                        value={String(changeReqModal.leaveDuration || 1)}
+                                        onChange={(e) => setChangeReqModal((prev) => ({ ...prev, leaveDuration: Number(e.target.value) }))}
+                                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-xs font-medium"
+                                    >
+                                        <option value="1">Full Day (1.0)</option>
+                                        <option value="0.5">Half Day (0.5)</option>
+                                    </select>
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block font-semibold mb-1">Reason for Change *</label>
+                                <textarea
+                                    rows={3}
+                                    value={changeReqModal.reason}
+                                    onChange={(e) => setChangeReqModal((prev) => ({ ...prev, reason: e.target.value }))}
+                                    placeholder="Attendance kyu change kar rahe hain..."
+                                    className="w-full rounded-md border border-input bg-background p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+                                />
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" size="sm" onClick={() => setChangeReqModal(null)} disabled={submittingChangeReq}>
+                                Cancel
+                            </Button>
+                            <Button
+                                size="sm"
+                                onClick={handleSubmitChangeRequest}
+                                disabled={submittingChangeReq || !approverInfo?.approver_user_id || !changeReqModal.newStatus}
+                                className="bg-amber-600 hover:bg-amber-700 text-white"
+                            >
+                                {submittingChangeReq ? "Sending..." : "Send for Approval"}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {/* Locked Attendance Change Approvals Modal */}
+            {approvalsModalOpen && (
+                <Dialog open={true} onOpenChange={(open) => !open && setApprovalsModalOpen(false)}>
+                    <DialogContent className="sm:max-w-3xl max-h-[85vh] flex flex-col">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-base">
+                                <Lock className="h-4 w-4 text-amber-600" />
+                                Locked Attendance Change Requests
+                            </DialogTitle>
+                            <DialogDescription className="text-xs">
+                                Requests to update locked attendance. Approving a request automatically updates the attendance register.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {isSuperAdmin && (
+                            <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/30 p-3 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-semibold text-indigo-900 dark:text-indigo-200">Approver ID (Super Admin Setting):</span>
+                                <select
+                                    value={selectedApproverId}
+                                    onChange={(e) => setSelectedApproverId(e.target.value)}
+                                    className="h-8 flex-1 min-w-[200px] rounded-md border border-input bg-background px-2.5 text-xs"
+                                >
+                                    <option value="">— Select Approver User —</option>
+                                    {approverCandidates.map((u) => (
+                                        <option key={u.id} value={String(u.id)}>
+                                            {u.name} ({u.email}){u.is_super_admin ? " [Super Admin]" : ""}
+                                        </option>
+                                    ))}
+                                </select>
+                                <Button size="sm" onClick={handleSaveApprover} disabled={savingApprover || !selectedApproverId} className="h-8 text-xs">
+                                    {savingApprover ? "Saving..." : "Save Approver"}
+                                </Button>
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                            <div className="inline-flex rounded-md border bg-muted/50 p-0.5">
+                                {["pending", "approved", "rejected", "all"].map((st) => (
+                                    <button
+                                        key={st}
+                                        type="button"
+                                        onClick={() => setApprovalsFilter(st)}
+                                        className={cn(
+                                            "px-2.5 py-1 rounded capitalize font-medium transition",
+                                            approvalsFilter === st ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+                                        )}
+                                    >
+                                        {st}
+                                    </button>
+                                ))}
+                            </div>
+                            <span className="text-muted-foreground">
+                                Current Approver: <b className="text-foreground">{approverInfo?.approver_name || "Not Set"}</b>
+                            </span>
+                        </div>
+
+                        <div className="flex-1 overflow-y-auto border rounded-lg">
+                            {changeRequestsLoading ? (
+                                <div className="p-6 text-center text-xs text-muted-foreground">Loading requests...</div>
+                            ) : changeRequestsList.length === 0 ? (
+                                <div className="p-6 text-center text-xs text-muted-foreground">No requests found.</div>
+                            ) : (
+                                <table className="w-full text-xs">
+                                    <thead className="bg-muted/60 sticky top-0 text-left">
+                                        <tr>
+                                            <th className="p-2.5 font-semibold">Employee</th>
+                                            <th className="p-2.5 font-semibold">Date</th>
+                                            <th className="p-2.5 font-semibold">Change</th>
+                                            <th className="p-2.5 font-semibold">Reason</th>
+                                            <th className="p-2.5 font-semibold">Requested By</th>
+                                            <th className="p-2.5 font-semibold">Status / Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {changeRequestsList.map((r) => (
+                                            <tr key={r.id} className="hover:bg-muted/30">
+                                                <td className="p-2.5">
+                                                    <div className="font-semibold">{r.employee_name}</div>
+                                                    <div className="text-[11px] text-muted-foreground">{r.employee_code}</div>
+                                                </td>
+                                                <td className="p-2.5 whitespace-nowrap">{r.attendance_date}</td>
+                                                <td className="p-2.5 whitespace-nowrap font-semibold">
+                                                    <span className="text-muted-foreground">{r.old_status}</span>
+                                                    <span className="mx-1">→</span>
+                                                    <span className="text-primary">{r.new_status}{r.new_leave_duration === 0.5 ? " (0.5)" : ""}</span>
+                                                </td>
+                                                <td className="p-2.5 max-w-[200px]">{r.reason}</td>
+                                                <td className="p-2.5 whitespace-nowrap">{r.requested_by_name}</td>
+                                                <td className="p-2.5 whitespace-nowrap">
+                                                    {r.status === "pending" && canApproveChanges ? (
+                                                        <div className="flex items-center gap-1.5">
+                                                            <Button
+                                                                size="sm"
+                                                                onClick={() => handleApproveRequest(r.id)}
+                                                                disabled={actionReqId === r.id}
+                                                                className="h-7 px-2 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                            >
+                                                                Approve
+                                                            </Button>
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() => handleRejectRequest(r.id)}
+                                                                disabled={actionReqId === r.id}
+                                                                className="h-7 px-2 text-[11px] border-red-300 text-red-700 hover:bg-red-50"
+                                                            >
+                                                                Reject
+                                                            </Button>
+                                                        </div>
+                                                    ) : (
+                                                        <span className={cn(
+                                                            "inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold capitalize",
+                                                            r.status === "approved" ? "bg-emerald-100 text-emerald-800" :
+                                                            r.status === "rejected" ? "bg-red-100 text-red-800" :
+                                                            "bg-amber-100 text-amber-800"
+                                                        )}>
+                                                            {r.status}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+                        </div>
                     </DialogContent>
                 </Dialog>
             )}

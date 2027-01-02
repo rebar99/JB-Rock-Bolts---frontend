@@ -417,7 +417,7 @@ export default function HRAttendancePerformance({
                             onChange={(e) => setSelectedYear(Number(e.target.value))}
                             className="w-full h-8 rounded-md border border-input bg-background px-2.5 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                         >
-                            {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
+                            {Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i).map((y) => (
                                 <option key={y} value={y}>
                                     {y}
                                 </option>

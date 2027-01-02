@@ -40,7 +40,7 @@ const MONTH_OPTIONS = [
     { value: 12, label: "December" },
 ];
 
-const YEAR_OPTIONS = [2025, 2026, 2027, 2028, 2029, 2030];
+const YEAR_OPTIONS = Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i);
 
 const STATUS_FILTER_OPTIONS = [
     { key: "present", label: "Present (P)" },

@@ -87,9 +87,10 @@ export default function HRDashboard() {
     const deptTitle = "HR Department";
     const isAdmin = Boolean(user?.is_super_admin || applicationRole("hr") === "admin");
     const today = new Date();
-    const [selectedDay, setSelectedDay] = useState(today.getDate());
-    const [selectedMonth, setSelectedMonth] = useState(today.getMonth() + 1);
-    const [selectedYear, setSelectedYear] = useState(today.getFullYear());
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const [selectedDay, setSelectedDay] = useState(yesterday.getDate());
+    const [selectedMonth, setSelectedMonth] = useState(yesterday.getMonth() + 1);
+    const [selectedYear, setSelectedYear] = useState(yesterday.getFullYear());
     const [detailType, setDetailType] = useState(null); // null | "present" | "leave"
     const [detailSearch, setDetailSearch] = useState("");
     const [statDetailModal, setStatDetailModal] = useState(null); // null | "pf" | "esi"
@@ -118,7 +119,9 @@ export default function HRDashboard() {
     };
 
     const isCurrentMonth = selectedMonth === today.getMonth() + 1 && selectedYear === today.getFullYear();
+    const isYesterdayMonth = selectedMonth === yesterday.getMonth() + 1 && selectedYear === yesterday.getFullYear();
     const isTodaySelected = isCurrentMonth && effectiveDay === today.getDate();
+    const isYesterdaySelected = isYesterdayMonth && effectiveDay === yesterday.getDate();
     const isDaySelected = effectiveDay > 0;
     const monthName = MONTH_NAMES[selectedMonth - 1];
     const selectedDateLabel = isDaySelected
@@ -298,9 +301,10 @@ export default function HRDashboard() {
                         <option value={0}>All Days ({monthName.slice(0, 3)})</option>
                         {Array.from({ length: daysInSelectedMonth }, (_, i) => i + 1).map((d) => {
                             const isTodayOpt = isCurrentMonth && d === today.getDate();
+                            const isYesterdayOpt = isYesterdayMonth && d === yesterday.getDate();
                             return (
                                 <option key={d} value={d}>
-                                    {String(d).padStart(2, "0")}{isTodayOpt ? " (Today)" : ""}
+                                    {String(d).padStart(2, "0")}{isTodayOpt ? " (Today)" : isYesterdayOpt ? " (Yesterday)" : ""}
                                 </option>
                             );
                         })}
@@ -323,25 +327,25 @@ export default function HRDashboard() {
                         onChange={(e) => setSelectedYear(Number(e.target.value))}
                         className="h-8.5 rounded-lg border border-input bg-background px-3 text-xs font-semibold text-foreground focus:ring-1 focus:ring-primary"
                     >
-                        {Array.from({ length: today.getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
+                        {Array.from({ length: Math.max(2026, today.getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i).map((y) => (
                             <option key={y} value={y}>
                                 {y}
                             </option>
                         ))}
                     </select>
 
-                    {!isTodaySelected && (
+                    {!isYesterdaySelected && (
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => {
-                                setSelectedDay(today.getDate());
-                                setSelectedMonth(today.getMonth() + 1);
-                                setSelectedYear(today.getFullYear());
+                                setSelectedDay(yesterday.getDate());
+                                setSelectedMonth(yesterday.getMonth() + 1);
+                                setSelectedYear(yesterday.getFullYear());
                             }}
                             className="h-8 text-xs text-primary hover:bg-primary/10"
                         >
-                            Reset to Today
+                            Reset to Yesterday
                         </Button>
                     )}
                 </div>
@@ -352,7 +356,7 @@ export default function HRDashboard() {
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 px-3 py-1 text-xs font-bold border border-blue-300">
                         <Clock className="h-3.5 w-3.5 text-blue-600" />
-                        Attendance: Auto-locks after 96 hrs
+                        Attendance: Auto-locks after 48 hrs
                     </span>
                 </div>
             </div>

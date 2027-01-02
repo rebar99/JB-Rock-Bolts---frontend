@@ -10,6 +10,7 @@ import HRSalary from "@/components/hr/HRSalary";
 import HRGroupManagement from "@/components/hr/HRGroupManagement";
 import HRLocationManagement from "@/components/hr/HRLocationManagement";
 import { HRPFDetailsPage, HRESIDetailsPage } from "@/components/hr/HRPFESISummaryPage";
+import HRAttendanceApprovalBanner from "@/components/hr/HRAttendanceApprovalBanner";
 import SystemBackup from "@/pages/SystemBackup";
 import { Topbar } from "@/components/layout/Topbar";
 import ErrorBoundary from "@/components/common/ErrorBoundary";
@@ -86,6 +87,7 @@ export default function HR() {
                 />
 
                 <main className="flex-1 p-4 sm:p-6 w-full">
+                    <HRAttendanceApprovalBanner />
                     <ErrorBoundary>
                         <Routes>
                             <Route index element={<HRDashboard />} />

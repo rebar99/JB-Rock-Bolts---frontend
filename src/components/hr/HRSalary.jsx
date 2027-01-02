@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useRef, useCallback } from "react";
+﻿import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import ColumnFilterDropdown from "@/components/ui/ColumnFilterDropdown";
 import { StickyScrollArea } from "@/components/StickyScrollArea";
@@ -168,6 +168,34 @@ const handleResizeStart = useCallback((colKey, e) => {
     });
 
     const isAttendanceClosed = Boolean(closeStatus?.is_closed);
+
+    // Live countdown for past-month attendance auto-lock
+    const [nowMs, setNowMs] = useState(() => Date.now());
+    const autoLockAtMs = closeStatus?.auto_lock_at ? new Date(closeStatus.auto_lock_at).getTime() : null;
+    const autoLockRemainingSec = autoLockAtMs && !isAttendanceClosed
+        ? Math.max(0, Math.floor((autoLockAtMs - nowMs) / 1000))
+        : null;
+
+    useEffect(() => {
+        if (!autoLockAtMs || isAttendanceClosed) return;
+        const id = setInterval(() => {
+            const t = Date.now();
+            setNowMs(t);
+            if (t >= autoLockAtMs) {
+                clearInterval(id);
+                queryClient.invalidateQueries({ queryKey: ["hr-attendance-close-status", selectedMonth, selectedYear] });
+            }
+        }, 1000);
+        return () => clearInterval(id);
+    }, [autoLockAtMs, isAttendanceClosed, queryClient, selectedMonth, selectedYear]);
+
+    const formatCountdown = (totalSec) => {
+        if (totalSec === null || totalSec === undefined) return "";
+        const h = Math.floor(totalSec / 3600);
+        const m = Math.floor((totalSec % 3600) / 60);
+        const s = totalSec % 60;
+        return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+    };
 
     // Query active employees for generate dropdown - Safe Array
     const { data: rawActiveEmployees = [] } = useQuery({
@@ -717,20 +745,30 @@ const handleResizeStart = useCallback((colKey, e) => {
             {activeTab === "generate" && (
                 <div className="space-y-4">
                     {!isAttendanceClosed ? (
-                        <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-4 text-amber-900 dark:text-amber-200 flex items-start gap-3 shadow-xs">
-                            <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                            <div>
-                                <h3 className="text-sm font-bold">Attendance Not Closed for {MONTH_NAMES[selectedMonth - 1]} {selectedYear}</h3>
-                                <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
-                                    Salary generation requires attendance to be verified and locked first. Please go to the <b>Attendance</b> tab and click <b>Verify & Close Attendance</b> to enable salary generation.
-                                </p>
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 p-4 text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                            <div className="flex items-start gap-3">
+                                <AlertCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                                <div>
+                                    <h3 className="text-sm font-bold">Attendance Not Closed for {MONTH_NAMES[selectedMonth - 1]} {selectedYear}</h3>
+                                    <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                                        Salary generation requires attendance to be verified and locked first. Please go to the <b>Attendance</b> tab and click <b>Verify & Close Attendance</b> to enable salary generation.
+                                    </p>
+                                </div>
                             </div>
+                            {autoLockRemainingSec !== null && autoLockRemainingSec > 0 && (
+                                <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-white/80 dark:bg-amber-900/50 px-3 py-1.5 text-xs font-bold text-amber-900 dark:text-amber-100 tabular-nums shadow-xs shrink-0">
+                                    <Clock className="h-3.5 w-3.5 text-amber-600" />
+                                    Auto-locks in: {formatCountdown(autoLockRemainingSec)}
+                                </div>
+                            )}
                         </div>
                     ) : (
                         <div className="rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 p-3.5 text-emerald-900 dark:text-emerald-200 flex items-center gap-2 shadow-xs">
                             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
                             <span className="text-xs font-semibold">
-                                Attendance verified & locked for {MONTH_NAMES[selectedMonth - 1]} {selectedYear}. Ready to process payroll.
+                                {closeStatus?.auto_locked
+                                    ? `Attendance auto-locked (48 hrs) for ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}. Ready to process payroll.`
+                                    : `Attendance verified & locked for ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}. Ready to process payroll.`}
                             </span>
                         </div>
                     )}
@@ -759,7 +797,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                                 className="w-full h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground font-medium focus:ring-1 focus:ring-primary"
                             >
-                                {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
+                                {Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i).map((y) => (
                                     <option key={y} value={y}>
                                         {y}
                                     </option>
@@ -1441,7 +1479,7 @@ const handleResizeStart = useCallback((colKey, e) => {
                                 onChange={(e) => setSelectedYear(Number(e.target.value))}
                                 className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
                             >
-                                {Array.from({ length: new Date().getFullYear() + 4 - 2024 + 1 }, (_, i) => 2024 + i).map((y) => (
+                                {Array.from({ length: Math.max(2026, new Date().getFullYear()) - 2026 + 1 }, (_, i) => 2026 + i).map((y) => (
                                     <option key={y} value={y}>
                                         {y}
                                     </option>
